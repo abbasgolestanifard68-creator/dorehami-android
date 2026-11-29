@@ -35,6 +35,15 @@ class MainActivity : ComponentActivity() {
                         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                             var screen by remember { mutableStateOf(if (store.loggedIn) "home" else "login") }
                             var demo by remember { mutableStateOf(false) }
+                            val expired by store.sessionExpired.collectAsState()
+                            // وقتی سرور تمدید توکن را رد کرد، نشست پاک شده و به صفحهٔ ورود برمی‌گردیم
+                            LaunchedEffect(expired) {
+                                if (expired) {
+                                    demo = false
+                                    screen = "login"
+                                    store.sessionExpired.value = false
+                                }
+                            }
                             val done: (String, String, String) -> Unit = { a, r, n -> store.save(a, r, n); screen = "home" }
                             when (screen) {
                                 "login" -> LoginScreen(done, { screen = "register" }, if (isDebug) ({ demo = true; screen = "home" }) else null)

@@ -57,10 +57,19 @@ object Api {
         return if (refresh(store)) call(store.accessToken) else first
     }
 
-    /** فرض: POST /v1/auth/refresh با {"refreshToken"} و پاسخی هم‌شکل ورود. باید با بک‌اند تأیید شود. */
+    /**
+     * فرض: POST /v1/auth/refresh با {"refreshToken"} و پاسخی هم‌شکل ورود. باید با بک‌اند تأیید شود.
+     * اگر سرور refresh token را رد کند (401 یا 403)، نشست پاک می‌شود و کاربر به صفحهٔ ورود می‌رود.
+     * خطای شبکه نشست را پاک نمی‌کند.
+     */
     private suspend fun refresh(store: SessionStore): Boolean = refreshLock.withLock {
         val rt = store.refreshToken ?: return false
         val r = post("/auth/refresh", JSONObject().put("refreshToken", rt))
+        if (r is ApiResult.Fail && (r.status == 401 || r.status == 403)) {
+            store.clear()
+            store.sessionExpired.value = true
+            return false
+        }
         val t = (r as? ApiResult.Ok)?.json?.optJSONObject("tokens") ?: return false
         store.updateTokens(t.getString("accessToken"), t.optString("refreshToken", rt))
         true

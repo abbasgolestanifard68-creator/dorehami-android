@@ -1,11 +1,15 @@
 package ir.dorehami.app.data
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** ذخیرهٔ نشست در حافظهٔ خصوصی اپ؛ توکن‌ها با کلید Keystore رمزنگاری می‌شوند. */
 class SessionStore(context: Context) {
     private val p = context.getSharedPreferences("session", Context.MODE_PRIVATE)
     private val crypto = TokenCrypto()
+
+    /** true وقتی تمدید توکن رد شده و نشست پاک شده؛ رابط کاربری به صفحهٔ ورود برمی‌گردد. */
+    val sessionExpired = MutableStateFlow(false)
 
     init {
         // پاک‌سازی توکن‌های بدون رمزنگاری نسخهٔ قبل
