@@ -83,3 +83,10 @@ The next safe technical step is to wire the marketing workstream into the Team 1
 - [ ] Update and test Team 10 delegation wiring for cross-team marketing specialists.
 - [ ] Authenticate AI Gateway and verify a preview-only Eve run.
 - [ ] Produce the first evidence-backed market and launch strategy package.
+
+
+## 8. Map free-period rule for growth campaigns
+- Owner direction: map access is free while registered-account count is below 500,000.
+- Use server-verified registered accounts as the threshold metric, not installs, followers or ad impressions; Product/Backend must specify treatment of deleted, suspended and duplicate accounts before enforcement.
+- The threshold is a review trigger, not automatic monetization. Existing product decision remains that map subscription is hidden until management enables it. Post-threshold pricing, grandfathering, announcement and effective date require a separate owner decision.
+- Instagram and blogger campaign messaging may promote free map access during the pre-threshold period, but must not promise lifetime-free access or assert unapproved post-threshold terms.
