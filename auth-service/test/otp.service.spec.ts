@@ -133,3 +133,17 @@ test("verification quota blocks repeated guesses by phone", async () => {
   );
   delete process.env.OTP_MAX_VERIFY_PHONE_REQUESTS;
 });
+
+test("request quota blocks repeated sends by source IP", async () => {
+  process.env.OTP_HASH_SECRET = secret;
+  process.env.OTP_MAX_IP_REQUESTS = "1";
+  const repository = new MemoryOtpRepository();
+  const delivery = new CapturingDelivery();
+  const service = new OtpService(repository, delivery);
+  await service.requestCode("09121234567", "203.0.113.13");
+  await assert.rejects(
+    () => service.requestCode("09121234568", "203.0.113.13"),
+    /Too many OTP requests/,
+  );
+  delete process.env.OTP_MAX_IP_REQUESTS;
+});
