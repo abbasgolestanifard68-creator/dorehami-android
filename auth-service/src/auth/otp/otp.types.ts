@@ -21,6 +21,8 @@ export interface OtpChallengeRepository {
   findActive(phoneHash: string): Promise<OtpChallenge | null>;
   incrementAttempts(id: string, maxAttempts: number): Promise<number | null>;
   consume(id: string): Promise<boolean>;
+  consumeAndCreateOnboardingGrant(challengeId: string, tokenHash: string, expiresAt: Date): Promise<boolean>;
+  consumeOnboardingGrant(tokenHash: string): Promise<string | null>;
   invalidate(id: string): Promise<void>;
 }
 
