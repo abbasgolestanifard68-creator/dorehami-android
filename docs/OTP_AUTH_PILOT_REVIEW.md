@@ -211,7 +211,7 @@ The isolated `auth-service/` pilot now includes:
 
 ### Verification boundary
 
-The GitHub connector can confirm that code and workflow files are committed to this branch, but the available workflow-run lookup only exposes pull-request-triggered runs. The new workflow is branch-push-triggered as well, and no green run has been verified here. No local npm install, typecheck, test or build success is claimed. A committed package lockfile is still missing. Therefore the implementation remains **unverified** and must not be deployed or merged.
+The dedicated GitHub Actions run `46491460613` completed successfully against code commit `5b7a786404f44218a7081c828aa80d03cfeeb1e3`: Node 24 dependency installation, TypeScript typecheck, all three PostgreSQL migrations, 16 unit/integration tests (16 passed, 0 failed), and production TypeScript build all passed. A generated `package-lock.json` was uploaded as a short-lived Actions artifact (`auth-service-package-lock`, artifact `15412866416`) but is not yet committed to the repository. No local test run is claimed. The code is CI-verified for this commit, but it remains a development pilot and is not production-ready.
 
 ### Next implementation gates
 
