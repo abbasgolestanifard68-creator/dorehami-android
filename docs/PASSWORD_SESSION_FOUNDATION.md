@@ -1,6 +1,6 @@
 # Password authentication and session lifecycle foundation
 
-Status: schema foundation only; application runtime and security tests are still required.
+Status: schema foundation plus transactional lockout service implemented on the isolated PR branch. Argon2id integration, password endpoint, session issuance and end-to-end authentication remain unimplemented.
 
 ## Owner decisions
 - SMS delivery is paused for the current phase.
@@ -48,3 +48,13 @@ Status: schema foundation only; application runtime and security tests are still
 
 ## Known limitation
 This migration is not itself a working login implementation. API DTOs, Argon2id dependency and parameter calibration, repository transactions, session issuance, refresh rotation, challenge nonce persistence, rate limits, integration tests, Android Keystore integration and security review remain required. Do not describe the product as having working password/biometric login until those gates pass.
+
+
+## Implemented code slice (PR #30)
+- `PasswordLockoutService.verifyAttempt` locks the active user row and then the per-user login-state row inside one PostgreSQL transaction.
+- It checks an active lock before invoking the server-side verifier callback; requests during lock return the original expiry without extending it.
+- Exactly the third sequential invalid password creates a five-hour lock; an expired lock starts a fresh failure sequence.
+- Successful password verification resets the consecutive-failure state and writes an audit event.
+- The service is registered in the NestJS AuthModule but no public password-login endpoint is enabled yet.
+- Integration tests cover the three-failure threshold, concurrent requests, no lock extension, success reset and expiry restart. CI must pass before these are accepted.
+- The verifier callback is a trusted internal server dependency and must be wired to Argon2id; it must never be supplied by an HTTP client.
