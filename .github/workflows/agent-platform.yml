@@ -1,0 +1,40 @@
+name: Dorehami Agent Platform CI
+
+on:
+  pull_request:
+    paths:
+      - 'agent-platform/**'
+      - '.github/workflows/agent-platform.yml'
+  push:
+    branches:
+      - 'codex/dorehami-agent-organization-2026-11-30'
+    paths:
+      - 'agent-platform/**'
+      - '.github/workflows/agent-platform.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dorehami-agent-platform-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: agent-platform/package.json
+      - name: Install dependencies
+        working-directory: agent-platform
+        run: npm install --no-audit --no-fund
+      - name: Build Eve agent network
+        working-directory: agent-platform
+        run: npm run build
+      - name: Typecheck
+        working-directory: agent-platform
+        run: npm run typecheck
