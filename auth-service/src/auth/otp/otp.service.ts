@@ -107,7 +107,8 @@ export class OtpService {
       new Date(Date.now() + 10 * 60 * 1000),
     );
     return issued ? onboardingToken : null;
-  }}
+  }
+}
 
 export function normalizeIranianPhone(input: string): string {
   const digits = input
