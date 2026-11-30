@@ -38,12 +38,12 @@ export class PasswordLockoutService {
         "INSERT INTO auth_login_state (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING",
         [userId],
       );
-      const stateResult = await client.query<{ consecutive_password_failures: number; locked_until: Date | null }>(
-        "SELECT consecutive_password_failures, locked_until FROM auth_login_state WHERE user_id = $1 FOR UPDATE",
+      const stateResult = await client.query<{ consecutive_password_failures: number; locked_until: Date | null; is_locked: boolean }>(
+        "SELECT consecutive_password_failures, locked_until, (locked_until > now()) AS is_locked FROM auth_login_state WHERE user_id = $1 FOR UPDATE",
         [userId],
       );
       const state = stateResult.rows[0];
-      if (state.locked_until && state.locked_until.getTime() > Date.now()) {
+      if (state.is_locked && state.locked_until) {
         return { status: "locked", lockedUntil: state.locked_until };
       }
 
