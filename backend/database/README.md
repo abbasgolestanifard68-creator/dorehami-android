@@ -5,7 +5,7 @@ Migration 001_identity_and_sessions.sql establishes the first identity/security 
 - User accounts can only be inserted after OTP verification and server-side age-gate approval. The schema stores verification evidence/policy version, not date of birth.
 - A unique verified phone number is enforced by users.phone_e164.
 - One non-revoked session per user is enforced by a partial unique index. Expired sessions must be revoked transactionally before a new session is created.
-- Refresh tokens are stored as hashes, never raw values.
+- Refresh tokens are stored as hashes, never raw values. Migration 002 adds refresh-token history and hashed access-token fields for future rotation/revocation enforcement.
 - IP fields use PostgreSQL inet; IP is an observed risk signal and must not be treated as immutable because mobile networks change.
 - Login attempts and audit logs are separate from application messages.
 

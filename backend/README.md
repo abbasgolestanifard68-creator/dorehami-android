@@ -34,6 +34,7 @@ OTP request/verify عمداً تا زمان انتخاب و اتصال provider 
 - CORS فقط originهای صریح موجود در CORS_ORIGINS را می‌پذیرد؛ مقدار خالی یعنی هیچ browser origin مجاز نیست.
 - خطاها در envelope استاندارد با requestId برمی‌گردند؛ خطاهای داخلی جزئیات را افشا نمی‌کنند.
 - throttler فعلی در حافظه همان process است؛ برای چند replica باید storage مشترک Redis اضافه شود.
+- TRUST_PROXY فقط وقتی true شود که سرویس پشت یک reverse proxy شناخته‌شده باشد؛ تنظیم فعلی یک hop را trusted می‌داند تا rate limit بر اساس IP کاربر محاسبه شود.
 - IP سیگنال ریسک و audit است، نه شناسه ثابت کاربر.
 - secrets در Git قرار نمی‌گیرند.
 - unique verified phone و single active session در migration تعریف شده‌اند؛ هنوز سرویس runtime این قواعد را اجرا نمی‌کند.

@@ -3,6 +3,7 @@ export interface AppEnvironment extends Record<string, unknown> {
   PORT: number;
   DATABASE_URL?: string;
   DATABASE_SSL: boolean;
+  TRUST_PROXY: boolean;
   DB_POOL_MAX: number;
   CORS_ORIGINS: string;
   MIN_SUPPORTED_APP_VERSION: string;
@@ -42,6 +43,7 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
     PORT: parseInteger(input.PORT, 3000, "PORT", 1, 65535),
     DATABASE_URL: databaseUrl,
     DATABASE_SSL: parseBoolean(input.DATABASE_SSL, nodeEnv === "production", "DATABASE_SSL"),
+    TRUST_PROXY: parseBoolean(input.TRUST_PROXY, false, "TRUST_PROXY"),
     DB_POOL_MAX: parseInteger(input.DB_POOL_MAX, 10, "DB_POOL_MAX", 1, 50),
     CORS_ORIGINS: typeof input.CORS_ORIGINS === "string" ? input.CORS_ORIGINS : "",
     MIN_SUPPORTED_APP_VERSION: assertVersion(input.MIN_SUPPORTED_APP_VERSION, "MIN_SUPPORTED_APP_VERSION"),

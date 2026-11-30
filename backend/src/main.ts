@@ -13,6 +13,10 @@ async function bootstrap(): Promise<void> {
   const config = app.get(ConfigService);
   app.setGlobalPrefix("v1");
   app.use(helmet());
+  if (config.get<boolean>("TRUST_PROXY", false)) {
+    // Set only when the service is behind a known single trusted reverse proxy.
+    app.getHttpAdapter().getInstance().set("trust proxy", 1);
+  }
   app.use(requestIdMiddleware);
   const allowedOrigins = (config.get<string>("CORS_ORIGINS") ?? "").split(",").map((origin) => origin.trim()).filter(Boolean);
   app.enableCors({
