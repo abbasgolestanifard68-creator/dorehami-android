@@ -1,4 +1,4 @@
-import { Inject, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, ServiceUnavailableException, TooManyRequestsException } from "@nestjs/common";
 import {
   OTP_DELIVERY_PROVIDER,
   OTP_REPOSITORY,
@@ -22,12 +22,20 @@ export class OtpService {
     const phoneE164 = normalizeIranianPhone(phoneInput);
     const code = generateOtp();
     const secret = process.env.OTP_HASH_SECRET ?? "";
-    const challenge = await this.repository.create({
-      phoneE164,
-      codeHash: hashOtp(phoneE164, code, secret),
-      expiresAt: new Date(Date.now() + this.ttlSeconds * 1000),
-      resendCooldownSeconds: this.cooldownSeconds,
-    });
+    let challenge;
+    try {
+      challenge = await this.repository.create({
+        phoneE164,
+        codeHash: hashOtp(phoneE164, code, secret),
+        expiresAt: new Date(Date.now() + this.ttlSeconds * 1000),
+        resendCooldownSeconds: this.cooldownSeconds,
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === "OtpCooldownError") {
+        throw new TooManyRequestsException("Please wait before requesting another code");
+      }
+      throw error;
+    }
     try {
       await this.delivery.send(phoneE164, code);
     } catch {
