@@ -1,0 +1,50 @@
+# Password authentication and session lifecycle foundation
+
+Status: schema foundation only; application runtime and security tests are still required.
+
+## Owner decisions
+- SMS delivery is paused for the current phase.
+- No replacement verification channel is approved.
+- Real account onboarding must continue to require verified phone ownership. Do not mark an unverified phone as verified or expose an alternate public signup path.
+- No production deployment, external paid service, or merge to main is authorized.
+
+## Database migration 003
+- Adds nullable `users.password_hash` and `password_changed_at`. Nullable supports existing accounts during staged migration; the API must reject password login until a hash is set.
+- Adds `auth_login_state` with a persistent consecutive-failure counter and lock expiry.
+- Adds device public-key registrations. Private keys must remain in Android Keystore; the server stores only public keys.
+- Adds session authentication method and optional device credential reference.
+
+## Required transactional login algorithm
+1. Begin transaction.
+2. Select the user row FOR UPDATE, then select/create the user's auth_login_state row FOR UPDATE. Ensure a consistent lock order in every auth path.
+3. If `locked_until > now()`, return a generic locked response with remaining duration; do not increment failures or extend the lock.
+4. Verify Argon2id password hash using constant-time library behavior. Never reveal whether phone/account exists.
+5. On incorrect password, increment the counter atomically. When the third consecutive failure occurs, set `locked_until = now() + interval '5 hours'` and reset the visible counter to zero (the lock timestamp represents the threshold). Commit before returning generic failure/locked response.
+6. On success, clear failure count and lock timestamp.
+7. Revoke any expired, non-revoked session for the account before creating a new one. This is required because the existing partial unique index predicates only on `revoked_at IS NULL` and cannot use a volatile `now()` predicate.
+8. Enforce one active session; issue short-lived access credentials and a cryptographically random refresh token. Persist only token hashes. Return plaintext tokens only once over TLS.
+9. Commit.
+
+## Biometric/device login
+- Android biometric prompt is only a local authorization gate.
+- Generate an asymmetric ES256 key pair in Android Keystore after local biometric authorization; the private key is non-exportable.
+- Register the public key only after the account has completed an approved verification/onboarding flow.
+- Server issues a short-lived, single-use nonce; Android signs a canonical challenge containing nonce, account, installation and expiry. Server verifies signature and consumes nonce atomically.
+- Apply account lockout to server-authenticated device-signature login too. OS-local biometric failures are not password failures. During a server lock, device signature must not bypass the lock.
+- Revoke device credential on logout-all, device removal, suspected compromise, or account recovery as policy dictates.
+
+## Required tests before runtime acceptance
+- Three sequential wrong passwords create exactly five hours of lockout.
+- Concurrent wrong-password requests cannot lose increments or bypass the threshold.
+- Requests during lock do not extend expiry.
+- Restart does not clear lock state.
+- Exact expiry boundary permits authentication.
+- Successful login resets failures.
+- Expired non-revoked session is revoked before new session insert.
+- Concurrent logins yield at most one active session.
+- Refresh rotation, reuse detection and logout revocation work.
+- A device signature cannot bypass account lockout.
+- Test fakes cannot be enabled outside automated test configuration.
+
+## Known limitation
+This migration is not itself a working login implementation. API DTOs, Argon2id dependency and parameter calibration, repository transactions, session issuance, refresh rotation, challenge nonce persistence, rate limits, integration tests, Android Keystore integration and security review remain required. Do not describe the product as having working password/biometric login until those gates pass.
