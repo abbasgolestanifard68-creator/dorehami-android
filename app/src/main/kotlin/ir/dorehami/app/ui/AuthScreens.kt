@@ -245,8 +245,8 @@ fun RegisterScreen(onLoggedIn: (String, String, String) -> Unit, onBack: () -> U
                                 when (val completed = Api.post("/auth/profile/complete", profile, pair.first)) {
                                     is ApiResult.Fail -> error = apiError(completed)
                                     is ApiResult.Ok -> {
-                                        val finalTokens = tokens(completed) ?: pair
-                                        val name = displayName(completed).ifBlank { "$first $last".trim() }
+                                        val finalTokens = tokens(completed.json) ?: pair
+                                        val name = displayName(completed.json).ifBlank { "$first $last".trim() }
                                         onLoggedIn(finalTokens.first, finalTokens.second, name)
                                     }
                                 }
