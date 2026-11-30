@@ -28,10 +28,13 @@ export class PasswordHasherService {
   }
 
   needsRehash(encodedHash: string): boolean {
-    try {
-      return argon2.needsRehash(encodedHash, this.options);
-    } catch {
-      return true;
-    }
+    // Parse Argon2's encoded cost parameters because the upstream TypeScript
+    // declaration exposes only the optional secret in needsRehash options.
+    const parameters = encodedHash.split("$")[3];
+    const match = parameters?.match(/^m=(\\d+),t=(\\d+),p=(\\d+)$/);
+    if (!match) return true;
+    return Number(match[1]) !== this.options.memoryCost
+      || Number(match[2]) !== this.options.timeCost
+      || Number(match[3]) !== this.options.parallelism;
   }
 }
