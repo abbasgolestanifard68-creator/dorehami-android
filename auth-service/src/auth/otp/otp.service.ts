@@ -16,6 +16,8 @@ export class OtpService {
   private readonly rateLimitWindowSeconds = Number(process.env.OTP_RATE_LIMIT_WINDOW_SECONDS ?? 900);
   private readonly maxPhoneRequests = Number(process.env.OTP_MAX_PHONE_REQUESTS ?? 5);
   private readonly maxIpRequests = Number(process.env.OTP_MAX_IP_REQUESTS ?? 20);
+  private readonly maxVerifyPhoneRequests = Number(process.env.OTP_MAX_VERIFY_PHONE_REQUESTS ?? 10);
+  private readonly maxVerifyIpRequests = Number(process.env.OTP_MAX_VERIFY_IP_REQUESTS ?? 60);
 
   constructor(
     @Inject(OTP_REPOSITORY) private readonly repository: OtpChallengeRepository,
@@ -31,19 +33,19 @@ export class OtpService {
       throw new BadRequestException("Client network address is unavailable");
     }
     const ipAllowed = await this.repository.reserveRateLimit(
-      "ip", hashRateLimitKey("ip", normalizedIp, secret),
+      "request_ip", hashRateLimitKey("request_ip", normalizedIp, secret),
       this.rateLimitWindowSeconds, this.maxIpRequests,
     );
     if (!ipAllowed) throw new TooManyRequestsException("Too many OTP requests");
     const phoneAllowed = await this.repository.reserveRateLimit(
-      "phone", hashRateLimitKey("phone", phoneE164, secret),
+      "request_phone", hashRateLimitKey("request_phone", phoneE164, secret),
       this.rateLimitWindowSeconds, this.maxPhoneRequests,
     );
     if (!phoneAllowed) throw new TooManyRequestsException("Too many OTP requests");
     let challenge: OtpChallenge;
     try {
       challenge = await this.repository.create({
-        phoneHash: hashRateLimitKey("phone", phoneE164, secret),
+        phoneHash: hashRateLimitKey("request_phone", phoneE164, secret),
         codeHash: hashOtp(phoneE164, code, secret),
         expiresAt: new Date(Date.now() + this.ttlSeconds * 1000),
         resendCooldownSeconds: this.cooldownSeconds,
@@ -63,13 +65,12 @@ export class OtpService {
     }
   }
 
-  async verifyCode(phoneInput: string, code: string): Promise<string | null> {
+  async verifyCode(phoneInput: string, code: string, clientIp: string): Promise<string | null> {
     const phoneE164 = normalizeIranianPhone(phoneInput);
     if (!/^\d{6}$/.test(code)) return null;
     const challenge = await this.repository.findActive(hashRateLimitKey("phone", phoneE164, process.env.OTP_HASH_SECRET ?? ""));
     if (!challenge) return null;
 
-    const secret = process.env.OTP_HASH_SECRET ?? "";
     if (!verifyOtpHash(phoneE164, code, challenge.codeHash, secret)) {
       await this.repository.incrementAttempts(challenge.id, this.maxAttempts);
       return null;
