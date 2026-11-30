@@ -25,7 +25,7 @@ class MemoryOtpRepository implements OtpChallengeRepository {
     }
     this.challenge = {
       id: "challenge-1",
-      phoneE164: input.phoneE164,
+      phoneHash: input.phoneHash,
       codeHash: input.codeHash,
       expiresAt: input.expiresAt,
       attempts: 0,
@@ -35,7 +35,7 @@ class MemoryOtpRepository implements OtpChallengeRepository {
     return this.challenge;
   }
   async findActive(phone: string): Promise<OtpChallenge | null> {
-    if (!this.challenge || this.challenge.phoneE164 !== phone ||
+    if (!this.challenge || this.challenge.phoneHash !== phone ||
       this.challenge.consumedAt || this.challenge.invalidatedAt ||
       this.challenge.expiresAt.getTime() <= Date.now() || this.challenge.attempts >= 5) return null;
     return this.challenge;
