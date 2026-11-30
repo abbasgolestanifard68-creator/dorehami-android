@@ -13,7 +13,7 @@
 ## راه‌اندازی محلی
 1. Node.js 22.12+ (پیشنهاد: Node 24) و PostgreSQL 16 نصب کن.
 2. در پوشه backend فایل .env.example را به .env کپی و DATABASE_URL را تنظیم کن.
-3. npm install
+3. npm ci
 4. npm run migrate
 5. npm run dev
 
@@ -39,9 +39,10 @@ OTP request/verify عمداً تا زمان انتخاب و اتصال provider 
 - unique verified phone و single active session در migration تعریف شده‌اند؛ هنوز سرویس runtime این قواعد را اجرا نمی‌کند.
 
 ## تست و build
+npm ci
 npm run migrate
 npm test
 npm run typecheck
 npm run build
 
-Lockfile باید از CI تولید، بازبینی و به PR افزوده شود تا نصب وابستگی‌ها reproducible شود.
+CI فایل package-lock.json را تولید می‌کند، با npm ci آن را راستی‌آزمایی می‌کند و فقط روی همین شاخه توسعه به مخزن commit می‌کند. این رفتار به main دسترسی یا تغییر نمی‌دهد.
