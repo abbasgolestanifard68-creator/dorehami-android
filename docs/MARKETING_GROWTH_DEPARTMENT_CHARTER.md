@@ -8,7 +8,7 @@
 
 ## 1. Mission
 
-Build awareness, trust, qualified acquisition, activation, retention and sustainable growth for Dorehami. The six-month objective remains 500,000 registered accounts. This is a target, not a forecast or guarantee. The department must optimize for verified, active and retained users rather than raw installs or vanity metrics.
+Build awareness, trust, qualified acquisition, activation, retention and sustainable growth for Dorehami. The new owner-directed objective supersedes the former six-month target: **500,000 registered accounts within 30 days (one month)**. This is an exceptionally aggressive target, not a forecast or guarantee. The department must produce an evidence-backed feasibility model, required budget and capacity, and explicit launch dependencies before claiming it is achievable. The department must optimize for verified, active and retained users rather than raw installs or vanity metrics.
 
 ## 2. Organizational placement
 
@@ -67,7 +67,8 @@ No agent may claim a campaign ran, a partner was contacted, a post was published
 ## 5. KPI framework
 
 ### North-star outcome
-- Registered accounts: six-month target of 500,000.
+- Registered accounts: **500,000 within 30 days** (owner-directed stretch target).
+- Required average pace: approximately **16,667 verified registrations per day**, **694 per hour**, or **11.6 per minute** over a continuous 30-day period. Actual campaign pacing should use daily targets and observed conversion rates.
 
 ### Acquisition
 - Qualified reach and landing-page sessions.
@@ -96,7 +97,23 @@ No agent may claim a campaign ran, a partner was contacted, a post was published
 
 ## 6. First 30/60/90-day execution plan
 
-### Days 1–30: Foundation and evidence
+### Days 1–7: Feasibility and rapid foundation
+- Build a bottom-up model for 500,000 verified registrations in 30 days, including channel-level reach, conversion assumptions, CAC ranges, budget scenarios, creative volume and operational capacity.
+- Identify the product, OTP, support, moderation, analytics, app distribution and infrastructure blockers that could prevent onboarding at this scale.
+- Establish daily target pacing, leading indicators, stop/go thresholds and a risk register.
+- Research priority Iranian user segments, alternatives, competitor positioning and trust barriers.
+- Draft positioning, value proposition, message hierarchy and brand guardrails.
+- Define the minimum viable event taxonomy and acquisition-to-retention funnel.
+
+### Days 8–30: Conditional execution readiness and controlled scale
+- Prepare channel-specific launch plans and creative/content batches.
+- Validate referral, community, creator and paid-channel assumptions with controlled tests where approved.
+- Scale only channels that meet verified-registration quality, fraud, support-capacity and unit-economics guardrails.
+- Deliver daily performance and risk summaries to the owner once campaigns are authorized.
+- Prepare landing-page structure and conversion copy, subject to approved domain/site.
+
+### Archived former 30/60/90-day foundation work
+The following longer-horizon items remain useful for post-launch optimization but do not replace the new 30-day acquisition objective:
 - Research priority Iranian user segments, alternatives, competitor positioning and trust barriers.
 - Draft positioning, value proposition, message hierarchy and brand guardrails.
 - Define event taxonomy and acquisition-to-retention funnel with Product/Analytics.
@@ -104,21 +121,21 @@ No agent may claim a campaign ran, a partner was contacted, a post was published
 - Compare organic, referral, community, partnership and paid channel hypotheses.
 - Produce a measurement plan and budget scenarios; no spend.
 
-### Days 31–60: Validation readiness
+### Post-target optimization: Days 31–60
 - Prepare landing-page structure and conversion copy, subject to approved domain/site.
 - Prepare referral and ambassador mechanics with fraud controls and unit-economics assumptions.
 - Design controlled channel/creative experiments and their success/stop criteria.
 - Prepare PR and partnership shortlist criteria and outreach drafts; no outreach.
 - Validate analytics events and dashboard definitions with engineering and QA.
 
-### Days 61–90: Launch readiness and controlled learning
+### Post-target optimization: Days 61–90
 - Present an owner-reviewed launch plan with channel sequence, content cadence and spend scenarios.
 - Run only owner-approved campaigns after instrumentation, legal/privacy review and budget authorization.
 - Review verified registrations, activation, retention and safety guardrails by cohort.
 - Reallocate only approved budgets based on measured results.
 - Document learnings and update the next 90-day plan.
 
-Timing is relative to project readiness; no public launch date is assumed.
+The 30-day clock must be anchored to an owner-confirmed campaign start date. No launch date is assumed or announced by this charter.
 
 ## 7. Operating cadence and deliverables
 
@@ -148,6 +165,8 @@ Timing is relative to project readiness; no public launch date is assumed.
 - [ ] First evidence-backed market research and positioning package completed.
 - [ ] Analytics event taxonomy implemented and measured.
 - [ ] Owner-approved launch plan and budget.
+- [ ] Feasibility model confirms or explicitly rejects the 500,000-in-30-days target with evidence.
+- [ ] Product, OTP, app distribution, support, moderation and infrastructure capacity validated for the required throughput.
 
 The Eve platform is configured as on-demand agent definitions, but no verified live Agent Run is currently available. This charter and role allocation are organizational artifacts, not proof that agents are running continuously or have completed the work packages.
 
