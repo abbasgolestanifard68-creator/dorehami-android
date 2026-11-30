@@ -1,8 +1,8 @@
-import { IsMobilePhone, IsString, Length } from 'class-validator';
+import { IsString, Length, Matches } from 'class-validator';
 
 export class RequestOtpDto {
   @IsString()
-  @IsMobilePhone('fa-IR', { strictMode: true })
+  @Matches(/^\\+989\\d{9}$/)
   phone!: string;
 
   @IsString()
