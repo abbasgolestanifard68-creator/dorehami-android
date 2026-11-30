@@ -1,0 +1,203 @@
+import { Injectable } from "@nestjs/common";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { DatabaseService } from "../database/database.service";
+
+const ACCESS_TTL_MINUTES = 15;
+const REFRESH_TTL_DAYS = 30;
+
+type SessionTokens = {
+  status: "created" | "rotated";
+  sessionId: string;
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAt: Date;
+  refreshExpiresAt: Date;
+};
+
+export type CreateSessionResult =
+  | SessionTokens
+  | { status: "account_unavailable" | "phone_or_age_unverified" | "session_active" };
+
+export type RefreshSessionResult =
+  | SessionTokens
+  | { status: "invalid_refresh_token" | "refresh_expired" | "refresh_reuse_detected" };
+
+function newToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+function tokenHash(token: string): string {
+  return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+@Injectable()
+export class SessionService {
+  constructor(private readonly database: DatabaseService) {}
+
+  async create(
+    userId: string,
+    installationId: string,
+    ipAddress: string | null = null,
+    userAgent: string | null = null,
+  ): Promise<CreateSessionResult> {
+    const accessToken = newToken();
+    const refreshToken = newToken();
+    const accessHash = tokenHash(accessToken);
+    const refreshHash = tokenHash(refreshToken);
+    const familyId = randomUUID();
+
+    return this.database.transaction(async (client) => {
+      const userResult = await client.query<{ id: string; phone_verified_at: Date | null; age_verified_at: Date | null }>(
+        "SELECT id, phone_verified_at, age_verified_at FROM users WHERE id = $1 AND status = 'active' FOR UPDATE",
+        [userId],
+      );
+      const user = userResult.rows[0];
+      if (!user) return { status: "account_unavailable" };
+      if (!user.phone_verified_at || !user.age_verified_at) return { status: "phone_or_age_unverified" };
+
+      const existing = await client.query<{ id: string; expires_at: Date }>(
+        "SELECT id, expires_at FROM sessions WHERE user_id = $1 AND revoked_at IS NULL FOR UPDATE",
+        [userId],
+      );
+      const current = existing.rows[0];
+      if (current && current.expires_at.getTime() > Date.now()) {
+        return { status: "session_active" };
+      }
+      if (current) {
+        await client.query(
+          "UPDATE sessions SET revoked_at = now(), revoke_reason = 'expired' WHERE id = $1 AND revoked_at IS NULL",
+          [current.id],
+        );
+        await client.query(
+          "UPDATE refresh_tokens SET revoked_at = now() WHERE session_id = $1 AND revoked_at IS NULL",
+          [current.id],
+        );
+      }
+
+      const sessionResult = await client.query<{ id: string; access_expires_at: Date; expires_at: Date }>(
+        "INSERT INTO sessions (user_id, installation_id, refresh_token_hash, access_token_hash, access_expires_at, ip_address, user_agent, expires_at) VALUES ($1, $2, $3, $4, now() + ($5 || ' minutes')::interval, $6, $7, now() + ($8 || ' days')::interval) RETURNING id, access_expires_at, expires_at",
+        [userId, installationId, refreshHash, accessHash, ACCESS_TTL_MINUTES, ipAddress, userAgent, REFRESH_TTL_DAYS],
+      );
+      const session = sessionResult.rows[0];
+      await client.query(
+        "INSERT INTO refresh_tokens (session_id, family_id, token_hash, expires_at) VALUES ($1, $2, $3, $4)",
+        [session.id, familyId, refreshHash, session.expires_at],
+      );
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1, 'auth.session.created', 'session', $2)",
+        [userId, session.id],
+      );
+      return {
+        status: "created",
+        sessionId: session.id,
+        accessToken,
+        refreshToken,
+        accessExpiresAt: session.access_expires_at,
+        refreshExpiresAt: session.expires_at,
+      };
+    });
+  }
+
+  async refresh(
+    presentedRefreshToken: string,
+    ipAddress: string | null = null,
+    userAgent: string | null = null,
+  ): Promise<RefreshSessionResult> {
+    if (!presentedRefreshToken) return { status: "invalid_refresh_token" };
+    const presentedHash = tokenHash(presentedRefreshToken);
+    const lookup = await this.database.transaction(async (client) => {
+      const result = await client.query<{ user_id: string }>(
+        "SELECT s.user_id FROM refresh_tokens rt JOIN sessions s ON s.id = rt.session_id WHERE rt.token_hash = $1",
+        [presentedHash],
+      );
+      return result.rows[0]?.user_id ?? null;
+    });
+    if (!lookup) return { status: "invalid_refresh_token" };
+
+    const accessToken = newToken();
+    const refreshToken = newToken();
+    const accessHash = tokenHash(accessToken);
+    const refreshHash = tokenHash(refreshToken);
+
+    return this.database.transaction(async (client) => {
+      // Keep the global auth lock order: user -> refresh token -> session.
+      const user = await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [lookup]);
+      if (!user.rowCount) return { status: "invalid_refresh_token" };
+
+      const tokenResult = await client.query<{
+        id: string;
+        session_id: string;
+        family_id: string;
+        expires_at: Date;
+        revoked_at: Date | null;
+        replaced_by: string | null;
+        user_id: string;
+        session_expires_at: Date;
+        session_revoked_at: Date | null;
+      }>(
+        "SELECT rt.id, rt.session_id, rt.family_id, rt.expires_at, rt.revoked_at, rt.replaced_by, s.user_id, s.expires_at AS session_expires_at, s.revoked_at AS session_revoked_at FROM refresh_tokens rt JOIN sessions s ON s.id = rt.session_id WHERE rt.token_hash = $1 FOR UPDATE OF rt, s",
+        [presentedHash],
+      );
+      const token = tokenResult.rows[0];
+      if (!token) return { status: "invalid_refresh_token" };
+
+      if (token.replaced_by) {
+        await client.query("UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE family_id = $1", [token.family_id]);
+        await client.query("UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revoke_reason = 'refresh_reuse' WHERE id = $1", [token.session_id]);
+        await client.query(
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'auth.refresh.reuse_detected', 'session', $2, jsonb_build_object('family_id', $3))",
+          [lookup, token.session_id, token.family_id],
+        );
+        return { status: "refresh_reuse_detected" };
+      }
+      if (token.revoked_at || token.session_revoked_at) return { status: "invalid_refresh_token" };
+      if (token.expires_at.getTime() <= Date.now() || token.session_expires_at.getTime() <= Date.now()) {
+        await client.query("UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE family_id = $1", [token.family_id]);
+        await client.query("UPDATE sessions SET revoked_at = now(), revoke_reason = 'expired' WHERE id = $1 AND revoked_at IS NULL", [token.session_id]);
+        return { status: "refresh_expired" };
+      }
+
+      const nextToken = await client.query<{ id: string; expires_at: Date }>(
+        "INSERT INTO refresh_tokens (session_id, family_id, token_hash, expires_at) VALUES ($1, $2, $3, now() + ($4 || ' days')::interval) RETURNING id, expires_at",
+        [token.session_id, token.family_id, refreshHash, REFRESH_TTL_DAYS],
+      );
+      await client.query(
+        "UPDATE refresh_tokens SET revoked_at = now(), replaced_by = $2 WHERE id = $1",
+        [token.id, nextToken.rows[0].id],
+      );
+      const session = await client.query<{ access_expires_at: Date; expires_at: Date }>(
+        "UPDATE sessions SET refresh_token_hash = $2, access_token_hash = $3, access_expires_at = now() + ($4 || ' minutes')::interval, expires_at = $5, last_seen_at = now(), ip_address = COALESCE($6, ip_address), user_agent = COALESCE($7, user_agent) WHERE id = $1 RETURNING access_expires_at, expires_at",
+        [token.session_id, refreshHash, accessHash, ACCESS_TTL_MINUTES, nextToken.rows[0].expires_at, ipAddress, userAgent],
+      );
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1, 'auth.refresh.rotated', 'session', $2)",
+        [lookup, token.session_id],
+      );
+      return {
+        status: "rotated",
+        sessionId: token.session_id,
+        accessToken,
+        refreshToken,
+        accessExpiresAt: session.rows[0].access_expires_at,
+        refreshExpiresAt: session.rows[0].expires_at,
+      };
+    });
+  }
+
+  async logout(userId: string, sessionId: string): Promise<{ revoked: boolean }> {
+    return this.database.transaction(async (client) => {
+      await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
+      const result = await client.query(
+        "UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revoke_reason = 'logout' WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id",
+        [sessionId, userId],
+      );
+      if (!result.rowCount) return { revoked: false };
+      await client.query("UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE session_id = $1", [sessionId]);
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1, 'auth.session.revoked', 'session', $2)",
+        [userId, sessionId],
+      );
+      return { revoked: true };
+    });
+  }
+}
