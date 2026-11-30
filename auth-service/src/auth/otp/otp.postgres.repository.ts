@@ -31,6 +31,28 @@ function mapRow(row: DbChallenge): OtpChallenge {
 export class PostgresOtpChallengeRepository implements OtpChallengeRepository {
   constructor(private readonly pool: Pool) {}
 
+  async reserveRateLimit(
+    scope: "phone" | "ip",
+    keyHash: string,
+    windowSeconds: number,
+    maxRequests: number,
+  ): Promise<boolean> {
+    const result = await this.pool.query<{ request_count: number }>(
+      `INSERT INTO otp_rate_limits (scope, key_hash, window_started_at, request_count)
+       VALUES ($1, $2, now(), 1)
+       ON CONFLICT (scope, key_hash) DO UPDATE SET
+         window_started_at = CASE
+           WHEN otp_rate_limits.window_started_at <= now() - ($3 * interval '1 second')
+           THEN now() ELSE otp_rate_limits.window_started_at END,
+         request_count = CASE
+           WHEN otp_rate_limits.window_started_at <= now() - ($3 * interval '1 second')
+           THEN 1 ELSE otp_rate_limits.request_count + 1 END
+       RETURNING request_count`,
+      [scope, keyHash, windowSeconds],
+    );
+    return Number(result.rows[0].request_count) <= maxRequests;
+  }
+
   async create(input: CreateOtpChallenge): Promise<OtpChallenge> {
     const client = await this.pool.connect();
     try {
