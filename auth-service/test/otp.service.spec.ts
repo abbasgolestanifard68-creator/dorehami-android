@@ -85,7 +85,7 @@ test("wrong codes increment attempts and the challenge is no longer active at th
   const repository = new MemoryOtpRepository();
   const delivery = new CapturingDelivery();
   const service = new OtpService(repository, delivery);
-  await service.requestCode("09121234567");
+  await service.requestCode("09121234567", "203.0.113.11");
   for (let i = 0; i < 5; i++) {
     assert.equal(await service.verifyCode("09121234567", "000000"), false);
   }
@@ -98,6 +98,6 @@ test("delivery failure invalidates the challenge and does not expose the code", 
   const delivery = new CapturingDelivery();
   delivery.shouldFail = true;
   const service = new OtpService(repository, delivery);
-  await assert.rejects(() => service.requestCode("09121234567"));
+  await assert.rejects(() => service.requestCode("09121234567", "203.0.113.11"));
   assert.ok(repository.challenge?.invalidatedAt);
 });
