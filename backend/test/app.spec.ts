@@ -39,3 +39,14 @@ test('OTP endpoint rejects malformed phone input', async () => {
     .send({ phone: '123', installationId: 'device-123' })
     .expect(400);
 });
+
+test('readiness endpoint reflects PostgreSQL connectivity', async () => {
+  const response = await request(app.getHttpServer()).get('/v1/health/ready');
+  if (process.env.DATABASE_URL) {
+    assert.equal(response.status, 200);
+    assert.equal(response.body.checks.database, 'ok');
+  } else {
+    assert.equal(response.status, 503);
+    assert.equal(response.body.reason, 'database_not_configured');
+  }
+});
