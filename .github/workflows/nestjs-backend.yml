@@ -38,21 +38,25 @@ jobs:
           --health-retries 5
     env:
       DATABASE_URL: postgresql://dorehami:test-only-password@localhost:5432/dorehami_test
+      NODE_ENV: test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
           cache-dependency-path: backend/package.json
-      - name: Install dependencies
+      - name: Install dependencies and generate lockfile
         working-directory: backend
         run: npm install --no-audit --no-fund
-      - name: Validate identity migration against PostgreSQL 16
-        working-directory: .
+      - name: Apply migrations twice to verify idempotency
+        working-directory: backend
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/database/migrations/001_identity_and_sessions.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users'), to_regclass('public.sessions'), to_regclass('public.otp_challenges'), to_regclass('public.audit_logs');"
+          npm run migrate
+          npm run migrate
+      - name: Verify identity schema
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users'), to_regclass('public.sessions'), to_regclass('public.otp_challenges'), to_regclass('public.audit_logs'), to_regclass('public.schema_migrations');"
       - name: Typecheck
         working-directory: backend
         run: npm run typecheck
@@ -62,3 +66,11 @@ jobs:
       - name: Production build
         working-directory: backend
         run: npm run build
+      - name: Upload generated lockfile for review
+        if: always() && hashFiles('backend/package-lock.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: nestjs-backend-package-lock
+          path: backend/package-lock.json
+          if-no-files-found: error
+          retention-days: 7

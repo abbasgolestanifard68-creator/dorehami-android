@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Inject, Post } from "@nestjs/common";
 import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
@@ -8,7 +8,7 @@ import { VerifyOtpDto } from "./dto/verify-otp.dto";
 @ApiTags("Authentication")
 @Controller("auth/otp")
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(@Inject(AuthService) private readonly authService: AuthService) {}
 
   @Post("request")
   @Throttle({ default: { limit: 5, ttl: 60_000 } })

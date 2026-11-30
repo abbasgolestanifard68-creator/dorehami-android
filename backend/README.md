@@ -1,37 +1,47 @@
-# Dorehami Backend — NestJS foundation
+# Dorehami Backend - NestJS modular-monolith foundation
 
-This folder is the approved-direction NestJS modular-monolith foundation. It is intentionally separate from the historical Fastify prototype on `claude/backend-foundation`.
+این پوشه پایه Backend مصوب پروژه دورهمی است و از prototype قدیمی Fastify مستقل نگه داشته شده است.
 
-## Requirements
-- Node.js 20+
-- npm
+## فناوری
+- NestJS 12 و TypeScript
+- PostgreSQL 16 و pg
+- Swagger/OpenAPI
+- DTO validation، Helmet، CORS allowlist و request ID
+- Rate limit اولیه با Nest Throttler
+- Migration runner مستقل
 
-## Local development
-```bash
-cd backend
-npm install
-npm run dev
-```
+## راه‌اندازی محلی
+1. Node.js 22.12+ (پیشنهاد: Node 24) و PostgreSQL 16 نصب کن.
+2. در پوشه backend فایل .env.example را به .env کپی و DATABASE_URL را تنظیم کن.
+3. npm install
+4. npm run migrate
+5. npm run dev
 
-The API listens on port 3000 by default. Liveness: `GET /v1/health/live`.
+## مسیرها
+- GET /v1/health/live: liveness
+- GET /v1/health/ready: بررسی اتصال PostgreSQL
+- GET /v1/docs: Swagger UI
+- GET /v1/app/version-policy?platform=android&version=0.7.0: سیاست نسخه اجباری
+- POST /v1/auth/otp/request: قرارداد درخواست OTP
+- POST /v1/auth/otp/verify: قرارداد تأیید OTP
 
-## Current implementation status
-- NestJS application bootstrap and modular module boundaries: implemented.
-- Helmet security headers, restrictive CORS allowlist, DTO validation: implemented.
-- Liveness endpoint: implemented.
-- PostgreSQL connection pool and readiness check: implemented; readiness returns 503 when DATABASE_URL is absent or DB is unavailable.
-- OTP request/verify route shapes: present but deliberately return 503. No OTP provider, challenge store, database, or production authentication is connected.
-- Initial identity/session migration is validated against PostgreSQL 16 in CI but is not automatically applied at runtime.\n- No production credentials, SMS/Bale integration, token issuance, or account creation are implemented.
+## مرزهای عملیاتی
+OTP request/verify عمداً تا زمان انتخاب و اتصال provider واقعی با 503 پاسخ می‌دهند. در حال حاضر کد OTP ارسال نمی‌شود، challenge در DB ایجاد نمی‌شود، حساب یا نشست ساخته نمی‌شود و هیچ توکنی صادر نمی‌شود. این رفتار مانع معرفی اشتباه stub به‌عنوان احراز هویت عملیاتی است.
 
-## Configuration
-- `PORT`: optional, defaults to 3000.
-- `CORS_ORIGINS`: comma-separated exact origins. Empty means no browser origins are allowed.
+مهاجرت دیتابیس به‌صورت خودکار هنگام startup اجرا نمی‌شود. Migration runner دارای جدول ثبت migration و اجرای transactional است. هرگز روی production بدون backup، review و تأیید مالک اجرا نکن.
 
-## Tests
-```bash
+## امنیت و محدودیت
+- CORS فقط originهای صریح موجود در CORS_ORIGINS را می‌پذیرد؛ مقدار خالی یعنی هیچ browser origin مجاز نیست.
+- خطاها در envelope استاندارد با requestId برمی‌گردند؛ خطاهای داخلی جزئیات را افشا نمی‌کنند.
+- throttler فعلی در حافظه همان process است؛ برای چند replica باید storage مشترک Redis اضافه شود.
+- IP سیگنال ریسک و audit است، نه شناسه ثابت کاربر.
+- secrets در Git قرار نمی‌گیرند.
+- unique verified phone و single active session در migration تعریف شده‌اند؛ هنوز سرویس runtime این قواعد را اجرا نمی‌کند.
+
+## تست و build
+npm run migrate
 npm test
 npm run typecheck
 npm run build
-```
 
-A committed npm lockfile is still required before treating dependency installation as reproducible. CI currently installs the exact top-level versions declared in package.json, but transitive dependencies are not fully locked.
+Lockfile باید از CI تولید، بازبینی و به PR افزوده شود تا نصب وابستگی‌ها reproducible شود.
