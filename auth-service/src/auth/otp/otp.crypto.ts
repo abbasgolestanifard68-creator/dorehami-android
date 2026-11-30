@@ -23,3 +23,16 @@ export function verifyOtpHash(
   const expected = Buffer.from(expectedHash, "hex");
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
+
+export function hashRateLimitKey(
+  scope: "phone" | "ip",
+  value: string,
+  secret: string,
+): string {
+  if (secret.length < 32) {
+    throw new Error("OTP_HASH_SECRET must contain at least 32 characters");
+  }
+  return createHmac("sha256", secret)
+    .update(scope + ":" + value, "utf8")
+    .digest("hex");
+}
