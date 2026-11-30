@@ -244,7 +244,7 @@ fun RegisterScreen(onLoggedIn: (String, String, String) -> Unit, onBack: () -> U
                         if (challengeId == null) {
                             challengeId = requestOtp(phoneE164(phone)!!, "sign_up")
                         } else {
-                            val verified = verifyOtp(challengeId!!, code)
+                            val verified = verifyOtp(challengeId!!, code, installId)
                             val pair = tokens(verified)
                             if (pair == null) {
                                 error = "تأیید شماره انجام شد، اما توکن موقت تکمیل پروفایل از سرور دریافت نشد."
