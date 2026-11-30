@@ -21,7 +21,7 @@ export class PasswordHasherService {
   async verify(encodedHash: string, candidate: string): Promise<boolean> {
     if (!encodedHash || !candidate) return false;
     try {
-      return await argon2.verify(encodedHash, candidate, { type: argon2.argon2id });
+      return await argon2.verify(encodedHash, candidate);
     } catch {
       return false;
     }
