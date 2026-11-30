@@ -59,3 +59,14 @@ This migration is not itself a working login implementation. API DTOs, Argon2id 
 - Integration tests cover the three-failure threshold, concurrent requests, no lock extension, success reset and expiry restart. CI must pass before these are accepted.
 - PasswordHasherService uses Argon2id (19 MiB memory, 2 iterations, parallelism 1, 32-byte output) and salted hashes; malformed hashes fail closed.
 - PasswordLockoutService calls the server-side hasher directly; no client-supplied verifier callback exists.
+
+
+## Session lifecycle implementation (PR #30)
+- SessionService creates sessions only for active users with verified phone and age fields present.
+- Access tokens expire after 15 minutes; refresh/session lifetime is 30 days. Both are cryptographically random opaque values and only SHA-256 digests are stored.
+- Enforces one non-revoked session per user. Expired non-revoked sessions and their refresh records are revoked before a replacement session is inserted.
+- Refresh rotates the refresh token, marks the previous token as replaced, and updates the session's access-token digest.
+- Reuse of a rotated refresh token revokes the complete refresh-token family and its session, with an audit event.
+- Logout revokes the session and its refresh credentials.
+- Expiry comparisons use PostgreSQL's clock to avoid application/database clock skew.
+- No HTTP login/refresh/logout endpoints or access-token guard are exposed yet; these services are internal foundations pending integration and security review.
