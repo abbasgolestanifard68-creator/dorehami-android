@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS otp_rate_limits (
-  scope varchar(16) NOT NULL CHECK (scope IN ('phone', 'ip')),
+  scope varchar(32) NOT NULL CHECK (scope IN ('request_phone', 'request_ip', 'verify_phone', 'verify_ip')),
   key_hash char(64) NOT NULL,
   window_started_at timestamptz NOT NULL,
   request_count integer NOT NULL CHECK (request_count > 0),
