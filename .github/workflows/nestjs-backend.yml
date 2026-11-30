@@ -22,6 +22,22 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: dorehami_test
+          POSTGRES_USER: dorehami
+          POSTGRES_PASSWORD: test-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dorehami -d dorehami_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://dorehami:test-only-password@localhost:5432/dorehami_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,6 +48,11 @@ jobs:
       - name: Install dependencies
         working-directory: backend
         run: npm install --no-audit --no-fund
+      - name: Validate identity migration against PostgreSQL 16
+        working-directory: .
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/database/migrations/001_identity_and_sessions.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users'), to_regclass('public.sessions'), to_regclass('public.otp_challenges'), to_regclass('public.audit_logs');"
       - name: Typecheck
         working-directory: backend
         run: npm run typecheck
