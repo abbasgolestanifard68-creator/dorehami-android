@@ -19,22 +19,37 @@ object Api {
     private val refreshLock = Mutex()
 
     suspend fun post(path: String, body: JSONObject, token: String? = null): ApiResult = withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
         try {
-            val c = URL(Config.API_BASE + "/v1" + path).openConnection() as HttpURLConnection
-            c.requestMethod = "POST"
-            c.connectTimeout = 15000
-            c.readTimeout = 20000
-            c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
-            c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            val status = c.responseCode
-            val text = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
-            val json = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
-            if (status in 200..299) ApiResult.Ok(json)
-            else ApiResult.Fail(json.optString("code", "error"), json.optString("message", "خطایی رخ داد."), status)
-        } catch (e: Exception) {
-            ApiResult.Fail("network", "اتصال به سرور برقرار نشد.")
+            connection = URL(Config.API_BASE + "/v1" + path).openConnection() as HttpURLConnection
+            connection.requestMethod = "POST"
+            connection.connectTimeout = 15000
+            connection.readTimeout = 20000
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.setRequestProperty("Accept", "application/json")
+            if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
+            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
+            val json = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
+            if (status in 200..299) {
+                ApiResult.Ok(json)
+            } else {
+                val nested = json.optJSONObject("error")
+                ApiResult.Fail(
+                    code = nested?.optString("code")?.takeIf { !it.isNullOrBlank() }
+                        ?: json.optString("code", "error"),
+                    message = nested?.optString("message")?.takeIf { !it.isNullOrBlank() }
+                        ?: json.optString("message", "خطایی رخ داد."),
+                    status = status
+                )
+            }
+        } catch (_: Exception) {
+            ApiResult.Fail("NETWORK_ERROR", "اتصال به سرور برقرار نشد.")
+        } finally {
+            connection?.disconnect()
         }
     }
 
@@ -45,12 +60,15 @@ object Api {
         return if (refresh(store)) post(path, body, store.accessToken) else first
     }
 
-    /** فرض: POST /v1/auth/refresh با {"refreshToken"} و پاسخی هم‌شکل ورود. باید با بک‌اند تأیید شود. */
+    /** قرارداد refresh باید با Backend تست شود؛ توکن refresh در هر بار استفاده rotate می‌شود. */
     private suspend fun refresh(store: SessionStore): Boolean = refreshLock.withLock {
         val rt = store.refreshToken ?: return false
         val r = post("/auth/refresh", JSONObject().put("refreshToken", rt))
         val t = (r as? ApiResult.Ok)?.json?.optJSONObject("tokens") ?: return false
-        store.updateTokens(t.getString("accessToken"), t.optString("refreshToken", rt))
+        val access = t.optString("accessToken")
+        val refresh = t.optString("refreshToken")
+        if (access.isBlank() || refresh.isBlank()) return false
+        store.updateTokens(access, refresh)
         true
     }
 }
