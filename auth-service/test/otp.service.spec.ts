@@ -1,0 +1,96 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { OtpService } from "../src/auth/otp/otp.service";
+import {
+  CreateOtpChallenge,
+  OtpChallenge,
+  OtpChallengeRepository,
+  OtpDeliveryProvider,
+} from "../src/auth/otp/otp.types";
+
+class MemoryOtpRepository implements OtpChallengeRepository {
+  challenge: OtpChallenge | null = null;
+  async create(input: CreateOtpChallenge): Promise<OtpChallenge> {
+    if (this.challenge && Date.now() - (this.challenge.expiresAt.getTime() - 300_000) < input.resendCooldownSeconds * 1000) {
+      const error = new Error("cooldown");
+      error.name = "OtpCooldownError";
+      throw error;
+    }
+    this.challenge = {
+      id: "challenge-1",
+      phoneE164: input.phoneE164,
+      codeHash: input.codeHash,
+      expiresAt: input.expiresAt,
+      attempts: 0,
+      consumedAt: null,
+      invalidatedAt: null,
+    };
+    return this.challenge;
+  }
+  async findActive(phone: string): Promise<OtpChallenge | null> {
+    if (!this.challenge || this.challenge.phoneE164 !== phone ||
+      this.challenge.consumedAt || this.challenge.invalidatedAt ||
+      this.challenge.expiresAt.getTime() <= Date.now() || this.challenge.attempts >= 5) return null;
+    return this.challenge;
+  }
+  async incrementAttempts(id: string, max: number): Promise<number | null> {
+    if (!this.challenge || this.challenge.id !== id || this.challenge.attempts >= max) return null;
+    this.challenge.attempts++;
+    if (this.challenge.attempts >= max) this.challenge.invalidatedAt = new Date();
+    return this.challenge.attempts;
+  }
+  async consume(id: string): Promise<boolean> {
+    if (!this.challenge || this.challenge.id !== id || this.challenge.consumedAt ||
+      this.challenge.invalidatedAt || this.challenge.expiresAt.getTime() <= Date.now()) return false;
+    this.challenge.consumedAt = new Date();
+    return true;
+  }
+  async invalidate(id: string): Promise<void> {
+    if (this.challenge?.id === id) this.challenge.invalidatedAt = new Date();
+  }
+}
+
+class CapturingDelivery implements OtpDeliveryProvider {
+  code = "";
+  shouldFail = false;
+  async send(_phone: string, code: string): Promise<void> {
+    if (this.shouldFail) throw new Error("simulated provider outage");
+    this.code = code;
+  }
+}
+
+const secret = "unit-test-secret-which-is-longer-than-thirty-two-characters";
+
+test("OTP request persists a digest and successful verification consumes it once", async () => {
+  process.env.OTP_HASH_SECRET = secret;
+  const repository = new MemoryOtpRepository();
+  const delivery = new CapturingDelivery();
+  const service = new OtpService(repository, delivery);
+  await service.requestCode("09121234567");
+  assert.ok(repository.challenge);
+  assert.notEqual(repository.challenge.codeHash, delivery.code);
+  assert.equal(await service.verifyCode("09121234567", delivery.code), true);
+  assert.equal(await service.verifyCode("09121234567", delivery.code), false);
+});
+
+test("wrong codes increment attempts and the challenge is no longer active at the limit", async () => {
+  process.env.OTP_HASH_SECRET = secret;
+  const repository = new MemoryOtpRepository();
+  const delivery = new CapturingDelivery();
+  const service = new OtpService(repository, delivery);
+  await service.requestCode("09121234567");
+  for (let i = 0; i < 5; i++) {
+    assert.equal(await service.verifyCode("09121234567", "000000"), false);
+  }
+  assert.equal(await service.verifyCode("09121234567", delivery.code), false);
+});
+
+test("delivery failure invalidates the challenge and does not expose the code", async () => {
+  process.env.OTP_HASH_SECRET = secret;
+  const repository = new MemoryOtpRepository();
+  const delivery = new CapturingDelivery();
+  delivery.shouldFail = true;
+  const service = new OtpService(repository, delivery);
+  await assert.rejects(() => service.requestCode("09121234567"));
+  assert.ok(repository.challenge?.invalidatedAt);
+});
