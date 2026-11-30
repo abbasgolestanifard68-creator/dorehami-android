@@ -48,6 +48,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: TypeScript typecheck
         run: npm run typecheck
+      - name: Apply database migrations
+        run: npm run db:migrate
       - name: Unit and PostgreSQL integration tests
         run: npm test
       - name: Build
