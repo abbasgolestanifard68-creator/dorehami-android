@@ -18,7 +18,8 @@ The existing Team 10 lead (agent 091) acts as Marketing & Growth Director / acti
 | Marketing Director / acting CMO | 091 — Team 10 Growth, Revenue, Analytics & Support Lead | Marketing strategy, quarterly priorities, budget proposals (not spending), coordination, KPI review and escalation to central coordinator |
 | Market research & competitor intelligence | 003 — Requirements Analyst | User segments, jobs-to-be-done, competitor feature/pricing/positioning research, interview plan, evidence-based market hypotheses |
 | Brand strategy & brand governance | 005 — UI / Design System Specialist, with 009 — ADR & Documentation Specialist | Preserve approved Dorehami identity and palette; brand voice, visual consistency, brand guidelines and decision log. Any brand redesign remains owner-approval gated |
-| Content strategy, editorial and social content | 058 — Stories / Content Specialist, supported by 009 | Content pillars, publishing calendar, campaign briefs, Persian copy standards, story/reel concepts and moderation-safe content guidelines |
+| Instagram channel strategy and content | 058 — Stories / Content Specialist, supported by 005 + 009 | Official page launch package, bio, profile identity, pinned posts, highlights, Reels/Stories calendar, Persian copy and creative QA; no account creation or publishing without approval |
+| Blogger / influencer advertising | 095 — Ad Campaign Specialist, with 098 + 096 + 100 | Creator shortlist, audience authenticity/geography, median views, engagement quality, rate comparisons, campaign briefs, unique tracking links/codes, pilot design, verified-registration CAC and financial analysis; no outreach, booking or payment without approval |
 | Paid acquisition & campaign operations | 095 — Ad Campaign Specialist | Campaign structure, channel tests, creative briefs, audience hypotheses, UTM conventions, budget scenarios and post-campaign analysis. No ad spend or publishing without owner approval |
 | Growth strategy, funnel and experimentation | 096 — Growth Analytics Specialist, supported by 008 — Product Funnel & Behavior Analyst | Acquisition-to-retention funnel, activation, cohort retention, experiment design, north-star and guardrail metrics |
 | Referral, ambassador and organic loops | 092 — Referrals Specialist | Referral mechanics, attribution integrity, invite-loop hypotheses, anti-fraud and ambassador program design |
@@ -33,12 +34,14 @@ The existing Team 10 lead (agent 091) acts as Marketing & Growth Director / acti
 
 1. **Market definition:** identify primary Iranian launch segments, user problems, substitutes/competitors, trust barriers and differentiated positioning. Deliver evidence, confidence and assumptions.
 2. **Brand & messaging:** produce a concise positioning statement, value proposition, brand voice, message hierarchy and approved-brand guardrails.
-3. **Rapid launch content system:** create channel-specific content and creative batches for a 30-day acquisition sprint, with Persian social copy/reel/story briefs; no publishing.
-4. **30-day acquisition model:** calculate required daily verified registrations (~16,667/day), channel-level reach/conversion, CAC and budget scenarios across organic, referral, creator/community partnerships and paid channels; no spend commitment.
-5. **Growth measurement:** define daily pacing and event taxonomy for visit/install/register/verify/profile-complete/first-friend/first-message/7-day-retained; specify privacy-safe analytics and quality guardrails.
-6. **Referral plan:** propose referral journey, attribution rules, abuse controls and reward economics; no payouts or payment integration.
-7. **SEO/discoverability:** prepare landing-page structure and content clusters; implementation waits for approved domain/site.
-8. **Launch communications:** prepare a PR/partnership target profile and outreach templates; no external outreach without owner approval.
+3. **Instagram launch package:** prepare the official page's positioning, handle options, bio, profile/visual direction, pinned-post plan, highlights, 30-day Reels/Stories calendar and trackable profile link; do not create or publish the account without owner approval.
+4. **Blogger advertising plan:** prepare a scored shortlist and rate comparison; audit audience geography, authenticity, median views, engagement quality, audience overlap and brand safety; propose a limited test with unique UTM/deep links or creator codes and report verified registrations/CAC. No external contact, booking or payment without owner approval.
+5. **Rapid launch content system:** create channel-specific content and creative batches for a 30-day acquisition sprint, with Persian social copy/reel/story briefs; no publishing.
+6. **30-day acquisition model:** calculate required daily verified registrations (~16,667/day), channel-level reach/conversion, CAC and budget scenarios across organic, referral, creator/community partnerships and paid channels; no spend commitment.
+7. **Growth measurement:** define daily pacing and event taxonomy for visit/install/register/verify/profile-complete/first-friend/first-message/7-day-retained; specify privacy-safe analytics and quality guardrails.
+8. **Referral plan:** propose referral journey, attribution rules, abuse controls and reward economics; no payouts or payment integration.
+9. **SEO/discoverability:** prepare landing-page structure and content clusters; implementation waits for approved domain/site.
+10. **Launch communications:** prepare a PR/partnership target profile and outreach templates; no external outreach without owner approval.
 
 ## 4. North-star and guardrail metrics
 
