@@ -75,7 +75,7 @@ export class SessionService {
       }
 
       const sessionResult = await client.query<{ id: string; access_expires_at: Date; expires_at: Date }>(
-        "INSERT INTO sessions (user_id, installation_id, refresh_token_hash, access_token_hash, access_expires_at, ip_address, user_agent, expires_at) VALUES ($1, $2, $3, $4, now() + ($5 || ' minutes')::interval, $6, $7, now() + ($8 || ' days')::interval) RETURNING id, access_expires_at, expires_at",
+        "INSERT INTO sessions (user_id, installation_id, refresh_token_hash, access_token_hash, access_expires_at, ip_address, user_agent, expires_at) VALUES ($1, $2, $3, $4, now() + ($5::int * interval '1 minute'), $6, $7, now() + ($8::int * interval '1 day')) RETURNING id, access_expires_at, expires_at",
         [userId, installationId, refreshHash, accessHash, ACCESS_TTL_MINUTES, ipAddress, userAgent, REFRESH_TTL_DAYS],
       );
       const session = sessionResult.rows[0];
@@ -121,7 +121,7 @@ export class SessionService {
 
     return this.database.transaction(async (client) => {
       // Keep the global auth lock order: user -> refresh token -> session.
-      const user = await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [lookup]);
+      const user = await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE", [lookup]);
       if (!user.rowCount) return { status: "invalid_refresh_token" };
 
       const tokenResult = await client.query<{
@@ -160,7 +160,7 @@ export class SessionService {
       }
 
       const nextToken = await client.query<{ id: string; expires_at: Date }>(
-        "INSERT INTO refresh_tokens (session_id, family_id, token_hash, expires_at) VALUES ($1, $2, $3, now() + ($4 || ' days')::interval) RETURNING id, expires_at",
+        "INSERT INTO refresh_tokens (session_id, family_id, token_hash, expires_at) VALUES ($1, $2, $3, now() + ($4::int * interval '1 day')) RETURNING id, expires_at",
         [token.session_id, token.family_id, refreshHash, REFRESH_TTL_DAYS],
       );
       await client.query(
@@ -168,7 +168,7 @@ export class SessionService {
         [token.id, nextToken.rows[0].id],
       );
       const session = await client.query<{ access_expires_at: Date; expires_at: Date }>(
-        "UPDATE sessions SET refresh_token_hash = $2, access_token_hash = $3, access_expires_at = now() + ($4 || ' minutes')::interval, expires_at = $5, last_seen_at = now(), ip_address = COALESCE($6, ip_address), user_agent = COALESCE($7, user_agent) WHERE id = $1 RETURNING access_expires_at, expires_at",
+        "UPDATE sessions SET refresh_token_hash = $2, access_token_hash = $3, access_expires_at = now() + ($4::int * interval '1 minute'), expires_at = $5, last_seen_at = now(), ip_address = COALESCE($6, ip_address), user_agent = COALESCE($7, user_agent) WHERE id = $1 RETURNING access_expires_at, expires_at",
         [token.session_id, refreshHash, accessHash, ACCESS_TTL_MINUTES, nextToken.rows[0].expires_at, ipAddress, userAgent],
       );
       await client.query(
@@ -188,7 +188,7 @@ export class SessionService {
 
   async logout(userId: string, sessionId: string): Promise<{ revoked: boolean }> {
     return this.database.transaction(async (client) => {
-      await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
+      await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE", [userId]);
       const result = await client.query(
         "UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revoke_reason = 'logout' WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id",
         [sessionId, userId],
