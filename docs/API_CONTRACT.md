@@ -1,19 +1,261 @@
-# قرارداد API (پیش‌نویس)
+# قرارداد API دورهمی — نسخه 1
 
-پایه: `{API_BASE}/v1`، بدنه JSON، هدر `Authorization: Bearer <accessToken>` برای مسیرهای نیازمند ورود.
-خطا: `{ "code": "...", "message": "..." }` با کد وضعیت HTTP مناسب.
+وضعیت: قرارداد پیشنهادی برای پیاده‌سازی؛ تا زمان پیاده‌سازی و تست end-to-end، هیچ endpoint عملیاتی فرض نمی‌شود.
 
-## موجود در کلاینت فعلی
-| مسیر | بدنه | پاسخ |
-|------|------|------|
-| `POST /auth/login` | `phone` یا `username`، `password` | `{ user:{firstName,lastName}, tokens:{accessToken,refreshToken} }` |
-| `POST /auth/register` | `firstName,lastName,username,phone,password,gender,birthDate,acceptTerms,instagramId?` | مثل ورود |
+Base URL: `{API_BASE}/v1`
 
-شمارهٔ موبایل اکنون به شکل `09123456789` ارسال می‌شود و تاریخ تولد `YYYY-MM-DD` میلادی. **بک‌اند باید تأیید کند.**
+## اصول عمومی
 
-## پیشنهادی — نیازمند تأیید تیم بک‌اند
-- `POST /auth/refresh` ← `{refreshToken}` ⇒ `{tokens}` (کلاینت همین را فرض کرده است)
-- `POST /auth/logout` ← ابطال refreshToken در سرور
-- `GET /conversations`، `GET /conversations/{id}/messages?before=`، `POST /conversations/{id}/messages`
-- WebSocket `/v1/ws` برای پیام لحظه‌ای و وضعیت تحویل
-- `POST /devices` برای ثبت توکن FCM
+- Transport فقط HTTPS؛ JSON با UTF-8.
+- احراز هویت مسیرهای محافظت‌شده: `Authorization: Bearer <accessToken>`.
+- پاسخ خطا:
+  ```json
+  {
+    "error": {
+      "code": "VALIDATION_ERROR",
+      "message": "اطلاعات ارسالی معتبر نیست.",
+      "requestId": "req_..."
+    }
+  }
+  ```
+- تاریخ‌ها در API به ISO-8601 UTC؛ تاریخ تولد به صورت `YYYY-MM-DD`.
+- شماره تلفن در API به شکل E.164 و canonical: `+989123456789`. کلاینت می‌تواند ورودی فارسی/عربی را نرمال کند، اما اعتبارسنجی نهایی با سرور است.
+- شناسه‌های منابع opaque و غیرقابل حدس باشند.
+- endpointهای حساس rate limit داشته باشند؛ پاسخ‌ها نباید وجود/عدم وجود حساب را برای مهاجم افشا کنند.
+- همه endpointها باید OpenAPI داشته باشند و schema درخواست/پاسخ در تست قرارداد بررسی شود.
+
+## 1) احراز هویت OTP
+
+### 1.1 درخواست کد
+
+`POST /auth/otp/request`
+
+درخواست:
+```json
+{
+  "phone": "+989123456789",
+  "intent": "sign_in",
+  "app": {
+    "version": "0.1.0",
+    "platform": "android"
+  }
+}
+```
+
+- `intent`: یکی از `sign_in` یا `sign_up`.
+- پاسخ موفق:
+```json
+{
+  "challengeId": "opaque_challenge_id",
+  "expiresInSeconds": 180,
+  "resendAfterSeconds": 60,
+  "message": "اگر امکان ارسال کد وجود داشته باشد، کد ارسال می‌شود."
+}
+```
+- پاسخ برای شماره ثبت‌شده/ثبت‌نشده تا جای ممکن یکسان باشد تا account enumeration رخ ندهد.
+- OTP فقط یک‌بارمصرف، کوتاه‌عمر، با محدودیت تلاش و resend است. کد OTP هرگز در log، analytics یا پاسخ API ثبت/بازگردانده نشود.
+- کانال ارسال پشت abstraction provider باشد؛ انتخاب SMS/Bale یا provider دیگر نیازمند تصمیم و اتصال واقعی سرویس است و در این قرارداد به ارائه‌دهنده خاصی وابسته نیست.
+
+### 1.2 تأیید کد و ایجاد نشست
+
+`POST /auth/otp/verify`
+
+درخواست:
+```json
+{
+  "challengeId": "opaque_challenge_id",
+  "code": "123456",
+  "device": {
+    "installationId": "random-app-installation-id",
+    "platform": "android",
+    "appVersion": "0.1.0"
+  }
+}
+```
+
+پاسخ موفق برای حساب موجود:
+```json
+{
+  "user": {
+    "id": "usr_opaque",
+    "firstName": "نام",
+    "lastName": "نام خانوادگی",
+    "profileComplete": true
+  },
+  "session": {
+    "id": "ses_opaque",
+    "expiresAt": "2026-12-01T10:00:00Z"
+  },
+  "tokens": {
+    "accessToken": "opaque-or-jwt-access-token",
+    "accessTokenExpiresInSeconds": 900,
+    "refreshToken": "opaque-rotating-refresh-token",
+    "refreshTokenExpiresInSeconds": 2592000
+  }
+}
+```
+
+- اگر شماره برای اولین بار تأیید شده باشد، سرور می‌تواند پاسخ `profileComplete: false` و access token محدود به تکمیل پروفایل صادر کند.
+- کد اشتباه، منقضی یا مصرف‌شده نباید نشست ایجاد کند.
+- هر شماره تلفن verified فقط به یک user متصل شود؛ unique constraint روی canonical phone الزامی است.
+- برای تلاش‌های ناموفق، پاسخ عمومی و محدودیت نرخ اعمال شود.
+
+### 1.3 تکمیل پروفایل اولیه
+
+`POST /auth/profile/complete`
+
+نیازمند onboarding access token:
+```json
+{
+  "firstName": "نام",
+  "lastName": "نام خانوادگی",
+  "username": "unique_username",
+  "birthDate": "1990-01-15",
+  "gender": "unspecified",
+  "acceptTerms": true,
+  "instagramId": "optional_handle"
+}
+```
+
+- سن ۱۸ سال یا بیشتر باید سمت سرور محاسبه و enforce شود؛ صرفاً به مقدار ارسالی کلاینت اعتماد نشود.
+- `username` در صورت الزام محصول یکتا باشد.
+- `instagramId` اختیاری است؛ در صورت ورود، uniqueness طبق تصمیم محصول enforce شود، اما مالکیت آن بدون فرایند تأیید ادعا نشود.
+- `acceptTerms` باید همراه نسخه و زمان پذیرش ثبت شود.
+- تکمیل موفق، نشست عادی و دسترسی کامل مجاز را فعال می‌کند.
+
+### 1.4 تمدید نشست
+
+`POST /auth/refresh`
+
+درخواست:
+```json
+{ "refreshToken": "opaque-rotating-refresh-token" }
+```
+
+پاسخ:
+```json
+{
+  "tokens": {
+    "accessToken": "new-access-token",
+    "accessTokenExpiresInSeconds": 900,
+    "refreshToken": "new-refresh-token",
+    "refreshTokenExpiresInSeconds": 2592000
+  }
+}
+```
+
+- refresh token باید rotate شود؛ توکن قبلی پس از استفاده نامعتبر شود.
+- reuse توکن قدیمی باید به‌عنوان رخداد مشکوک ثبت و خانواده توکن/نشست مربوط revoke شود.
+- کلاینت در صورت refresh ناموفق، نشست را پاک و کاربر را به ورود هدایت کند.
+
+### 1.5 خروج
+
+`POST /auth/logout`
+
+درخواست با Bearer token:
+```json
+{ "allDevices": false }
+```
+
+- نشست فعلی revoke شود؛ خروج از همه دستگاه‌ها فقط در صورت `allDevices: true` و مجوز معتبر.
+- پاسخ: `204 No Content`.
+- بعد از logout، access/refresh مربوط به نشست دیگر نباید پذیرفته شود.
+
+## 2) سیاست نشست و IP
+
+- تصمیم محصول: یک نشست فعال برای هر حساب؛ ورود جدید تا خروج موفق از نشست قبلی مسدود شود.
+- سیاست IP باید قبل از production با توجه به IPهای متغیر اپراتورهای موبایل، NAT و شبکه‌های سازمانی ارزیابی شود. IP را می‌توان به‌عنوان سیگنال ریسک و audit نگه داشت؛ قفل‌کردن سخت‌گیرانه IP ممکن است کاربران مشروع را از حساب خارج کند.
+- تشخیص VPN/Proxy قطعی نیست؛ از آن به‌عنوان سیگنال ریسک استفاده شود، نه ادعای تشخیص صددرصدی.
+- تغییر دستگاه/ورود جدید/ریسک بالا می‌تواند OTP مجدد بخواهد.
+- IP خام فقط در صورت نیاز عملیاتی، با دسترسی محدود و retention مشخص ذخیره شود.
+
+## 3) وضعیت نسخه اجباری اپ
+
+`GET /app/version-policy?platform=android&version=0.1.0`
+
+پاسخ:
+```json
+{
+  "minimumSupportedVersion": "0.1.0",
+  "latestVersion": "0.1.0",
+  "updateRequired": false,
+  "storeUrl": null,
+  "message": null
+}
+```
+
+سرور منبع حقیقت برای حداقل نسخه مجاز است. کلاینت نباید تنها به مقدار hard-coded اعتماد کند.
+
+## 4) گفتگو و پیام — قرارداد اولیه
+
+- `GET /conversations?cursor=`
+- `GET /conversations/{conversationId}/messages?before=&limit=`
+- `POST /conversations/{conversationId}/messages`
+
+درخواست ارسال پیام:
+```json
+{
+  "clientMessageId": "uuid-generated-by-client",
+  "type": "text",
+  "text": "سلام"
+}
+```
+
+- `clientMessageId` برای idempotency الزامی است.
+- سرور باید عضویت/مجوز گفتگو را بررسی کند؛ شناسه گفتگو به‌تنهایی مجوز دسترسی نیست.
+- محدودیت ممنوعیت لینک در چت خصوصی و گروهی باید سمت سرور enforce شود.
+- سیاست moderation گروه/فضای عمومی مطابق نیازمندی محصول است؛ چت خصوصی از فیلتر محتوایی توهین مستثناست، اما ضداسپم و کنترل سوءاستفاده جداگانه قابل اعمال است.
+- رسانه ابتدا با flow مجوزدار Object Storage طراحی می‌شود؛ ارسال فایل مستقیم به API پیام بدون محدودیت حجم/نوع مجاز نیست.
+
+## 5) WebSocket — قرارداد پیشنهادی
+
+مسیر: `/v1/ws`
+
+- احراز هویت با access token کوتاه‌عمر؛ توکن در query string قرار نگیرد.
+- event envelope:
+```json
+{
+  "eventId": "evt_opaque",
+  "type": "message.created",
+  "occurredAt": "2026-11-30T10:00:00Z",
+  "payload": {}
+}
+```
+- eventهای اولیه: `message.created`, `message.delivered`, `message.read`, `conversation.updated`.
+- reconnect، duplicate delivery، ترتیب پیام و offline queue باید در تست integration پوشش داده شوند.
+
+## 6) کدهای خطای استاندارد
+
+- `VALIDATION_ERROR`
+- `OTP_INVALID`
+- `OTP_EXPIRED`
+- `OTP_RATE_LIMITED`
+- `SESSION_ALREADY_ACTIVE`
+- `SESSION_REVOKED`
+- `TOKEN_EXPIRED`
+- `TOKEN_REUSE_DETECTED`
+- `PROFILE_COMPLETION_REQUIRED`
+- `AGE_RESTRICTED`
+- `FORBIDDEN`
+- `NOT_FOUND`
+- `APP_UPDATE_REQUIRED`
+
+## 7) وضعیت کلاینت فعلی و شکاف‌ها
+
+در شاخه `main` کلاینت فعلی هنوز:
+- `POST /auth/login` با password را صدا می‌زند.
+- `POST /auth/register` با password و profile fields را صدا می‌زند.
+- `POST /auth/refresh` را با شکل پاسخ tokens فرض می‌کند.
+- هیچ flow تأیید OTP یا تکمیل پروفایل مبتنی بر OTP در UI/API client فعلی تأیید نشده است.
+
+بنابراین این سند یک قرارداد هدف است، نه توصیف رفتار عملیاتی فعلی. مهاجرت کلاینت باید در PR جداگانه، همراه با تست و بدون حذف امکان بازگشت انجام شود.
+
+## 8) معیار پذیرش Backend
+
+- تست‌های OTP: انقضا، یک‌بارمصرفی، محدودیت تلاش، resend cooldown و جلوگیری از enumeration.
+- تست unique phone و جلوگیری از ساخت دو حساب با یک شماره verified.
+- تست سن ۱۸+ سمت سرور.
+- تست refresh rotation، reuse detection و logout revocation.
+- تست session single-active و ثبت رخدادهای مشکوک.
+- OpenAPI به‌روز و تست contract در CI.
+- تا قبل از این تست‌ها و تست end-to-end، endpointها عملیاتی اعلام نشوند.
