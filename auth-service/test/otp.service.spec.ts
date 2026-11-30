@@ -12,7 +12,7 @@ class MemoryOtpRepository implements OtpChallengeRepository {
   challenge: OtpChallenge | null = null;
   rateLimits = new Map<string, number>();
   onboardingGrants = new Map<string, { phoneHash: string; expiresAt: Date; consumed: boolean }>();
-  async reserveRateLimit(scope: "phone" | "ip", keyHash: string, _window: number, max: number): Promise<boolean> {
+  async reserveRateLimit(scope: "request_phone" | "request_ip" | "verify_phone" | "verify_ip", keyHash: string, _window: number, max: number): Promise<boolean> {
     const key = scope + ":" + keyHash;
     const count = (this.rateLimits.get(key) ?? 0) + 1;
     this.rateLimits.set(key, count);
@@ -88,12 +88,12 @@ test("OTP request persists a digest and successful verification consumes it once
   await service.requestCode("09121234567", "203.0.113.10");
   assert.ok(repository.challenge);
   assert.notEqual(repository.challenge.codeHash, delivery.code);
-  const token = await service.verifyCode("09121234567", delivery.code);
+  const token = await service.verifyCode("09121234567", delivery.code, "203.0.113.10");
   assert.ok(token);
   const { hashOnboardingToken } = await import("../src/auth/otp/otp.crypto");
   assert.ok(await repository.consumeOnboardingGrant(hashOnboardingToken(token)));
   assert.equal(await repository.consumeOnboardingGrant(hashOnboardingToken(token)), null);
-  assert.equal(await service.verifyCode("09121234567", delivery.code), null);
+  assert.equal(await service.verifyCode("09121234567", delivery.code, "203.0.113.10"), null);
 });
 
 test("wrong codes increment attempts and the challenge is no longer active at the limit", async () => {
@@ -103,9 +103,9 @@ test("wrong codes increment attempts and the challenge is no longer active at th
   const service = new OtpService(repository, delivery);
   await service.requestCode("09121234567", "203.0.113.11");
   for (let i = 0; i < 5; i++) {
-    assert.equal(await service.verifyCode("09121234567", "000000"), null);
+    assert.equal(await service.verifyCode("09121234567", "000000", "203.0.113.11"), null);
   }
-  assert.equal(await service.verifyCode("09121234567", delivery.code), null);
+  assert.equal(await service.verifyCode("09121234567", delivery.code, "203.0.113.10"), null);
 });
 
 test("delivery failure invalidates the challenge and does not expose the code", async () => {
