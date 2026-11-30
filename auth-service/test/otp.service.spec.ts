@@ -117,3 +117,19 @@ test("delivery failure invalidates the challenge and does not expose the code", 
   await assert.rejects(() => service.requestCode("09121234567", "203.0.113.11"));
   assert.ok(repository.challenge?.invalidatedAt);
 });
+
+test("verification quota blocks repeated guesses by phone", async () => {
+  process.env.OTP_HASH_SECRET = secret;
+  process.env.OTP_MAX_VERIFY_PHONE_REQUESTS = "2";
+  const repository = new MemoryOtpRepository();
+  const delivery = new CapturingDelivery();
+  const service = new OtpService(repository, delivery);
+  await service.requestCode("09121234567", "203.0.113.12");
+  assert.equal(await service.verifyCode("09121234567", "000000", "203.0.113.12"), null);
+  assert.equal(await service.verifyCode("09121234567", "000000", "203.0.113.12"), null);
+  await assert.rejects(
+    () => service.verifyCode("09121234567", "000000", "203.0.113.12"),
+    /Too many OTP verification attempts/,
+  );
+  delete process.env.OTP_MAX_VERIFY_PHONE_REQUESTS;
+});
