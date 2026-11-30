@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, ServiceUnavailableException, TooManyRequestsException } from "@nestjs/common";
+import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, ServiceUnavailableException } from "@nestjs/common";
 import {
   OTP_DELIVERY_PROVIDER,
   OTP_REPOSITORY,
@@ -36,12 +36,12 @@ export class OtpService {
       "request_ip", hashRateLimitKey("request_ip", normalizedIp, secret),
       this.rateLimitWindowSeconds, this.maxIpRequests,
     );
-    if (!ipAllowed) throw new TooManyRequestsException("Too many OTP requests");
+    if (!ipAllowed) throw new HttpException("Too many OTP requests", HttpStatus.TOO_MANY_REQUESTS);
     const phoneAllowed = await this.repository.reserveRateLimit(
       "request_phone", hashRateLimitKey("request_phone", phoneE164, secret),
       this.rateLimitWindowSeconds, this.maxPhoneRequests,
     );
-    if (!phoneAllowed) throw new TooManyRequestsException("Too many OTP requests");
+    if (!phoneAllowed) throw new HttpException("Too many OTP requests", HttpStatus.TOO_MANY_REQUESTS);
     let challenge: OtpChallenge;
     try {
       challenge = await this.repository.create({
@@ -52,7 +52,7 @@ export class OtpService {
       });
     } catch (error) {
       if (error instanceof Error && error.name === "OtpCooldownError") {
-        throw new TooManyRequestsException("Please wait before requesting another code");
+        throw new HttpException("Please wait before requesting another code", HttpStatus.TOO_MANY_REQUESTS);
       }
       throw error;
     }
@@ -81,7 +81,7 @@ export class OtpService {
       this.rateLimitWindowSeconds,
       this.maxVerifyIpRequests,
     );
-    if (!ipAllowed) throw new TooManyRequestsException("Too many OTP verification attempts");
+    if (!ipAllowed) throw new HttpException("Too many OTP verification attempts", HttpStatus.TOO_MANY_REQUESTS);
 
     const phoneHash = hashRateLimitKey("request_phone", phoneE164, secret);
     const phoneAllowed = await this.repository.reserveRateLimit(
@@ -90,7 +90,7 @@ export class OtpService {
       this.rateLimitWindowSeconds,
       this.maxVerifyPhoneRequests,
     );
-    if (!phoneAllowed) throw new TooManyRequestsException("Too many OTP verification attempts");
+    if (!phoneAllowed) throw new HttpException("Too many OTP verification attempts", HttpStatus.TOO_MANY_REQUESTS);
 
     const challenge = await this.repository.findActive(phoneHash);
     if (!challenge) return null;
