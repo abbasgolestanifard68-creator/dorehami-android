@@ -43,14 +43,14 @@ This matrix is the test oracle for the first OTP pilot. Each requirement must ma
 
 ## Current implementation evidence — 2026-11-30
 
-Status below describes code present on the pilot branch only. It is not a release approval, and no CI success is claimed until a green Actions run is inspected.
+Status below describes code present on the pilot branch only. It is not a release approval. Green Node 24 / PostgreSQL 16 CI is verified at code commit `5b7a786404f44218a7081c828aa80d03cfeeb1e3` (run `46491460613`): typecheck, migrations, 16 tests and build passed.
 
 | ID | Pilot implementation status | Remaining evidence / gap |
 |---|---|---|
 | OTP-01 | Implemented for Iranian mobile E.164 normalization; Persian/Arabic digits accepted | Unit tests must pass in CI; broader international support is not in this pilot |
 | OTP-02 | Uses Node crypto CSPRNG for six-digit OTP | CI execution and security review pending |
 | OTP-03 | OTP digest uses HMAC-SHA256; raw phone is replaced by keyed HMAC identifier in challenge table | Verify DB/log absence with integration evidence; secrets rotation plan pending |
-| OTP-04 | Expiry checked in repository queries | Expiry integration test and CI evidence pending |
+| OTP-04 | Expiry checked in repository queries | Expiry integration test and CI passed at run `46491460613` |
 | OTP-05 | Atomic conditional consume; successful verify issues one-time onboarding grant in same transaction | CI concurrency test pending |
 | OTP-06 | Failed attempts increment atomically and invalidate at configured threshold | CI test evidence pending |
 | OTP-07 | PostgreSQL advisory lock serializes per-phone resend; cooldown is persistent | CI concurrency test pending |
