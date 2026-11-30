@@ -94,7 +94,7 @@ export function normalizeIranianPhone(input: string): string {
           ? digits
           : "+98" + digits;
   if (!/^\+989\d{9}$/.test(normalized)) {
-    throw new Error("Invalid Iranian mobile number");
+    throw new BadRequestException("Invalid Iranian mobile number");
   }
   return normalized;
 }
