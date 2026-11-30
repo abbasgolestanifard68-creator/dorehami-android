@@ -46,7 +46,9 @@ const deleteSchema = z.object({ password: z.string().min(1).max(128) });
 const BAD_LOGIN = 'شماره/نام کاربری یا رمز عبور اشتباه است.';
 
 export function registerAuthRoutes(app: FastifyInstance, { cfg, pool, auth }: Deps): void {
-  app.post('/auth/register', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+  // Keep production limits strict; integration tests use an isolated high limit to avoid cross-test IP throttling.
+  const authRateLimit = cfg.nodeEnv === 'test' ? cfg.rateLimitMax : 10;
+  app.post('/auth/register', { config: { rateLimit: { max: authRateLimit, timeWindow: '1 minute' } } }, async (req, reply) => {
     const b = registerSchema.parse(req.body);
     const phone = normalizePhone(b.phone);
     if (!phone) return fail(reply, 400, 'validation_error', 'شماره موبایل معتبر نیست.');
@@ -84,7 +86,7 @@ export function registerAuthRoutes(app: FastifyInstance, { cfg, pool, auth }: De
     return { user: { id: userId, firstName: b.firstName, lastName: b.lastName }, tokens };
   });
 
-  app.post('/auth/login', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/auth/login', { config: { rateLimit: { max: authRateLimit, timeWindow: '1 minute' } } }, async (req, reply) => {
     const b = loginSchema.parse(req.body);
     let row: { id: string; first_name: string; last_name: string; password_hash: string } | undefined;
     if (b.phone) {
