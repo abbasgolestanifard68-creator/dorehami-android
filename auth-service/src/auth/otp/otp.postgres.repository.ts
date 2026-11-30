@@ -37,7 +37,7 @@ export class PostgresOtpChallengeRepository implements OtpChallengeRepository, O
   }
 
   async reserveRateLimit(
-    scope: "phone" | "ip",
+    scope: "request_phone" | "request_ip" | "verify_phone" | "verify_ip",
     keyHash: string,
     windowSeconds: number,
     maxRequests: number,
