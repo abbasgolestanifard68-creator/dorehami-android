@@ -11,8 +11,10 @@ test("PostgreSQL challenge persistence, cooldown, attempts and single-use consum
 }, async () => {
   const pool = new Pool({ connectionString: databaseUrl });
   try {
-    const migration = await readFile("database/migrations/001_create_otp_challenges.sql", "utf8");
-    await pool.query(migration);
+    const challengeMigration = await readFile("database/migrations/001_create_otp_challenges.sql", "utf8");
+    const rateLimitMigration = await readFile("database/migrations/002_create_otp_rate_limits.sql", "utf8");
+    await pool.query(challengeMigration);
+    await pool.query(rateLimitMigration);
     const repository = new PostgresOtpChallengeRepository(pool);
     const phone = "+989" + String(Math.floor(100_000_000 + Math.random() * 900_000_000));
     const challenge = await repository.create({
@@ -32,6 +34,10 @@ test("PostgreSQL challenge persistence, cooldown, attempts and single-use consum
     assert.equal(await repository.consume(challenge.id), true);
     assert.equal(await repository.consume(challenge.id), false);
     assert.equal(await repository.findActive(phone), null);
+    const rateKey = "c".repeat(64);
+    assert.equal(await repository.reserveRateLimit("ip", rateKey, 900, 2), true);
+    assert.equal(await repository.reserveRateLimit("ip", rateKey, 900, 2), true);
+    assert.equal(await repository.reserveRateLimit("ip", rateKey, 900, 2), false);
   } finally {
     await pool.end();
   }
