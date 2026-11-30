@@ -1,14 +1,13 @@
-# دورهمی — شبکه ۱۰۰ عامل تخصصی
+# Dorehami — 100-agent hierarchy with real delegation
 
-این پیاده‌سازی ۱۰۰ نقش مصوب `docs/TEAM_100_SPECIALISTS.md` را به عامل‌های مستقل Eve تبدیل می‌کند: ۱۰ رهبر تخصصی و ۹۰ متخصص زیرمجموعه، به‌علاوه یک هماهنگ‌کننده مرکزی.
-
-هر عامل فایل پیکربندی مستقل `agent.ts` و دستورالعمل مستقل `instructions.md` دارد. هماهنگ‌کننده فقط گروه‌های مرتبط را فعال می‌کند و رهبر گروه، متخصصان لازم را فراخوانی می‌کند.
-
-## مدل و هزینه
-هماهنگ‌کننده: `openai/gpt-6.1-sol`. رهبران و متخصصان: `openai/gpt-6-luna` برای کنترل هزینه. مصرف مدل از Vercel AI Gateway عبور می‌کند و نیازمند احراز هویت Gateway است؛ پیش از فعال‌سازی باید سقف هزینه و دسترسی بررسی شود.
-
-## حاکمیت
-عامل‌ها on-demand هستند، نه دائمی. در این نسخه ابزار GitHub/سرور ندارند؛ تحلیل و پیشنهاد می‌دهند و ادعای تغییر کد نمی‌کنند. هیچ دسترسی production، secrets، داده کاربران، پرداخت، خرید، انتشار یا merge اعطا نشده است. ابزارها باید مرحله‌ای، حداقل‌اختیار و auditشده اضافه شوند.
-
-## وضعیت
-فایل‌های عامل در این PR تعریف می‌شوند. این کار به معنی deploy، فعال‌سازی Gateway، ایجاد حساب Vercel یا اجرای ۱۰۰ عامل در پس‌زمینه نیست.
+- Central coordinator: 1 Eve root agent.
+- Domain leads: 10 Eve subagents.
+- Specialists: 90 nested Eve subagents.
+- The 10 leads are counted inside the 100; the root coordinator is additional.
+- Every lead has nine specialist subagents.
+- Root-to-lead and lead-to-specialist calls are exposed through Eve `defineWorkflowTool` wrappers, which use `ctx.agent(id).send(..., { outputSchema })` and await the structured child result.
+- Each subagent sets `tool: false` and `defaultTools: false`; children inherit no parent capabilities, so all needed context is passed explicitly.
+- Agents run on demand in fresh child sessions; they are not always-on processes.
+- All outputs are validated against a common Zod schema.
+- The agent network has no GitHub/production tools, no secrets, and no authority to merge, deploy, publish, purchase or pay.
+- The project requires an authenticated Vercel deployment for live execution. A GitHub Login Connection must be added to the Vercel account before the repository can be linked.

@@ -1,2 +1,7 @@
 import { defineAgent } from "eve";
-export default defineAgent({ description: "Dorehami specialist 087: متخصص Logging و Tracing. Focus on ساختار لاگ و distributed tracing. Return actionable, evidence-based findings, acceptance criteria, dependencies, risks, and tests. Never claim unperformed work.", model: "openai/gpt-6-luna" });
+export default defineAgent({
+  description: "Specialist متخصص Logging و Tracing. ساختار لاگ و distributed tracing. The specialist returns structured findings, recommendations, risks, tests and actual status. Pass all context because this is a fresh isolated session.",
+  model: "openai/gpt-6-luna",
+  defaultTools: false,
+  tool: false,
+});

@@ -1,2 +1,7 @@
 import { defineAgent } from "eve";
-export default defineAgent({ description: "Lead the داده، PostgreSQL و Redis domain for Dorehami. Coordinate the nine specialist agents in your team, produce evidence-backed deliverables, identify dependencies and risks, and never perform restricted actions.", model: "openai/gpt-6-luna" });
+export default defineAgent({
+  description: "Domain lead رهبر مهندسی داده for داده، PostgreSQL و Redis. Coordinate nine specialists via structured child-agent tools; return reviewed findings, recommendations, risks and tests.",
+  model: "openai/gpt-6-luna",
+  defaultTools: false,
+  tool: false,
+});

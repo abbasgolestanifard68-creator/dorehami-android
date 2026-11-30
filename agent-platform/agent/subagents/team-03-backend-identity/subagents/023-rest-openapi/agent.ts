@@ -1,2 +1,7 @@
 import { defineAgent } from "eve";
-export default defineAgent({ description: "Dorehami specialist 023: متخصص REST و OpenAPI. Focus on طراحی REST و مستندات OpenAPI. Return actionable, evidence-based findings, acceptance criteria, dependencies, risks, and tests. Never claim unperformed work.", model: "openai/gpt-6-luna" });
+export default defineAgent({
+  description: "Specialist متخصص REST و OpenAPI. طراحی REST و مستندات OpenAPI. The specialist returns structured findings, recommendations, risks, tests and actual status. Pass all context because this is a fresh isolated session.",
+  model: "openai/gpt-6-luna",
+  defaultTools: false,
+  tool: false,
+});

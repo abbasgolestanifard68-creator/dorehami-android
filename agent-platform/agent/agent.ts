@@ -1,5 +1,7 @@
 import { defineAgent } from "eve";
+
 export default defineAgent({
-  description: "Central Dorehami project coordinator. Delegates to ten domain leads; each lead can delegate to nine specialist agents. Enforces project decisions, evidence, security, and owner approval boundaries.",
+  description: "Central Dorehami coordinator. Delegate to ten domain-lead subagents; each lead can invoke its nine specialist subagents using structured workflow tools.",
   model: "openai/gpt-6.1-sol",
+  defaultTools: false,
 });

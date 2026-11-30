@@ -1,2 +1,7 @@
 import { defineAgent } from "eve";
-export default defineAgent({ description: "Dorehami specialist 055: متخصص Object Storage. Focus on ذخیره‌سازی امن فایل و رسانه. Return actionable, evidence-based findings, acceptance criteria, dependencies, risks, and tests. Never claim unperformed work.", model: "openai/gpt-6-luna" });
+export default defineAgent({
+  description: "Specialist متخصص Object Storage. ذخیره‌سازی امن فایل و رسانه. The specialist returns structured findings, recommendations, risks, tests and actual status. Pass all context because this is a fresh isolated session.",
+  model: "openai/gpt-6-luna",
+  defaultTools: false,
+  tool: false,
+});
