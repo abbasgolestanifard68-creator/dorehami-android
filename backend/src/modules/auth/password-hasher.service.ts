@@ -3,7 +3,7 @@ import * as argon2 from "argon2";
 
 @Injectable()
 export class PasswordHasherService {
-  private readonly options: argon2.Options & { type: number } = {
+  private readonly options = {
     type: argon2.argon2id,
     memoryCost: 19_456,
     timeCost: 2,
@@ -21,9 +21,6 @@ export class PasswordHasherService {
   async verify(encodedHash: string, candidate: string): Promise<boolean> {
     if (!encodedHash || !candidate) return false;
     try {
-      if (argon2.needsRehash(encodedHash, this.options)) {
-        // Verification remains valid; callers can rehash after a successful login.
-      }
       return await argon2.verify(encodedHash, candidate, { type: argon2.argon2id });
     } catch {
       return false;
