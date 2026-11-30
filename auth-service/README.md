@@ -6,9 +6,9 @@ NestJS + TypeScript OTP pilot. This is a controlled development slice, not a pro
 
 - Node.js 24+
 - PostgreSQL 16+
-- Apply `database/migrations/001_create_otp_challenges.sql`.
+- Run `npm run db:migrate` to apply all ordered SQL migrations and record them in `schema_migrations`.
 - Copy `.env.example` to `.env`; generate a random `OTP_HASH_SECRET` of at least 32 characters.
-- Run `npm install`, `npm run typecheck`, `npm test`, and `npm run build`.
+- Run `npm install`, `npm run db:migrate`, `npm run typecheck`, `npm test`, and `npm run build`.
 
 ## Safety defaults
 
