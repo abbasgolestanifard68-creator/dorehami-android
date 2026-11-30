@@ -1,5 +1,7 @@
 # Dorehami OTP Auth Service — Pilot
 
+Implemented endpoint behavior: see [`docs/OTP_AUTH_PILOT_API.md`](../docs/OTP_AUTH_PILOT_API.md).
+
 NestJS + TypeScript OTP pilot. This is a controlled development slice, not a production-ready authentication service.
 
 ## Local setup
