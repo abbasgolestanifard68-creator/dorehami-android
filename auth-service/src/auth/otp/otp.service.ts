@@ -67,14 +67,39 @@ export class OtpService {
 
   async verifyCode(phoneInput: string, code: string, clientIp: string): Promise<string | null> {
     const phoneE164 = normalizeIranianPhone(phoneInput);
-    if (!/^\d{6}$/.test(code)) return null;
-    const challenge = await this.repository.findActive(hashRateLimitKey("phone", phoneE164, process.env.OTP_HASH_SECRET ?? ""));
+    if (!/^\\d{6}$/.test(code)) return null;
+
+    const secret = process.env.OTP_HASH_SECRET ?? "";
+    const normalizedIp = clientIp.trim();
+    if (!normalizedIp || normalizedIp.length > 128) {
+      throw new BadRequestException("Client network address is unavailable");
+    }
+
+    const ipAllowed = await this.repository.reserveRateLimit(
+      "verify_ip",
+      hashRateLimitKey("verify_ip", normalizedIp, secret),
+      this.rateLimitWindowSeconds,
+      this.maxVerifyIpRequests,
+    );
+    if (!ipAllowed) throw new TooManyRequestsException("Too many OTP verification attempts");
+
+    const phoneHash = hashRateLimitKey("request_phone", phoneE164, secret);
+    const phoneAllowed = await this.repository.reserveRateLimit(
+      "verify_phone",
+      hashRateLimitKey("verify_phone", phoneE164, secret),
+      this.rateLimitWindowSeconds,
+      this.maxVerifyPhoneRequests,
+    );
+    if (!phoneAllowed) throw new TooManyRequestsException("Too many OTP verification attempts");
+
+    const challenge = await this.repository.findActive(phoneHash);
     if (!challenge) return null;
 
     if (!verifyOtpHash(phoneE164, code, challenge.codeHash, secret)) {
       await this.repository.incrementAttempts(challenge.id, this.maxAttempts);
       return null;
     }
+
     const onboardingToken = generateOnboardingToken();
     const issued = await this.repository.consumeAndCreateOnboardingGrant(
       challenge.id,
@@ -82,8 +107,7 @@ export class OtpService {
       new Date(Date.now() + 10 * 60 * 1000),
     );
     return issued ? onboardingToken : null;
-  }
-}
+  }}
 
 export function normalizeIranianPhone(input: string): string {
   const digits = input
