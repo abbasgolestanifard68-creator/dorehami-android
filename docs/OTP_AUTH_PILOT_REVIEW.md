@@ -2,12 +2,12 @@
 
 **Date:** 2026-11-30  
 **Branch:** `codex/otp-auth-pilot-2026-11-30` (created from `main`)  
-**Scope:** Read-only baseline review and implementation gate  
-**Status:** Phase 0 complete; runtime implementation not yet started
+**Scope:** OTP pilot baseline plus NestJS challenge implementation  
+**Status:** Phase 0 complete; Phase 1 OTP challenge slice implemented; CI evidence pending
 
 ## Executive result
 
-The current repository does not yet contain a production-ready OTP authentication backend. The Android OTP flow exists only on a separate draft branch, and the backend prototype is Fastify/password-based rather than the approved NestJS + TypeScript architecture. The pilot therefore starts from a clean branch based on `main` and must not promote either prototype by assumption.
+The current repository does not yet contain a production-ready OTP authentication backend. The Android OTP flow exists only on a separate draft branch, and the old backend prototype is Fastify/password-based rather than the approved NestJS + TypeScript architecture. A NestJS OTP challenge slice has now been implemented on this isolated pilot branch; it is not production-ready and must not be promoted without CI, integration and security evidence.
 
 ## Evidence reviewed
 
@@ -108,16 +108,17 @@ ECC source revision reviewed: `4adeee6732a12d1540f49a4d50a38ce8c97f9a53`. Upstre
 
 ## Execution phases
 
-### Phase 0 — Baseline review (this document)
+### Phase 0 — Baseline review
 - Completed: source branches and contracts inspected.
 - Completed: architecture mismatch and integration blockers recorded.
-- No runtime files changed.
 
-### Phase 1 — NestJS design and skeleton
-- Create the approved NestJS backend in a dedicated directory/branch.
-- Define OTP provider and repository interfaces.
-- Add PostgreSQL migration for challenges, verified phones, sessions and refresh tokens.
-- Add configuration validation and fail-closed behavior when provider secrets are absent.
+### Phase 1 — NestJS OTP challenge slice (partially implemented)
+- Completed: NestJS 11 / TypeScript scaffold on this dedicated branch.
+- Completed: provider/repository interfaces; real delivery remains deliberately disabled.
+- Completed: PostgreSQL migrations for OTP challenges, persistent rate limits and onboarding grants.
+- Completed: configuration validation, fail-closed delivery, OTP HMAC, expiry, attempt limit, resend cooldown, single-use grant issuance and retention cleanup SQL.
+- Completed: unit and PostgreSQL integration test source plus a Node 24 CI workflow.
+- Pending: inspect a successful CI run, run local verification if available, and resolve any failures before review-ready status.
 - No real delivery provider or production credentials.
 
 ### Phase 2 — TDD implementation
@@ -192,3 +193,34 @@ A first NestJS OTP vertical slice has now been added under `auth-service/` on th
 This slice is not production-ready and does not complete the full acceptance matrix. Remaining work includes distributed source/IP rate limits, Redis-backed abuse controls, onboarding token issuance, atomic verified-phone identity linking, server-side 18+ validation, session and refresh-token lifecycle, logout revocation, mandatory app-version policy, safe security audit events, OpenAPI/Android contract tests, and additional concurrency/security testing. The disabled delivery adapter must remain disabled until a separately approved provider and credentials are configured.
 
 No production secrets, provider credentials, paid services, hosting, DNS, production deployment, or changes to `main` were made.
+
+
+## Phase 1 implementation detail — 2026-11-30
+
+The isolated `auth-service/` pilot now includes:
+
+- NestJS 11 / TypeScript 5.9, Node.js 24 target and PostgreSQL 16 integration.
+- CSPRNG six-digit OTP generation and HMAC-SHA256 OTP digest with timing-safe comparison.
+- Keyed HMAC identifiers for phone and IP buckets; raw phone and IP values are not stored in OTP challenge/rate-limit tables.
+- PostgreSQL atomic fixed-window quotas for request and verify routes, separately keyed by phone and source IP.
+- Per-phone resend serialization with advisory transaction locks and persistent cooldown.
+- Failed-attempt counting, challenge expiry and single-use consumption.
+- Atomic OTP consumption plus creation of a 10-minute opaque onboarding grant; only the grant hash is stored. The repository exposes one-time grant consumption for the future profile-completion transaction.
+- Configuration bounds, fail-closed disabled delivery adapter, ordered SQL migration runner and retention cleanup script.
+- Unit tests, PostgreSQL integration test source and dedicated GitHub Actions workflow.
+
+### Verification boundary
+
+The GitHub connector can confirm that code and workflow files are committed to this branch, but the available workflow-run lookup only exposes pull-request-triggered runs. The new workflow is branch-push-triggered as well, and no green run has been verified here. No local npm install, typecheck, test or build success is claimed. A committed package lockfile is still missing. Therefore the implementation remains **unverified** and must not be deployed or merged.
+
+### Next implementation gates
+
+1. Obtain a reproducible dependency lockfile and verify Node 24 CI with PostgreSQL 16.
+2. Fix any compiler/test/integration failures found by that run.
+3. Implement onboarding completion that atomically consumes the grant and creates a unique verified-phone account with server-side 18+ validation.
+4. Implement session table, one-active-session constraint, access token/session checks, refresh rotation and logout revocation.
+5. Add Redis-backed distributed controls if PostgreSQL fixed-window quotas prove insufficient under load; keep database quotas as durable fallback where appropriate.
+6. Reconcile Android API contract and remove the unverified hard-coded endpoint on a separate Android branch.
+7. Perform security review and staging tests only after owner-approved hosting/provider decisions.
+
+No Production deployment, paid service, provider credential, domain, DNS, or change to `main` was performed.
