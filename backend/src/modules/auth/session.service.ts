@@ -55,12 +55,12 @@ export class SessionService {
       if (!user) return { status: "account_unavailable" };
       if (!user.phone_verified_at || !user.age_verified_at) return { status: "phone_or_age_unverified" };
 
-      const existing = await client.query<{ id: string; expires_at: Date }>(
-        "SELECT id, expires_at FROM sessions WHERE user_id = $1 AND revoked_at IS NULL FOR UPDATE",
+      const existing = await client.query<{ id: string; expires_at: Date; is_active: boolean }>(
+        "SELECT id, expires_at, (expires_at > now()) AS is_active FROM sessions WHERE user_id = $1 AND revoked_at IS NULL FOR UPDATE",
         [userId],
       );
       const current = existing.rows[0];
-      if (current && current.expires_at.getTime() > Date.now()) {
+      if (current && current.is_active) {
         return { status: "session_active" };
       }
       if (current) {
@@ -134,8 +134,10 @@ export class SessionService {
         user_id: string;
         session_expires_at: Date;
         session_revoked_at: Date | null;
+        token_is_valid: boolean;
+        session_is_valid: boolean;
       }>(
-        "SELECT rt.id, rt.session_id, rt.family_id, rt.expires_at, rt.revoked_at, rt.replaced_by, s.user_id, s.expires_at AS session_expires_at, s.revoked_at AS session_revoked_at FROM refresh_tokens rt JOIN sessions s ON s.id = rt.session_id WHERE rt.token_hash = $1 FOR UPDATE OF rt, s",
+        "SELECT rt.id, rt.session_id, rt.family_id, rt.expires_at, rt.revoked_at, rt.replaced_by, s.user_id, s.expires_at AS session_expires_at, s.revoked_at AS session_revoked_at, (rt.expires_at > now()) AS token_is_valid, (s.expires_at > now()) AS session_is_valid FROM refresh_tokens rt JOIN sessions s ON s.id = rt.session_id WHERE rt.token_hash = $1 FOR UPDATE OF rt, s",
         [presentedHash],
       );
       const token = tokenResult.rows[0];
@@ -151,7 +153,7 @@ export class SessionService {
         return { status: "refresh_reuse_detected" };
       }
       if (token.revoked_at || token.session_revoked_at) return { status: "invalid_refresh_token" };
-      if (token.expires_at.getTime() <= Date.now() || token.session_expires_at.getTime() <= Date.now()) {
+      if (!token.token_is_valid || !token.session_is_valid) {
         await client.query("UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE family_id = $1", [token.family_id]);
         await client.query("UPDATE sessions SET revoked_at = now(), revoke_reason = 'expired' WHERE id = $1 AND revoked_at IS NULL", [token.session_id]);
         return { status: "refresh_expired" };
