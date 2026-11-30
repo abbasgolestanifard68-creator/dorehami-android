@@ -1,0 +1,74 @@
+import { Inject, Injectable, ServiceUnavailableException } from "@nestjs/common";
+import {
+  OTP_DELIVERY_PROVIDER,
+  OTP_REPOSITORY,
+  OtpChallengeRepository,
+  OtpDeliveryProvider,
+} from "./otp.types";
+import { generateOtp, hashOtp, verifyOtpHash } from "./otp.crypto";
+
+@Injectable()
+export class OtpService {
+  private readonly ttlSeconds = Number(process.env.OTP_TTL_SECONDS ?? 300);
+  private readonly cooldownSeconds = Number(process.env.OTP_RESEND_COOLDOWN_SECONDS ?? 60);
+  private readonly maxAttempts = Number(process.env.OTP_MAX_ATTEMPTS ?? 5);
+
+  constructor(
+    @Inject(OTP_REPOSITORY) private readonly repository: OtpChallengeRepository,
+    @Inject(OTP_DELIVERY_PROVIDER) private readonly delivery: OtpDeliveryProvider,
+  ) {}
+
+  async requestCode(phoneInput: string): Promise<void> {
+    const phoneE164 = normalizeIranianPhone(phoneInput);
+    const code = generateOtp();
+    const secret = process.env.OTP_HASH_SECRET ?? "";
+    const challenge = await this.repository.create({
+      phoneE164,
+      codeHash: hashOtp(phoneE164, code, secret),
+      expiresAt: new Date(Date.now() + this.ttlSeconds * 1000),
+      resendCooldownSeconds: this.cooldownSeconds,
+    });
+    try {
+      await this.delivery.send(phoneE164, code);
+    } catch {
+      await this.repository.invalidate(challenge.id);
+      // Do not leak provider details or OTP material to the caller.
+      throw new ServiceUnavailableException("OTP delivery is temporarily unavailable");
+    }
+  }
+
+  async verifyCode(phoneInput: string, code: string): Promise<boolean> {
+    const phoneE164 = normalizeIranianPhone(phoneInput);
+    if (!/^\d{6}$/.test(code)) return false;
+    const challenge = await this.repository.findActive(phoneE164);
+    if (!challenge) return false;
+
+    const secret = process.env.OTP_HASH_SECRET ?? "";
+    if (!verifyOtpHash(phoneE164, code, challenge.codeHash, secret)) {
+      await this.repository.incrementAttempts(challenge.id, this.maxAttempts);
+      return false;
+    }
+    // Consume is conditional in SQL, so two concurrent successful verifies cannot both win.
+    return this.repository.consume(challenge.id);
+  }
+}
+
+export function normalizeIranianPhone(input: string): string {
+  const digits = input
+    .replace(/[۰-۹]/g, (digit) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)))
+    .replace(/[\s()-]/g, "");
+  const normalized = digits.startsWith("0098")
+    ? "+" + digits.slice(2)
+    : digits.startsWith("98")
+      ? "+" + digits
+      : digits.startsWith("0")
+        ? "+98" + digits.slice(1)
+        : digits.startsWith("+")
+          ? digits
+          : "+98" + digits;
+  if (!/^\+989\d{9}$/.test(normalized)) {
+    throw new Error("Invalid Iranian mobile number");
+  }
+  return normalized;
+}
