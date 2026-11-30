@@ -1,6 +1,6 @@
 export interface OtpChallenge {
   id: string;
-  phoneE164: string;
+  phoneHash: string;
   codeHash: string;
   expiresAt: Date;
   attempts: number;
@@ -9,7 +9,7 @@ export interface OtpChallenge {
 }
 
 export interface CreateOtpChallenge {
-  phoneE164: string;
+  phoneHash: string;
   codeHash: string;
   expiresAt: Date;
   resendCooldownSeconds: number;
