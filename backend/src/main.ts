@@ -1,17 +1,25 @@
-import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import helmet from 'helmet';
-import { AppModule } from './app.module';
+import "reflect-metadata";
+import { ValidationPipe } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { ConfigService } from "@nestjs/config";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import helmet from "helmet";
+import { AppModule } from "./app.module";
+import { ApiExceptionFilter } from "./common/filters/api-exception.filter";
+import { requestIdMiddleware } from "./common/http/request-id";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
-  app.setGlobalPrefix('v1');
+  const config = app.get(ConfigService);
+  app.setGlobalPrefix("v1");
   app.use(helmet());
+  app.use(requestIdMiddleware);
+  const allowedOrigins = (config.get<string>("CORS_ORIGINS") ?? "").split(",").map((origin) => origin.trim()).filter(Boolean);
   app.enableCors({
-    origin: (process.env.CORS_ORIGINS ?? '').split(',').map((item) => item.trim()).filter(Boolean),
+    origin: allowedOrigins,
     credentials: false,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
   });
   app.useGlobalPipes(new ValidationPipe({
     whitelist: true,
@@ -19,8 +27,16 @@ async function bootstrap(): Promise<void> {
     transform: true,
     transformOptions: { enableImplicitConversion: false },
   }));
-  const port = Number(process.env.PORT ?? 3000);
-  await app.listen(port, '0.0.0.0');
+  app.useGlobalFilters(new ApiExceptionFilter());
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle("Dorehami API")
+    .setDescription("Versioned API contract. OTP delivery is not operational until a provider is configured.")
+    .setVersion("1.0.0")
+    .addBearerAuth()
+    .build();
+  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup("docs", app, document, { jsonDocumentUrl: "docs/openapi.json" });
+  await app.listen(config.get<number>("PORT", 3000), "0.0.0.0");
 }
 
 void bootstrap();

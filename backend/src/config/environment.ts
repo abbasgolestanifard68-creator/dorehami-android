@@ -1,0 +1,52 @@
+export interface AppEnvironment extends Record<string, unknown> {
+  NODE_ENV: "development" | "test" | "production";
+  PORT: number;
+  DATABASE_URL?: string;
+  DATABASE_SSL: boolean;
+  DB_POOL_MAX: number;
+  CORS_ORIGINS: string;
+  MIN_SUPPORTED_APP_VERSION: string;
+  LATEST_APP_VERSION: string;
+  ANDROID_STORE_URL: string;
+  IOS_STORE_URL: string;
+}
+
+function parseInteger(value: unknown, fallback: number, name: string, min: number, max: number): number {
+  if (value === undefined || value === null || value === "") return fallback;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < min || parsed > max) throw new Error(name + " must be an integer between " + min + " and " + max);
+  return parsed;
+}
+
+function parseBoolean(value: unknown, fallback: boolean, name: string): boolean {
+  if (value === undefined || value === null || value === "") return fallback;
+  if (value === true || value === "true") return true;
+  if (value === false || value === "false") return false;
+  throw new Error(name + " must be true or false");
+}
+
+function assertVersion(value: unknown, name: string): string {
+  const version = typeof value === "string" && value.trim() ? value.trim() : "0.1.0";
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(name + " must use semantic version format x.y.z");
+  return version;
+}
+
+export function validateEnvironment(input: Record<string, unknown>): AppEnvironment {
+  const nodeEnv = (input.NODE_ENV ?? "development") as string;
+  if (!["development", "test", "production"].includes(nodeEnv)) throw new Error("NODE_ENV must be development, test, or production");
+  const databaseUrl = typeof input.DATABASE_URL === "string" && input.DATABASE_URL.trim() ? input.DATABASE_URL.trim() : undefined;
+  if (nodeEnv === "production" && !databaseUrl) throw new Error("DATABASE_URL is required in production");
+  return {
+    ...input,
+    NODE_ENV: nodeEnv as AppEnvironment["NODE_ENV"],
+    PORT: parseInteger(input.PORT, 3000, "PORT", 1, 65535),
+    DATABASE_URL: databaseUrl,
+    DATABASE_SSL: parseBoolean(input.DATABASE_SSL, nodeEnv === "production", "DATABASE_SSL"),
+    DB_POOL_MAX: parseInteger(input.DB_POOL_MAX, 10, "DB_POOL_MAX", 1, 50),
+    CORS_ORIGINS: typeof input.CORS_ORIGINS === "string" ? input.CORS_ORIGINS : "",
+    MIN_SUPPORTED_APP_VERSION: assertVersion(input.MIN_SUPPORTED_APP_VERSION, "MIN_SUPPORTED_APP_VERSION"),
+    LATEST_APP_VERSION: assertVersion(input.LATEST_APP_VERSION, "LATEST_APP_VERSION"),
+    ANDROID_STORE_URL: typeof input.ANDROID_STORE_URL === "string" ? input.ANDROID_STORE_URL : "",
+    IOS_STORE_URL: typeof input.IOS_STORE_URL === "string" ? input.IOS_STORE_URL : "",
+  };
+}
