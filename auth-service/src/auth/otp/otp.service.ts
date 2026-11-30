@@ -6,7 +6,7 @@ import {
   OtpChallengeRepository,
   OtpDeliveryProvider,
 } from "./otp.types";
-import { generateOtp, hashOtp, hashRateLimitKey, verifyOtpHash } from "./otp.crypto";
+import { generateOtp, generateOnboardingToken, hashOnboardingToken, hashOtp, hashRateLimitKey, verifyOtpHash } from "./otp.crypto";
 
 @Injectable()
 export class OtpService {
@@ -63,19 +63,24 @@ export class OtpService {
     }
   }
 
-  async verifyCode(phoneInput: string, code: string): Promise<boolean> {
+  async verifyCode(phoneInput: string, code: string): Promise<string | null> {
     const phoneE164 = normalizeIranianPhone(phoneInput);
     if (!/^\d{6}$/.test(code)) return false;
     const challenge = await this.repository.findActive(hashRateLimitKey("phone", phoneE164, process.env.OTP_HASH_SECRET ?? ""));
-    if (!challenge) return false;
+    if (!challenge) return null;
 
     const secret = process.env.OTP_HASH_SECRET ?? "";
     if (!verifyOtpHash(phoneE164, code, challenge.codeHash, secret)) {
       await this.repository.incrementAttempts(challenge.id, this.maxAttempts);
-      return false;
+      return null;
     }
-    // Consume is conditional in SQL, so two concurrent successful verifies cannot both win.
-    return this.repository.consume(challenge.id);
+    const onboardingToken = generateOnboardingToken();
+    const issued = await this.repository.consumeAndCreateOnboardingGrant(
+      challenge.id,
+      hashOnboardingToken(onboardingToken),
+      new Date(Date.now() + 10 * 60 * 1000),
+    );
+    return issued ? onboardingToken : null;
   }
 }
 
