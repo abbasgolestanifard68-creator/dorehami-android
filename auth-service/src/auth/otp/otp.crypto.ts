@@ -25,7 +25,7 @@ export function verifyOtpHash(
 }
 
 export function hashRateLimitKey(
-  scope: "phone" | "ip",
+  scope: "request_phone" | "request_ip" | "verify_phone" | "verify_ip",
   value: string,
   secret: string,
 ): string {
