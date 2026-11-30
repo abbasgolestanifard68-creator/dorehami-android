@@ -2,7 +2,7 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TABLE IF NOT EXISTS otp_challenges (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  phone_e164 varchar(16) NOT NULL,
+  phone_hash char(64) NOT NULL,
   code_hash char(64) NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz NOT NULL,
@@ -13,8 +13,8 @@ CREATE TABLE IF NOT EXISTS otp_challenges (
 );
 
 CREATE INDEX IF NOT EXISTS idx_otp_challenges_phone_created
-  ON otp_challenges (phone_e164, created_at DESC);
+  ON otp_challenges (phone_hash, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_otp_challenges_active
-  ON otp_challenges (phone_e164, expires_at)
+  ON otp_challenges (phone_hash, expires_at)
   WHERE consumed_at IS NULL AND invalidated_at IS NULL;
