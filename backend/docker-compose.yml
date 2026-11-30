@@ -1,0 +1,24 @@
+# Local development only. Production needs its own secrets, a managed or backed-up database and HTTPS.
+# Usage: JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))") docker compose up --build
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: dorehami
+    ports:
+      - "5432:5432"
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+  api:
+    build: .
+    depends_on:
+      - db
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/dorehami
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET to 32+ random characters}
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+volumes:
+  dbdata: {}
