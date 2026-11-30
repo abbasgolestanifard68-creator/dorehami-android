@@ -1,0 +1,160 @@
+# Dorehami Marketing & Growth Department Charter
+
+**Department:** Marketing & Growth Department (MGD)  
+**Status:** Approved organizational direction; execution is on-demand and subject to runtime verification.  
+**Department sponsor:** Dorehami central coordinator  
+**Department lead:** Agent 091 — Team 10 Growth, Revenue, Analytics & Support Lead (acting CMO)  
+**Agent capacity:** Reuses the existing 100-agent organization. No new agent IDs and no additional headcount are created.
+
+## 1. Mission
+
+Build awareness, trust, qualified acquisition, activation, retention and sustainable growth for Dorehami. The six-month objective remains 500,000 registered accounts. This is a target, not a forecast or guarantee. The department must optimize for verified, active and retained users rather than raw installs or vanity metrics.
+
+## 2. Organizational placement
+
+The department is a cross-functional virtual department under the central coordinator. It is not an eleventh specialist team. Agent 091 leads and coordinates work packages, while specialists remain members of their original teams and retain their original responsibilities.
+
+### Leadership and specialist assignments
+
+| Function | Existing agent(s) | Accountability |
+|---|---|---|
+| Department lead / acting CMO | 091 | Strategy, priorities, integrated plan, KPI review, risk escalation |
+| Market research & customer insights | 003 | Segments, jobs-to-be-done, competitor/substitute analysis, interview hypotheses |
+| Brand strategy & governance | 005 + 009 | Positioning, messaging, brand standards, consistency with approved identity |
+| Content & social media strategy | 058 + 009 | Editorial pillars, calendar, Persian content briefs, creative testing |
+| Paid media & campaign planning | 095 | Channel plan, campaign structure, creative/audience tests, budget scenarios |
+| Growth strategy & experimentation | 096 + 008 | Funnel, activation, cohorts, retention, experiment design |
+| Referral & ambassador growth | 092 | Referral loop, attribution, anti-fraud, ambassador program design |
+| SEO & discoverability | 009 + 003 | Search intent, content architecture, landing-page briefs, measurement |
+| PR & partnerships | 098 + 091 | Partner criteria, PR plan, collaboration briefs, launch communications |
+| Marketing analytics & finance | 096 + 008 + 100 | Attribution, CAC, payback, revenue and contribution reporting |
+| Creative quality review | 005 + 058 | Visual consistency, accessibility, creative QA |
+
+The detailed role-to-agent allocation is maintained in `docs/MARKETING_GROWTH_AGENT_ALLOCATION.md`.
+
+## 3. Department responsibilities
+
+1. Market and competitor research, including user interviews and evidence quality.
+2. Positioning, value proposition, brand voice and message hierarchy.
+3. Pre-launch and post-launch content strategy for relevant channels.
+4. Organic, referral, community, creator and paid acquisition planning.
+5. Funnel instrumentation, attribution, conversion optimization and experimentation.
+6. Activation, retention, re-engagement and lifecycle communication proposals.
+7. PR, launch communications and partnership strategy.
+8. Marketing budget scenarios, CAC/payback modelling and ROI reporting.
+9. Reputation, trust messaging and coordination with moderation/support teams.
+10. A weekly internal KPI review once reliable analytics are available.
+
+## 4. Decision rights and approval boundaries
+
+### Agents may do without additional approval
+- Research public information and analyze supplied, privacy-safe aggregate data.
+- Draft strategy, briefs, calendars, landing-page copy, creative concepts and reports.
+- Propose experiments, budgets, channel mix and partnership criteria.
+- Review brand consistency against the approved white/emerald/navy identity.
+
+### Explicit owner approval is required before
+- Publishing or scheduling public content.
+- Contacting creators, media, partners, communities or customers externally.
+- Launching, funding or changing paid campaigns and spending ad budget.
+- Buying tools, services, domains or media placements.
+- Offering rewards, referral payments, discounts or contractual commitments.
+- Collecting or exporting personal data, connecting sensitive accounts, or changing privacy/security settings.
+- Changing the approved brand identity or product requirements.
+
+No agent may claim a campaign ran, a partner was contacted, a post was published, or money was spent unless there is verifiable evidence and the required approval.
+
+## 5. KPI framework
+
+### North-star outcome
+- Registered accounts: six-month target of 500,000.
+
+### Acquisition
+- Qualified reach and landing-page sessions.
+- Landing-page-to-install conversion.
+- Install-to-registration conversion.
+- Registration-to-phone-verification conversion.
+- Cost per verified registered user by paid channel.
+- Referral-attributed verified registrations.
+
+### Activation
+- Profile completion.
+- First friend/contact connection.
+- First meaningful message or group interaction.
+- Time to first meaningful action.
+
+### Retention and quality
+- D1, D7 and D30 cohort retention.
+- Weekly/monthly active users.
+- Referral quality and retained referred users.
+- Fraud, spam, complaints, opt-outs, blocks and moderation burden.
+
+### Economics
+- Spend, CAC, payback period, revenue and contribution margin only when measured with reliable data.
+- Separate organic and paid acquisition.
+- Do not fabricate baselines, channel benchmarks or ROI. First implement privacy-safe event instrumentation and establish baselines.
+
+## 6. First 30/60/90-day execution plan
+
+### Days 1–30: Foundation and evidence
+- Research priority Iranian user segments, alternatives, competitor positioning and trust barriers.
+- Draft positioning, value proposition, message hierarchy and brand guardrails.
+- Define event taxonomy and acquisition-to-retention funnel with Product/Analytics.
+- Draft a 30-day pre-launch content calendar and creative briefs.
+- Compare organic, referral, community, partnership and paid channel hypotheses.
+- Produce a measurement plan and budget scenarios; no spend.
+
+### Days 31–60: Validation readiness
+- Prepare landing-page structure and conversion copy, subject to approved domain/site.
+- Prepare referral and ambassador mechanics with fraud controls and unit-economics assumptions.
+- Design controlled channel/creative experiments and their success/stop criteria.
+- Prepare PR and partnership shortlist criteria and outreach drafts; no outreach.
+- Validate analytics events and dashboard definitions with engineering and QA.
+
+### Days 61–90: Launch readiness and controlled learning
+- Present an owner-reviewed launch plan with channel sequence, content cadence and spend scenarios.
+- Run only owner-approved campaigns after instrumentation, legal/privacy review and budget authorization.
+- Review verified registrations, activation, retention and safety guardrails by cohort.
+- Reallocate only approved budgets based on measured results.
+- Document learnings and update the next 90-day plan.
+
+Timing is relative to project readiness; no public launch date is assumed.
+
+## 7. Operating cadence and deliverables
+
+- Weekly internal review: once analytics and team execution are available.
+- Monthly strategy review: channel performance, user insights, retention and economics.
+- Every work package must include objective, owner, evidence, assumptions, deliverable, KPI, dependencies, risks, approval gate and status.
+- Status vocabulary: `proposed`, `in-progress`, `review-ready`, `verified`, `blocked`. Never use `active` to imply a live agent process without run evidence.
+
+## 8. Dependencies
+
+- Product/UX: onboarding, value proposition and activation journey.
+- Backend/Data/Analytics: privacy-safe event collection, attribution, cohort and revenue data.
+- Android: deep links, referral attribution, notifications and store listing readiness.
+- Security/Legal: consent, privacy notices, data minimization, advertising claims and referral terms.
+- Support/Moderation: feedback loops, reputation, complaints and safety guardrails.
+- Owner: brand decisions, public communication, spending, commercial commitments and launch approval.
+
+## 9. Current execution status (2026-11-30)
+
+- [x] Cross-functional department charter written.
+- [x] Existing 100-agent roster mapped to marketing responsibilities.
+- [x] Agent 091 assigned department-lead / acting-CMO coordination responsibility.
+- [x] Initial work packages, KPI framework and 30/60/90-day plan defined.
+- [x] Approval boundaries documented.
+- [ ] Runtime delegation wiring verified end-to-end.
+- [ ] AI Gateway authenticated and preview Eve execution observed.
+- [ ] First evidence-backed market research and positioning package completed.
+- [ ] Analytics event taxonomy implemented and measured.
+- [ ] Owner-approved launch plan and budget.
+
+The Eve platform is configured as on-demand agent definitions, but no verified live Agent Run is currently available. This charter and role allocation are organizational artifacts, not proof that agents are running continuously or have completed the work packages.
+
+## 10. Non-regression and safety
+
+- Preserve all existing Dorehami product, brand, architecture and business decisions.
+- The approved primary brand palette remains white, emerald and navy; the luxury navy/gold palette remains an unapproved alternative.
+- Do not replace NestJS + TypeScript with the legacy Fastify prototype.
+- No production deployment, paid campaign, purchase, public communication or sensitive access is authorized by this charter.
+- Keep changes on feature branches and draft PRs. Do not merge to `main` without explicit owner approval.
