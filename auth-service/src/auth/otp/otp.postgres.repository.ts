@@ -8,7 +8,7 @@ import {
 
 type DbChallenge = {
   id: string;
-  phone_e164: string;
+  phone_hash: string;
   code_hash: string;
   expires_at: Date;
   attempts: number;
@@ -19,7 +19,7 @@ type DbChallenge = {
 function mapRow(row: DbChallenge): OtpChallenge {
   return {
     id: row.id,
-    phoneE164: row.phone_e164,
+    phoneHash: row.phone_hash,
     codeHash: row.code_hash,
     expiresAt: row.expires_at,
     attempts: Number(row.attempts),
@@ -58,19 +58,19 @@ export class PostgresOtpChallengeRepository implements OtpChallengeRepository {
     try {
       await client.query("BEGIN");
       // Serialize requests for a phone number so concurrent resends cannot bypass cooldown.
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [input.phoneE164]);
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [input.phoneHash]);
       await client.query(
         `UPDATE otp_challenges
          SET invalidated_at = now()
-         WHERE phone_e164 = $1 AND consumed_at IS NULL
+         WHERE phone_hash = $1 AND consumed_at IS NULL
            AND invalidated_at IS NULL AND expires_at <= now()`,
-        [input.phoneE164],
+        [input.phoneHash],
       );
       const recent = await client.query(
         `SELECT id FROM otp_challenges
-         WHERE phone_e164 = $1 AND created_at > now() - ($2 * interval '1 second')
+         WHERE phone_hash = $1 AND created_at > now() - ($2 * interval '1 second')
          ORDER BY created_at DESC LIMIT 1`,
-        [input.phoneE164, input.resendCooldownSeconds],
+        [input.phoneHash, input.resendCooldownSeconds],
       );
       if (recent.rowCount) {
         const error = new Error("OTP resend cooldown is active");
@@ -79,10 +79,10 @@ export class PostgresOtpChallengeRepository implements OtpChallengeRepository {
       }
       const id = randomUUID();
       const inserted = await client.query<DbChallenge>(
-        `INSERT INTO otp_challenges (id, phone_e164, code_hash, expires_at)
+        `INSERT INTO otp_challenges (id, phone_hash, code_hash, expires_at)
          VALUES ($1, $2, $3, $4)
-         RETURNING id, phone_e164, code_hash, expires_at, attempts, consumed_at, invalidated_at`,
-        [id, input.phoneE164, input.codeHash, input.expiresAt],
+         RETURNING id, phone_hash, code_hash, expires_at, attempts, consumed_at, invalidated_at`,
+        [id, input.phoneHash, input.codeHash, input.expiresAt],
       );
       await client.query("COMMIT");
       return mapRow(inserted.rows[0]);
@@ -94,14 +94,14 @@ export class PostgresOtpChallengeRepository implements OtpChallengeRepository {
     }
   }
 
-  async findActive(phoneE164: string): Promise<OtpChallenge | null> {
+  async findActive(phoneHash: string): Promise<OtpChallenge | null> {
     const result = await this.pool.query<DbChallenge>(
-      `SELECT id, phone_e164, code_hash, expires_at, attempts, consumed_at, invalidated_at
+      `SELECT id, phone_hash, code_hash, expires_at, attempts, consumed_at, invalidated_at
        FROM otp_challenges
-       WHERE phone_e164 = $1 AND consumed_at IS NULL AND invalidated_at IS NULL
+       WHERE phone_hash = $1 AND consumed_at IS NULL AND invalidated_at IS NULL
          AND expires_at > now() AND attempts < $2
        ORDER BY created_at DESC LIMIT 1`,
-      [phoneE164, Number(process.env.OTP_MAX_ATTEMPTS ?? 5)],
+      [phoneHash, Number(process.env.OTP_MAX_ATTEMPTS ?? 5)],
     );
     return result.rowCount ? mapRow(result.rows[0]) : null;
   }
