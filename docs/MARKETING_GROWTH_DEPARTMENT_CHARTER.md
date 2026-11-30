@@ -36,27 +36,29 @@ The detailed role-to-agent allocation is maintained in `docs/MARKETING_GROWTH_AG
 
 1. Market and competitor research, including user interviews and evidence quality.
 2. Positioning, value proposition, brand voice and message hierarchy.
-3. Pre-launch and post-launch content strategy for relevant channels.
-4. Organic, referral, community, creator and paid acquisition planning.
-5. Funnel instrumentation, attribution, conversion optimization and experimentation.
-6. Activation, retention, re-engagement and lifecycle communication proposals.
-7. PR, launch communications and partnership strategy.
-8. Marketing budget scenarios, CAC/payback modelling and ROI reporting.
-9. Reputation, trust messaging and coordination with moderation/support teams.
-10. A weekly internal KPI review once reliable analytics are available.
+3. Pre-launch and post-launch content strategy for relevant channels, with an official Dorehami Instagram page as a primary owned-media channel.
+4. Blogger/influencer advertising: shortlist, audience-quality checks, rate-card comparison, campaign briefs, tracked links/codes and post-campaign CAC analysis.
+5. Organic, referral, community, creator and paid acquisition planning.
+6. Funnel instrumentation, attribution, conversion optimization and experimentation.
+7. Activation, retention, re-engagement and lifecycle communication proposals.
+8. PR, launch communications and partnership strategy.
+9. Marketing budget scenarios, CAC/payback modelling and ROI reporting.
+10. Reputation, trust messaging and coordination with moderation/support teams.
+11. A weekly internal KPI review once reliable analytics are available.
 
 ## 4. Decision rights and approval boundaries
 
 ### Agents may do without additional approval
 - Research public information and analyze supplied, privacy-safe aggregate data.
 - Draft strategy, briefs, calendars, landing-page copy, creative concepts and reports.
+- Prepare an Instagram account launch package and blogger/influencer shortlist, with proposed rates, campaign tests and attribution design; do not create/publish the page or contact/book/pay creators until explicitly approved.
 - Propose experiments, budgets, channel mix and partnership criteria.
 - Review brand consistency against the approved white/emerald/navy identity.
 
 ### Explicit owner approval is required before
-- Publishing or scheduling public content.
+- Creating the public Instagram account, publishing or scheduling public content.
 - Contacting creators, media, partners, communities or customers externally.
-- Launching, funding or changing paid campaigns and spending ad budget.
+- Contacting, booking or paying bloggers/influencers; launching, funding or changing paid campaigns and spending ad budget.
 - Buying tools, services, domains or media placements.
 - Offering rewards, referral payments, discounts or contractual commitments.
 - Collecting or exporting personal data, connecting sensitive accounts, or changing privacy/security settings.
@@ -71,6 +73,8 @@ No agent may claim a campaign ran, a partner was contacted, a post was published
 - Required average pace: approximately **16,667 verified registrations per day**, **694 per hour**, or **11.6 per minute** over a continuous 30-day period. Actual campaign pacing should use daily targets and observed conversion rates.
 
 ### Acquisition
+- Instagram: profile visits, reach, reel/story views, saves, shares, profile-to-link clicks and attributed verified registrations.
+- Blogger campaigns: creator-level reach, audience geography/age fit, median views, engagement quality, tracked clicks, verified registrations, CAC and fraud/low-quality traffic flags.
 - Qualified reach and landing-page sessions.
 - Landing-page-to-install conversion.
 - Install-to-registration conversion.
@@ -118,6 +122,9 @@ The following longer-horizon items remain useful for post-launch optimization bu
 - Draft positioning, value proposition, message hierarchy and brand guardrails.
 - Define event taxonomy and acquisition-to-retention funnel with Product/Analytics.
 - Draft a 30-day pre-launch content calendar and creative briefs.
+- Build the official Instagram launch plan: bio, profile identity, pinned posts, highlights, content pillars, Reels/Stories cadence and link tracking.
+- Prepare a blogger/influencer selection framework and shortlist; validate audience location and authenticity, median content views, engagement quality, audience overlap, brand safety, rates and expected cost per verified registration.
+- Design a small, measurable pilot with unique UTM/deep links or creator codes; compare creators by verified registrations and retention, not follower count alone. No outreach, booking or spend without owner approval.
 - Compare organic, referral, community, partnership and paid channel hypotheses.
 - Produce a measurement plan and budget scenarios; no spend.
 
@@ -165,6 +172,8 @@ The 30-day clock must be anchored to an owner-confirmed campaign start date. No 
 - [ ] First evidence-backed market research and positioning package completed.
 - [ ] Analytics event taxonomy implemented and measured.
 - [ ] Owner-approved launch plan and budget.
+- [ ] Instagram account identity and launch package approved; public account creation/publication separately authorized.
+- [ ] Blogger shortlist, rate comparisons and tracked pilot plan reviewed; each booking and payment separately authorized.
 - [ ] Feasibility model confirms or explicitly rejects the 500,000-in-30-days target with evidence.
 - [ ] Product, OTP, app distribution, support, moderation and infrastructure capacity validated for the required throughput.
 
