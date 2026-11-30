@@ -43,7 +43,7 @@ export class OtpService {
     let challenge: OtpChallenge;
     try {
       challenge = await this.repository.create({
-        phoneE164,
+        phoneHash: hashRateLimitKey("phone", phoneE164, secret),
         codeHash: hashOtp(phoneE164, code, secret),
         expiresAt: new Date(Date.now() + this.ttlSeconds * 1000),
         resendCooldownSeconds: this.cooldownSeconds,
@@ -66,7 +66,7 @@ export class OtpService {
   async verifyCode(phoneInput: string, code: string): Promise<boolean> {
     const phoneE164 = normalizeIranianPhone(phoneInput);
     if (!/^\d{6}$/.test(code)) return false;
-    const challenge = await this.repository.findActive(phoneE164);
+    const challenge = await this.repository.findActive(hashRateLimitKey("phone", phoneE164, process.env.OTP_HASH_SECRET ?? ""));
     if (!challenge) return false;
 
     const secret = process.env.OTP_HASH_SECRET ?? "";
