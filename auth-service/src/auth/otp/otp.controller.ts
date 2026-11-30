@@ -1,0 +1,28 @@
+import { Body, Controller, HttpCode, HttpStatus, Post } from "@nestjs/common";
+import { OtpService } from "./otp.service";
+
+@Controller("auth/otp")
+export class OtpController {
+  constructor(private readonly otp: OtpService) {}
+
+  @Post("request")
+  @HttpCode(HttpStatus.ACCEPTED)
+  async request(@Body() body: { phone?: unknown }): Promise<{ message: string }> {
+    if (typeof body?.phone !== "string") {
+      return { message: "If the number is eligible, a verification code will be sent." };
+    }
+    await this.otp.requestCode(body.phone);
+    return { message: "If the number is eligible, a verification code will be sent." };
+  }
+
+  @Post("verify")
+  @HttpCode(HttpStatus.OK)
+  async verify(
+    @Body() body: { phone?: unknown; code?: unknown },
+  ): Promise<{ verified: boolean }> {
+    if (typeof body?.phone !== "string" || typeof body?.code !== "string") {
+      return { verified: false };
+    }
+    return { verified: await this.otp.verifyCode(body.phone, body.code) };
+  }
+}
