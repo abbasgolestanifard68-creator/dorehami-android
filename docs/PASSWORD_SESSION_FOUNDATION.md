@@ -1,6 +1,6 @@
 # Password authentication and session lifecycle foundation
 
-Status: schema foundation plus transactional lockout service implemented on the isolated PR branch. Argon2id integration, password endpoint, session issuance and end-to-end authentication remain unimplemented.
+Status: schema foundation, Argon2id password hashing and transactional lockout service implemented on the isolated PR branch. Public password endpoint, session issuance and end-to-end authentication remain unimplemented.
 
 ## Owner decisions
 - SMS delivery is paused for the current phase.
@@ -57,4 +57,5 @@ This migration is not itself a working login implementation. API DTOs, Argon2id 
 - Successful password verification resets the consecutive-failure state and writes an audit event.
 - The service is registered in the NestJS AuthModule but no public password-login endpoint is enabled yet.
 - Integration tests cover the three-failure threshold, concurrent requests, no lock extension, success reset and expiry restart. CI must pass before these are accepted.
-- The verifier callback is a trusted internal server dependency and must be wired to Argon2id; it must never be supplied by an HTTP client.
+- PasswordHasherService uses Argon2id (19 MiB memory, 2 iterations, parallelism 1, 32-byte output) and salted hashes; malformed hashes fail closed.
+- PasswordLockoutService calls the server-side hasher directly; no client-supplied verifier callback exists.
