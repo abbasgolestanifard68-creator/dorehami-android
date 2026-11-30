@@ -179,6 +179,14 @@ The 30-day clock must be anchored to an owner-confirmed campaign start date. No 
 
 The Eve platform is configured as on-demand agent definitions, but no verified live Agent Run is currently available. This charter and role allocation are organizational artifacts, not proof that agents are running continuously or have completed the work packages.
 
+
+## 11. Map pricing threshold and acquisition offer (owner direction, 2026-11-30)
+- The in-app map feature is **free for users while total registered accounts are below 500,000**.
+- The threshold is based on server-side count of registered accounts (not app installs, Instagram followers, ad reach or map sessions). Define the exact counting rule in backend/product implementation, including treatment of deleted, suspended and duplicate accounts, before enforcing the threshold.
+- Reaching 500,000 does **not** automatically activate paid access or charge users. It only ends the guaranteed pre-threshold free period and triggers an owner/management review. The existing rule remains: map subscription stays hidden until management explicitly enables it; pricing, duration, announcement, grandfathering and effective date require a separate owner decision.
+- Marketing may communicate that map access is free during the growth period before the 500,000-account threshold. Avoid promising lifetime-free access or a specific post-threshold price/transition.
+- Analytics must show verified registered-account count and threshold progress; only an authorized server-side control may change map entitlement policy.
+
 ## 10. Non-regression and safety
 
 - Preserve all existing Dorehami product, brand, architecture and business decisions.
