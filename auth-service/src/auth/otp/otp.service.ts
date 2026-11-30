@@ -6,23 +6,40 @@ import {
   OtpChallengeRepository,
   OtpDeliveryProvider,
 } from "./otp.types";
-import { generateOtp, hashOtp, verifyOtpHash } from "./otp.crypto";
+import { generateOtp, hashOtp, hashRateLimitKey, verifyOtpHash } from "./otp.crypto";
 
 @Injectable()
 export class OtpService {
   private readonly ttlSeconds = Number(process.env.OTP_TTL_SECONDS ?? 300);
   private readonly cooldownSeconds = Number(process.env.OTP_RESEND_COOLDOWN_SECONDS ?? 60);
   private readonly maxAttempts = Number(process.env.OTP_MAX_ATTEMPTS ?? 5);
+  private readonly rateLimitWindowSeconds = Number(process.env.OTP_RATE_LIMIT_WINDOW_SECONDS ?? 900);
+  private readonly maxPhoneRequests = Number(process.env.OTP_MAX_PHONE_REQUESTS ?? 5);
+  private readonly maxIpRequests = Number(process.env.OTP_MAX_IP_REQUESTS ?? 20);
 
   constructor(
     @Inject(OTP_REPOSITORY) private readonly repository: OtpChallengeRepository,
     @Inject(OTP_DELIVERY_PROVIDER) private readonly delivery: OtpDeliveryProvider,
   ) {}
 
-  async requestCode(phoneInput: string): Promise<void> {
+  async requestCode(phoneInput: string, clientIp: string): Promise<void> {
     const phoneE164 = normalizeIranianPhone(phoneInput);
     const code = generateOtp();
     const secret = process.env.OTP_HASH_SECRET ?? "";
+    const normalizedIp = clientIp.trim();
+    if (!normalizedIp || normalizedIp.length > 128) {
+      throw new BadRequestException("Client network address is unavailable");
+    }
+    const ipAllowed = await this.repository.reserveRateLimit(
+      "ip", hashRateLimitKey("ip", normalizedIp, secret),
+      this.rateLimitWindowSeconds, this.maxIpRequests,
+    );
+    if (!ipAllowed) throw new TooManyRequestsException("Too many OTP requests");
+    const phoneAllowed = await this.repository.reserveRateLimit(
+      "phone", hashRateLimitKey("phone", phoneE164, secret),
+      this.rateLimitWindowSeconds, this.maxPhoneRequests,
+    );
+    if (!phoneAllowed) throw new TooManyRequestsException("Too many OTP requests");
     let challenge: OtpChallenge;
     try {
       challenge = await this.repository.create({
