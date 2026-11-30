@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { OnModuleDestroy } from "@nestjs/common";
 import { Pool } from "pg";
 import {
   CreateOtpChallenge,
@@ -28,8 +29,12 @@ function mapRow(row: DbChallenge): OtpChallenge {
   };
 }
 
-export class PostgresOtpChallengeRepository implements OtpChallengeRepository {
+export class PostgresOtpChallengeRepository implements OtpChallengeRepository, OnModuleDestroy {
   constructor(private readonly pool: Pool) {}
+
+  async onModuleDestroy(): Promise<void> {
+    await this.pool.end();
+  }
 
   async reserveRateLimit(
     scope: "phone" | "ip",
