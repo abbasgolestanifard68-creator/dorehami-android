@@ -67,7 +67,7 @@ export class OtpService {
 
   async verifyCode(phoneInput: string, code: string, clientIp: string): Promise<string | null> {
     const phoneE164 = normalizeIranianPhone(phoneInput);
-    if (!/^\\d{6}$/.test(code)) return null;
+    if (!/^\d{6}$/.test(code)) return null;
 
     const secret = process.env.OTP_HASH_SECRET ?? "";
     const normalizedIp = clientIp.trim();
