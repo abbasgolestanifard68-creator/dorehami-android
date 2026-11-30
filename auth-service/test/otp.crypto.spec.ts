@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateOtp, hashOtp, verifyOtpHash } from "../src/auth/otp/otp.crypto";
+import { generateOtp, generateOnboardingToken, hashOnboardingToken, hashOtp, hashRateLimitKey, verifyOtpHash } from "../src/auth/otp/otp.crypto";
 import { normalizeIranianPhone } from "../src/auth/otp/otp.service";
 
 const secret = "test-only-secret-that-is-at-least-32-chars";
@@ -26,4 +26,21 @@ test("normalizes Iranian phone numbers and Persian digits", () => {
   assert.equal(normalizeIranianPhone("۰۹۱۲۱۲۳۴۵۶۷"), "+989121234567");
   assert.equal(normalizeIranianPhone("+989121234567"), "+989121234567");
   assert.throws(() => normalizeIranianPhone("12345"));
+});
+
+test("rate-limit identifiers are keyed, deterministic, and scope-separated", () => {
+  const phoneKey = hashRateLimitKey("request_phone", "+989121234567", secret);
+  const ipKey = hashRateLimitKey("request_ip", "203.0.113.1", secret);
+  assert.match(phoneKey, /^[a-f0-9]{64}$/);
+  assert.match(ipKey, /^[a-f0-9]{64}$/);
+  assert.notEqual(phoneKey, "+989121234567");
+  assert.notEqual(phoneKey, hashRateLimitKey("verify_phone", "+989121234567", secret));
+  assert.equal(phoneKey, hashRateLimitKey("request_phone", "+989121234567", secret));
+});
+
+test("onboarding bearer token is opaque and only a digest is persisted", () => {
+  const token = generateOnboardingToken();
+  assert.ok(token.length >= 40);
+  assert.equal(hashOnboardingToken(token).length, 64);
+  assert.notEqual(hashOnboardingToken(token), token);
 });
