@@ -18,7 +18,7 @@ export interface CreateOtpChallenge {
 export interface OtpChallengeRepository {
   reserveRateLimit(scope: "phone" | "ip", keyHash: string, windowSeconds: number, maxRequests: number): Promise<boolean>;
   create(input: CreateOtpChallenge): Promise<OtpChallenge>;
-  findActive(phoneE164: string): Promise<OtpChallenge | null>;
+  findActive(phoneHash: string): Promise<OtpChallenge | null>;
   incrementAttempts(id: string, maxAttempts: number): Promise<number | null>;
   consume(id: string): Promise<boolean>;
   invalidate(id: string): Promise<void>;
