@@ -116,7 +116,7 @@ ECC source revision reviewed: `4adeee6732a12d1540f49a4d50a38ce8c97f9a53`. Upstre
 - Completed: NestJS 11 / TypeScript scaffold on this dedicated branch.
 - Completed: provider/repository interfaces; real delivery remains deliberately disabled.
 - Completed: PostgreSQL migrations for OTP challenges, persistent rate limits and onboarding grants.
-- Completed: configuration validation, fail-closed delivery, OTP HMAC, expiry, attempt limit, resend cooldown, single-use grant issuance and retention cleanup SQL.
+- Completed: configuration validation, fail-closed delivery, OTP HMAC, expiry, attempt limit, resend cooldown, persistent PostgreSQL request/verify quotas, one-time onboarding grant issuance and retention cleanup SQL.
 - Completed: unit and PostgreSQL integration test source plus a Node 24 CI workflow.
 - Pending: inspect a successful CI run, run local verification if available, and resolve any failures before review-ready status.
 - No real delivery provider or production credentials.
@@ -190,7 +190,7 @@ A first NestJS OTP vertical slice has now been added under `auth-service/` on th
 
 ### Explicitly incomplete
 
-This slice is not production-ready and does not complete the full acceptance matrix. Remaining work includes distributed source/IP rate limits, Redis-backed abuse controls, onboarding token issuance, atomic verified-phone identity linking, server-side 18+ validation, session and refresh-token lifecycle, logout revocation, mandatory app-version policy, safe security audit events, OpenAPI/Android contract tests, and additional concurrency/security testing. The disabled delivery adapter must remain disabled until a separately approved provider and credentials are configured.
+This slice is not production-ready and does not complete the full acceptance matrix. Remaining work includes Redis-backed adaptive abuse controls, trusted proxy configuration, atomic verified-phone identity linking, server-side 18+ validation, session and refresh-token lifecycle, logout revocation, mandatory app-version policy, safe security audit events, OpenAPI/Android contract tests, and additional concurrency/security testing. PostgreSQL fixed-window request and verification quotas are now implemented in this pilot. The disabled delivery adapter must remain disabled until a separately approved provider and credentials are configured.
 
 No production secrets, provider credentials, paid services, hosting, DNS, production deployment, or changes to `main` were made.
 
