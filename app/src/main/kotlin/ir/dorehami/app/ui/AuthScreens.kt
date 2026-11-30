@@ -1,5 +1,6 @@
 package ir.dorehami.app.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -10,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import java.util.UUID
 import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
 import ir.dorehami.app.util.Validators
@@ -61,14 +63,23 @@ private suspend fun requestOtp(phone: String, intent: String): String {
     }
 }
 
-private suspend fun verifyOtp(challengeId: String, code: String): JSONObject {
+private fun installationId(context: Context): String {
+    val preferences = context.getSharedPreferences("device_identity", Context.MODE_PRIVATE)
+    val existing = preferences.getString("installation_id", null)
+    if (!existing.isNullOrBlank()) return existing
+    val generated = UUID.randomUUID().toString()
+    preferences.edit().putString("installation_id", generated).apply()
+    return generated
+}
+
+private suspend fun verifyOtp(challengeId: String, code: String, installId: String): JSONObject {
     val response = Api.post(
         "/auth/otp/verify",
         JSONObject()
             .put("challengeId", challengeId)
             .put("code", code)
             .put("device", JSONObject()
-                .put("installationId", "android-installation")
+                .put("installationId", installId)
                 .put("platform", "android")
                 .put("appVersion", "0.1.0"))
     )
@@ -86,6 +97,8 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, onRegister: () -> 
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val installId = remember(context) { installationId(context) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -131,7 +144,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, onRegister: () -> 
                         if (challengeId == null) {
                             challengeId = requestOtp(phoneE164(phone)!!, "sign_in")
                         } else {
-                            val response = verifyOtp(challengeId!!, code)
+                            val response = verifyOtp(challengeId!!, code, installId)
                             val pair = tokens(response)
                             if (pair == null) {
                                 error = "ورود کامل نشد؛ پاسخ نشست از سرور دریافت نشد."
@@ -169,6 +182,8 @@ fun RegisterScreen(onLoggedIn: (String, String, String) -> Unit, onBack: () -> U
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val installId = remember(context) { installationId(context) }
     val full = Modifier.fillMaxWidth()
 
     Column(
