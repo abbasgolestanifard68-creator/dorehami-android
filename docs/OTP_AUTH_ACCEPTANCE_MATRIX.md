@@ -39,3 +39,25 @@ This matrix is the test oracle for the first OTP pilot. Each requirement must ma
 - Android contract tests pass.
 - No production credentials/provider required for this pilot.
 - Production acceptance remains NOT PERFORMED until a separately approved staging/production deployment and device test.
+
+
+## Current implementation evidence — 2026-11-30
+
+Status below describes code present on the pilot branch only. It is not a release approval, and no CI success is claimed until a green Actions run is inspected.
+
+| ID | Pilot implementation status | Remaining evidence / gap |
+|---|---|---|
+| OTP-01 | Implemented for Iranian mobile E.164 normalization; Persian/Arabic digits accepted | Unit tests must pass in CI; broader international support is not in this pilot |
+| OTP-02 | Uses Node crypto CSPRNG for six-digit OTP | CI execution and security review pending |
+| OTP-03 | OTP digest uses HMAC-SHA256; raw phone is replaced by keyed HMAC identifier in challenge table | Verify DB/log absence with integration evidence; secrets rotation plan pending |
+| OTP-04 | Expiry checked in repository queries | Expiry integration test and CI evidence pending |
+| OTP-05 | Atomic conditional consume; successful verify issues one-time onboarding grant in same transaction | CI concurrency test pending |
+| OTP-06 | Failed attempts increment atomically and invalidate at configured threshold | CI test evidence pending |
+| OTP-07 | PostgreSQL advisory lock serializes per-phone resend; cooldown is persistent | CI concurrency test pending |
+| OTP-08 | Persistent PostgreSQL fixed-window quotas for request and verify by phone and IP; keys are HMACed | CI evidence pending; trusted proxy CIDRs must be configured before staging |
+| OTP-09 | Disabled provider fails closed; challenge invalidated on delivery failure | Real provider adapter remains intentionally absent |
+| OTP-10 | Request response is generic and does not query whether an account exists | Full account lifecycle enumeration tests remain pending |
+| OTP-12 | Successful OTP verification creates a 10-minute opaque onboarding token; only token hash is stored; repository supports one-time consume | Profile completion must consume grant atomically with account creation; no account endpoint yet |
+| OTP-22 | No provider credentials or production secrets committed; runtime config rejects weak hash secret | Secret scanning and full log review pending |
+
+All other acceptance items remain open unless supported by a separate implementation and test. In particular, account uniqueness, age 18+, session lifecycle, refresh rotation, logout revocation, Android contract integration, app version policy, TLS deployment and production security sign-off are not implemented by this slice.
