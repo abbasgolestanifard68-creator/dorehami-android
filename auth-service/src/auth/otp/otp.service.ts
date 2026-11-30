@@ -65,7 +65,7 @@ export class OtpService {
 
   async verifyCode(phoneInput: string, code: string): Promise<string | null> {
     const phoneE164 = normalizeIranianPhone(phoneInput);
-    if (!/^\d{6}$/.test(code)) return false;
+    if (!/^\d{6}$/.test(code)) return null;
     const challenge = await this.repository.findActive(hashRateLimitKey("phone", phoneE164, process.env.OTP_HASH_SECRET ?? ""));
     if (!challenge) return null;
 
