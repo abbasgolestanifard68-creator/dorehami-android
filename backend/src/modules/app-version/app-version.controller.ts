@@ -1,5 +1,5 @@
 import { Controller, Get, Inject, Query, ValidationPipe } from "@nestjs/common";
-import { ApiOperation, ApiTags } from "@nestjs/swagger";
+import { ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { ConfigService } from "@nestjs/config";
 import { VersionPolicyQueryDto } from "./version-policy.dto";
 
@@ -19,6 +19,8 @@ export class AppVersionController {
 
   @Get("version-policy")
   @ApiOperation({ summary: "Read server-enforced minimum app version" })
+  @ApiQuery({ name: "platform", enum: ["android", "ios"], required: true })
+  @ApiQuery({ name: "version", example: "0.7.0", required: true })
   getPolicy(@Query(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: VersionPolicyQueryDto })) query: VersionPolicyQueryDto) {
     const minimumSupportedVersion = this.config.get<string>("MIN_SUPPORTED_APP_VERSION", "0.1.0");
     const latestVersion = this.config.get<string>("LATEST_APP_VERSION", "0.1.0");

@@ -21,4 +21,5 @@ test("invalid port and invalid boolean are rejected at startup", () => {
 
 test("app versions must be explicit numeric semantic versions", () => {
   assert.throws(() => validateEnvironment({ MIN_SUPPORTED_APP_VERSION: "latest" }), /semantic version/);
+  assert.throws(() => validateEnvironment({ MIN_SUPPORTED_APP_VERSION: "2.0.0", LATEST_APP_VERSION: "1.9.9" }), /cannot be greater/);
 });

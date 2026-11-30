@@ -37,6 +37,15 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
   if (!["development", "test", "production"].includes(nodeEnv)) throw new Error("NODE_ENV must be development, test, or production");
   const databaseUrl = typeof input.DATABASE_URL === "string" && input.DATABASE_URL.trim() ? input.DATABASE_URL.trim() : undefined;
   if (nodeEnv === "production" && !databaseUrl) throw new Error("DATABASE_URL is required in production");
+  const minimumVersion = assertVersion(input.MIN_SUPPORTED_APP_VERSION, "MIN_SUPPORTED_APP_VERSION");
+  const latestVersion = assertVersion(input.LATEST_APP_VERSION, "LATEST_APP_VERSION");
+  const minimumParts = minimumVersion.split(".").map(Number);
+  const latestParts = latestVersion.split(".").map(Number);
+  const versionOrder = minimumParts.findIndex((part, index) => part !== latestParts[index]);
+  if (versionOrder !== -1 && minimumParts[versionOrder] > latestParts[versionOrder]) {
+    throw new Error("MIN_SUPPORTED_APP_VERSION cannot be greater than LATEST_APP_VERSION");
+  }
+
   return {
     ...input,
     NODE_ENV: nodeEnv as AppEnvironment["NODE_ENV"],
@@ -46,8 +55,8 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
     TRUST_PROXY: parseBoolean(input.TRUST_PROXY, false, "TRUST_PROXY"),
     DB_POOL_MAX: parseInteger(input.DB_POOL_MAX, 10, "DB_POOL_MAX", 1, 50),
     CORS_ORIGINS: typeof input.CORS_ORIGINS === "string" ? input.CORS_ORIGINS : "",
-    MIN_SUPPORTED_APP_VERSION: assertVersion(input.MIN_SUPPORTED_APP_VERSION, "MIN_SUPPORTED_APP_VERSION"),
-    LATEST_APP_VERSION: assertVersion(input.LATEST_APP_VERSION, "LATEST_APP_VERSION"),
+    MIN_SUPPORTED_APP_VERSION: minimumVersion,
+    LATEST_APP_VERSION: latestVersion,
     ANDROID_STORE_URL: typeof input.ANDROID_STORE_URL === "string" ? input.ANDROID_STORE_URL : "",
     IOS_STORE_URL: typeof input.IOS_STORE_URL === "string" ? input.IOS_STORE_URL : "",
   };
