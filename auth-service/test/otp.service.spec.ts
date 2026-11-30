@@ -11,6 +11,7 @@ import {
 class MemoryOtpRepository implements OtpChallengeRepository {
   challenge: OtpChallenge | null = null;
   rateLimits = new Map<string, number>();
+  onboardingGrants = new Map<string, { phoneHash: string; expiresAt: Date; consumed: boolean }>();
   async reserveRateLimit(scope: "phone" | "ip", keyHash: string, _window: number, max: number): Promise<boolean> {
     const key = scope + ":" + keyHash;
     const count = (this.rateLimits.get(key) ?? 0) + 1;
@@ -52,6 +53,17 @@ class MemoryOtpRepository implements OtpChallengeRepository {
     this.challenge.consumedAt = new Date();
     return true;
   }
+  async consumeAndCreateOnboardingGrant(id: string, tokenHash: string, expiresAt: Date): Promise<boolean> {
+    if (!await this.consume(id) || !this.challenge) return false;
+    this.onboardingGrants.set(tokenHash, { phoneHash: this.challenge.phoneHash, expiresAt, consumed: false });
+    return true;
+  }
+  async consumeOnboardingGrant(tokenHash: string): Promise<string | null> {
+    const grant = this.onboardingGrants.get(tokenHash);
+    if (!grant || grant.consumed || grant.expiresAt.getTime() <= Date.now()) return null;
+    grant.consumed = true;
+    return grant.phoneHash;
+  }
   async invalidate(id: string): Promise<void> {
     if (this.challenge?.id === id) this.challenge.invalidatedAt = new Date();
   }
@@ -76,8 +88,12 @@ test("OTP request persists a digest and successful verification consumes it once
   await service.requestCode("09121234567", "203.0.113.10");
   assert.ok(repository.challenge);
   assert.notEqual(repository.challenge.codeHash, delivery.code);
-  assert.equal(await service.verifyCode("09121234567", delivery.code), true);
-  assert.equal(await service.verifyCode("09121234567", delivery.code), false);
+  const token = await service.verifyCode("09121234567", delivery.code);
+  assert.ok(token);
+  const { hashOnboardingToken } = await import("../src/auth/otp/otp.crypto");
+  assert.ok(await repository.consumeOnboardingGrant(hashOnboardingToken(token)));
+  assert.equal(await repository.consumeOnboardingGrant(hashOnboardingToken(token)), null);
+  assert.equal(await service.verifyCode("09121234567", delivery.code), null);
 });
 
 test("wrong codes increment attempts and the challenge is no longer active at the limit", async () => {
@@ -87,9 +103,9 @@ test("wrong codes increment attempts and the challenge is no longer active at th
   const service = new OtpService(repository, delivery);
   await service.requestCode("09121234567", "203.0.113.11");
   for (let i = 0; i < 5; i++) {
-    assert.equal(await service.verifyCode("09121234567", "000000"), false);
+    assert.equal(await service.verifyCode("09121234567", "000000"), null);
   }
-  assert.equal(await service.verifyCode("09121234567", delivery.code), false);
+  assert.equal(await service.verifyCode("09121234567", delivery.code), null);
 });
 
 test("delivery failure invalidates the challenge and does not expose the code", async () => {
