@@ -30,7 +30,7 @@ test('OTP endpoint stays unavailable until a real provider is configured', async
     .post('/v1/auth/otp/request')
     .send({ phone: '+989121234567', installationId: 'device-123' })
     .expect(503);
-  assert.equal(response.body.message.code, 'OTP_PROVIDER_NOT_CONFIGURED');
+  assert.equal(response.body.code, 'OTP_PROVIDER_NOT_CONFIGURED');
 });
 
 test('OTP endpoint rejects malformed phone input', async () => {
