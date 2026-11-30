@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Hierarchical network of 100 specialist agents for Dorehami",
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "eve dev",
