@@ -164,3 +164,31 @@ Interpretation:
 - The agent platform has a successful Preview build, but there is no evidence yet of a successful live Eve agent invocation or AI Gateway authentication.
 - Do not claim that the 100-agent network has been runtime-tested or is actively delegating.
 - Before a controlled agent invocation, verify OIDC/AI Gateway auth and define a safe, read-only test prompt. Keep Production deployments disabled by practice and do not push to `main`.
+
+
+## Phase 1 implementation update — 2026-11-30
+
+A first NestJS OTP vertical slice has now been added under `auth-service/` on this same pilot branch:
+
+- NestJS 11 / TypeScript service scaffold targeting Node.js 24.
+- OTP generation via Node.js `crypto.randomInt`; six-digit values are never returned by the API.
+- HMAC-SHA256 challenge digest with a minimum 32-character secret and timing-safe comparison.
+- PostgreSQL challenge repository and initial migration.
+- Atomic PostgreSQL advisory lock around per-phone challenge creation and resend cooldown.
+- Attempt counting, expiry, invalidation on delivery failure, and conditional single-use consumption.
+- Delivery provider abstraction with a deliberately disabled adapter; no external provider can send real messages.
+- Basic unit tests plus a PostgreSQL integration test and a dedicated CI workflow.
+
+### Verification status
+
+- Files are committed to `codex/otp-auth-pilot-2026-11-30`.
+- The new workflow is present at `.github/workflows/otp-auth.yml`.
+- A successful CI run has **not yet been verified** for this new workflow. Do not treat the code as tested until the GitHub Actions run is green.
+- This environment could not clone the repository or run npm install locally; no local build/test success is claimed.
+- The repository does not yet have a committed package lockfile; dependency reproducibility is an open follow-up.
+
+### Explicitly incomplete
+
+This slice is not production-ready and does not complete the full acceptance matrix. Remaining work includes distributed source/IP rate limits, Redis-backed abuse controls, onboarding token issuance, atomic verified-phone identity linking, server-side 18+ validation, session and refresh-token lifecycle, logout revocation, mandatory app-version policy, safe security audit events, OpenAPI/Android contract tests, and additional concurrency/security testing. The disabled delivery adapter must remain disabled until a separately approved provider and credentials are configured.
+
+No production secrets, provider credentials, paid services, hosting, DNS, production deployment, or changes to `main` were made.
