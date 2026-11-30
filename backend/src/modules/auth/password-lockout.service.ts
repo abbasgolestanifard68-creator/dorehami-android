@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { PasswordHasherService } from "./password-hasher.service";
 
 export type PasswordAttemptResult =
   | { status: "invalid_credentials"; attemptsRemaining: number }
@@ -8,21 +9,21 @@ export type PasswordAttemptResult =
   | { status: "password_not_set" }
   | { status: "account_unavailable" };
 
-export type PasswordHashVerifier = (storedHash: string, candidate: string) => Promise<boolean>;
-
 @Injectable()
 export class PasswordLockoutService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly passwordHasher: PasswordHasherService,
+  ) {}
 
   /**
    * Serializes password attempts per account using a user-row lock.
-   * The verifier must be a server-side Argon2id adapter; never pass a client-controlled callback.
+   * Password verification uses the server-side Argon2id hasher; no client-supplied verifier is accepted.
    * This method verifies the password and updates lock state only. It does NOT issue a session.
    */
   async verifyAttempt(
     userId: string,
     candidatePassword: string,
-    verifyHash: PasswordHashVerifier,
   ): Promise<PasswordAttemptResult> {
     return this.database.transaction(async (client) => {
       // Lock order is always user row first, then auth_login_state.
@@ -49,7 +50,7 @@ export class PasswordLockoutService {
       // Existing accounts may not have completed password setup yet.
       if (!user.password_hash) return { status: "password_not_set" };
 
-      const valid = await verifyHash(user.password_hash, candidatePassword);
+      const valid = await this.passwordHasher.verify(user.password_hash, candidatePassword);
       if (valid) {
         await client.query(
           "UPDATE auth_login_state SET consecutive_password_failures = 0, locked_until = NULL, last_failed_at = NULL, updated_at = now() WHERE user_id = $1",
