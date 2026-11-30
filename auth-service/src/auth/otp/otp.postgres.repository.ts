@@ -133,6 +133,50 @@ export class PostgresOtpChallengeRepository implements OtpChallengeRepository, O
     return result.rowCount === 1;
   }
 
+  async consumeAndCreateOnboardingGrant(
+    challengeId: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<boolean> {
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const consumed = await client.query<{ phone_hash: string }>(
+        `UPDATE otp_challenges SET consumed_at = now()
+         WHERE id = $1 AND consumed_at IS NULL AND invalidated_at IS NULL
+           AND expires_at > now() AND attempts < $2
+         RETURNING phone_hash`,
+        [challengeId, Number(process.env.OTP_MAX_ATTEMPTS ?? 5)],
+      );
+      if (consumed.rowCount !== 1) {
+        await client.query("ROLLBACK");
+        return false;
+      }
+      await client.query(
+        `INSERT INTO otp_onboarding_grants (phone_hash, token_hash, expires_at)
+         VALUES ($1, $2, $3)`,
+        [consumed.rows[0].phone_hash, tokenHash, expiresAt],
+      );
+      await client.query("COMMIT");
+      return true;
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async consumeOnboardingGrant(tokenHash: string): Promise<string | null> {
+    const result = await this.pool.query<{ phone_hash: string }>(
+      `UPDATE otp_onboarding_grants SET consumed_at = now()
+       WHERE token_hash = $1 AND consumed_at IS NULL AND expires_at > now()
+       RETURNING phone_hash`,
+      [tokenHash],
+    );
+    return result.rowCount === 1 ? result.rows[0].phone_hash : null;
+  }
+
   async invalidate(id: string): Promise<void> {
     await this.pool.query(
       "UPDATE otp_challenges SET invalidated_at = now() WHERE id = $1 AND consumed_at IS NULL",
