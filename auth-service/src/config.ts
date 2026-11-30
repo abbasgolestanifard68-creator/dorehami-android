@@ -37,6 +37,8 @@ export function validateAuthConfig(env: NodeJS.ProcessEnv): AuthConfig {
   integerSetting(env, "OTP_RATE_LIMIT_WINDOW_SECONDS", 900, 60, 3600);
   integerSetting(env, "OTP_MAX_PHONE_REQUESTS", 5, 1, 10);
   integerSetting(env, "OTP_MAX_IP_REQUESTS", 20, 1, 100);
+  integerSetting(env, "OTP_MAX_VERIFY_PHONE_REQUESTS", 10, 1, 30);
+  integerSetting(env, "OTP_MAX_VERIFY_IP_REQUESTS", 60, 1, 300);
 
   return { databaseUrl, otpHashSecret, port };
 }
