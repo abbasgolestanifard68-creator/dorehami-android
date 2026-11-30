@@ -1,5 +1,3 @@
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-
 CREATE TABLE IF NOT EXISTS otp_challenges (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   phone_hash char(64) NOT NULL,
