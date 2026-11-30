@@ -2,6 +2,7 @@ import { BadRequestException, Inject, Injectable, ServiceUnavailableException, T
 import {
   OTP_DELIVERY_PROVIDER,
   OTP_REPOSITORY,
+  OtpChallenge,
   OtpChallengeRepository,
   OtpDeliveryProvider,
 } from "./otp.types";
@@ -22,7 +23,7 @@ export class OtpService {
     const phoneE164 = normalizeIranianPhone(phoneInput);
     const code = generateOtp();
     const secret = process.env.OTP_HASH_SECRET ?? "";
-    let challenge;
+    let challenge: OtpChallenge;
     try {
       challenge = await this.repository.create({
         phoneE164,
