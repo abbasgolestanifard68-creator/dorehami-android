@@ -19,6 +19,7 @@ NestJS + TypeScript OTP pilot. This is a controlled development slice, not a pro
 - PostgreSQL enforces per-phone and per-IP fixed-window quotas atomically. Defaults: 5 requests per phone and 20 per IP per 15 minutes.
 - Express proxy trust is not enabled by default. Before staging behind a load balancer, configure only the exact trusted proxy CIDRs; never trust arbitrary forwarded-for headers.
 - OTP values are generated with Node's cryptographic RNG and stored as HMAC-SHA256 digests.
+- Successful verification atomically consumes the OTP challenge and issues a random, 10-minute onboarding bearer token; only its SHA-256 digest is stored, and the grant can be consumed once by the future onboarding transaction.
 - The API response does not return whether a phone account exists.
 - Do not expose this service publicly or use real user phone numbers during the pilot.
 
