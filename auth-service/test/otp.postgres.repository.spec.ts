@@ -16,16 +16,16 @@ test("PostgreSQL challenge persistence, cooldown, attempts and single-use consum
     await pool.query(challengeMigration);
     await pool.query(rateLimitMigration);
     const repository = new PostgresOtpChallengeRepository(pool);
-    const phone = "+989" + String(Math.floor(100_000_000 + Math.random() * 900_000_000));
+    const phoneHash = "d".repeat(64);
     const challenge = await repository.create({
-      phoneE164: phone,
+      phoneHash,
       codeHash: "a".repeat(64),
       expiresAt: new Date(Date.now() + 300_000),
       resendCooldownSeconds: 60,
     });
-    assert.equal((await repository.findActive(phone))?.id, challenge.id);
+    assert.equal((await repository.findActive(phoneHash))?.id, challenge.id);
     await assert.rejects(() => repository.create({
-      phoneE164: phone,
+      phoneHash,
       codeHash: "b".repeat(64),
       expiresAt: new Date(Date.now() + 300_000),
       resendCooldownSeconds: 60,
