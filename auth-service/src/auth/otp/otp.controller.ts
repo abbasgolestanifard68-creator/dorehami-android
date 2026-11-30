@@ -22,11 +22,12 @@ export class OtpController {
   @HttpCode(HttpStatus.OK)
   async verify(
     @Body() body: { phone?: unknown; code?: unknown },
+    @Req() request: { ip?: string },
   ): Promise<{ verified: boolean; onboardingToken?: string }> {
     if (typeof body?.phone !== "string" || typeof body?.code !== "string") {
       return { verified: false };
     }
-    const onboardingToken = await this.otp.verifyCode(body.phone, body.code);
+    const onboardingToken = await this.otp.verifyCode(body.phone, body.code, request.ip ?? "");
     return onboardingToken
       ? { verified: true, onboardingToken }
       : { verified: false };
