@@ -241,3 +241,22 @@
 
 ## محدودیت اجرایی صریح
 این سند سازمان و تقسیم کار را تعریف می‌کند. GitHub Issues/PRها برای پیگیری و review هستند؛ آن‌ها به‌تنهایی کد را اجرا یا ۱۰۰ عامل مستقل ایجاد نمی‌کنند. هر کار واقعی باید در جریان توسعه انجام، تست و بازبینی شود.
+
+
+## اتصال گروه‌ها به پیگیری اجرایی GitHub
+برای تبدیل تقسیم نقش‌ها به کار قابل ردیابی، هر گروه به Issue اصلی خود متصل است:
+
+| گروه | Issue اجرایی |
+|---|---|
+| ۱ محصول، معماری و UX | [#17](https://github.com/abbasgolestanifard68-creator/dorehami-android/issues/17) |
+| ۲ Android | [#4](https://github.com/abbasgolestanifard68-creator/dorehami-android/issues/4) |
+| ۳ Backend و هویت | [#5](https://github.com/abbasgolestanifard68-creator/dorehami-android/issues/5) و [#15 ممیزی Backend](https://github.com/abbasgolestanifard68-creator/dorehami-android/issues/15) |
+| ۴ داده و دیتابیس | [#6](https://github.com/abbasgolestanifard68-creator/dorehami-android/issues/6) |
+| ۵ Realtime | [#8](https://github.com/abbasgolestanifard68-creator/dorehami-android/issues/8) |
+| ۶ نقشه و رسانه | [#18](https://github.com/abbasgolestanifard68-creator/dorehami-android/issues/18) |
+| ۷ امنیت | [#7](https://github.com/abbasgolestanifard68-creator/dorehami-android/issues/7) |
+| ۸ QA و انتشار | [#9](https://github.com/abbasgolestanifard68-creator/dorehami-android/issues/9) |
+| ۹ DevOps و SRE | [#10](https://github.com/abbasgolestanifard68-creator/dorehami-android/issues/10) |
+| ۱۰ رشد، درآمد و پشتیبانی | [#19](https://github.com/abbasgolestanifard68-creator/dorehami-android/issues/19) |
+
+Issueها نقاط پیگیری و تحویل‌اند؛ نقش‌ها تا زمان تخصیص نیروی اجرایی یا عامل دارای ابزار و دسترسی، به‌صورت سازمانی تعریف شده باقی می‌مانند.
