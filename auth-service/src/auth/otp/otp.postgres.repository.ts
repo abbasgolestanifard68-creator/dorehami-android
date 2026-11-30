@@ -47,10 +47,10 @@ export class PostgresOtpChallengeRepository implements OtpChallengeRepository, O
        VALUES ($1, $2, now(), 1)
        ON CONFLICT (scope, key_hash) DO UPDATE SET
          window_started_at = CASE
-           WHEN otp_rate_limits.window_started_at <= now() - ($3 * interval '1 second')
+           WHEN otp_rate_limits.window_started_at <= now() - ($3::int * interval '1 second')
            THEN now() ELSE otp_rate_limits.window_started_at END,
          request_count = CASE
-           WHEN otp_rate_limits.window_started_at <= now() - ($3 * interval '1 second')
+           WHEN otp_rate_limits.window_started_at <= now() - ($3::int * interval '1 second')
            THEN 1 ELSE otp_rate_limits.request_count + 1 END
        RETURNING request_count`,
       [scope, keyHash, windowSeconds],
@@ -73,7 +73,7 @@ export class PostgresOtpChallengeRepository implements OtpChallengeRepository, O
       );
       const recent = await client.query(
         `SELECT id FROM otp_challenges
-         WHERE phone_hash = $1 AND created_at > now() - ($2 * interval '1 second')
+         WHERE phone_hash = $1 AND created_at > now() - ($2::int * interval '1 second')
          ORDER BY created_at DESC LIMIT 1`,
         [input.phoneHash, input.resendCooldownSeconds],
       );
