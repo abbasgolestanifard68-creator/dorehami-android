@@ -19,9 +19,9 @@ The API listens on port 3000 by default. Liveness: `GET /v1/health/live`.
 - NestJS application bootstrap and modular module boundaries: implemented.
 - Helmet security headers, restrictive CORS allowlist, DTO validation: implemented.
 - Liveness endpoint: implemented.
-- Readiness endpoint: deliberately returns 503 until a database health check is wired.
+- PostgreSQL connection pool and readiness check: implemented; readiness returns 503 when DATABASE_URL is absent or DB is unavailable.
 - OTP request/verify route shapes: present but deliberately return 503. No OTP provider, challenge store, database, or production authentication is connected.
-- No production credentials, SMS/Bale integration, token issuance, or account creation are implemented.
+- Initial identity/session migration is validated against PostgreSQL 16 in CI but is not automatically applied at runtime.\n- No production credentials, SMS/Bale integration, token issuance, or account creation are implemented.
 
 ## Configuration
 - `PORT`: optional, defaults to 3000.
