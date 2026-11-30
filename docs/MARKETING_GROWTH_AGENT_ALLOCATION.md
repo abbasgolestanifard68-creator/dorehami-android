@@ -33,16 +33,16 @@ The existing Team 10 lead (agent 091) acts as Marketing & Growth Director / acti
 
 1. **Market definition:** identify primary Iranian launch segments, user problems, substitutes/competitors, trust barriers and differentiated positioning. Deliver evidence, confidence and assumptions.
 2. **Brand & messaging:** produce a concise positioning statement, value proposition, brand voice, message hierarchy and approved-brand guardrails.
-3. **Launch content system:** create 30-day pre-launch content pillars and calendar, with Persian social copy/reel/story briefs; no publishing.
-4. **Acquisition plan:** compare organic, referral, creator/community partnerships and paid channels; model scenarios without committing spend.
-5. **Growth measurement:** define event taxonomy and funnel for visit/install/register/verify/profile-complete/first-friend/first-message/7-day-retained; specify privacy-safe analytics.
+3. **Rapid launch content system:** create channel-specific content and creative batches for a 30-day acquisition sprint, with Persian social copy/reel/story briefs; no publishing.
+4. **30-day acquisition model:** calculate required daily verified registrations (~16,667/day), channel-level reach/conversion, CAC and budget scenarios across organic, referral, creator/community partnerships and paid channels; no spend commitment.
+5. **Growth measurement:** define daily pacing and event taxonomy for visit/install/register/verify/profile-complete/first-friend/first-message/7-day-retained; specify privacy-safe analytics and quality guardrails.
 6. **Referral plan:** propose referral journey, attribution rules, abuse controls and reward economics; no payouts or payment integration.
 7. **SEO/discoverability:** prepare landing-page structure and content clusters; implementation waits for approved domain/site.
 8. **Launch communications:** prepare a PR/partnership target profile and outreach templates; no external outreach without owner approval.
 
 ## 4. North-star and guardrail metrics
 
-The six-month target remains **500,000 registered accounts**. It is a target, not a forecast or guarantee. Report separately:
+The owner-directed target is **500,000 registered accounts within 30 days (one month)**, replacing the former six-month target. This is a stretch target, not a forecast or guarantee. Required average pace is approximately 16,667 verified registrations/day. The team must produce a bottom-up feasibility model and surface budget, conversion, product-readiness and operational constraints before claiming feasibility. Report separately:
 - Qualified reach and landing-page conversion
 - Installs and install-to-registration conversion
 - OTP verification and profile-completion conversion
