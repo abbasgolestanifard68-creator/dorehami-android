@@ -38,8 +38,8 @@ test("PostgreSQL challenge persistence, cooldown, attempts and single-use consum
     assert.equal(await repository.findActive(phoneHash), null);
     const rateKey = "c".repeat(64);
     assert.equal(await repository.reserveRateLimit("verify_ip", rateKey, 900, 2), true);
-    assert.equal(await repository.reserveRateLimit("ip", rateKey, 900, 2), true);
-    assert.equal(await repository.reserveRateLimit("ip", rateKey, 900, 2), false);
+    assert.equal(await repository.reserveRateLimit("verify_ip", rateKey, 900, 2), true);
+    assert.equal(await repository.reserveRateLimit("verify_ip", rateKey, 900, 2), false);
 
     const concurrentPhoneHash = "e".repeat(64);
     const concurrentCreates = await Promise.allSettled([
