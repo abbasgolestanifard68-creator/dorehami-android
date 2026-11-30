@@ -103,13 +103,7 @@ test("refresh expiry revokes the session", { skip: !sessions }, async () => {
     const created = await sessions!.create(userId, "installation-123456789");
     assert.equal(created.status, "created");
     if (created.status !== "created") return;
-    await pool!.query(
-      "UPDATE refresh_tokens SET expires_at = now() - interval '1 second' WHERE token_hash = encode(digest($1, 'sha256'), 'hex')",
-      [created.refreshToken],
-    ).catch(async () => {
-      // pgcrypto is not assumed to be installed; locate the session's active token by session ID instead.
-      await pool!.query("UPDATE refresh_tokens SET expires_at = now() - interval '1 second' WHERE session_id = $1", [created.sessionId]);
-    });
+    await pool!.query("UPDATE refresh_tokens SET expires_at = now() - interval '1 second' WHERE session_id = $1", [created.sessionId]);
     const result = await sessions!.refresh(created.refreshToken);
     assert.equal(result.status, "refresh_expired");
     const state = await pool!.query("SELECT revoked_at FROM sessions WHERE id = $1", [created.sessionId]);
