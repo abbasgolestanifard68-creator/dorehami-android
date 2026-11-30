@@ -145,3 +145,22 @@ The 100-agent Eve hierarchy is defined in the repository, but its Vercel project
 ## Current decision
 
 Proceed with a NestJS OTP pilot on a branch based on `main`. Do not reuse the Fastify password-auth implementation as the target backend. Do not merge any draft PR, change `main`, provision paid infrastructure, connect an OTP provider, or deploy Production as part of this phase.
+
+
+## Agent runtime status — checked during this pilot
+
+A read-only Vercel check during this work found:
+- Team: `Dorehami` (Hobby).
+- Project: `dorehami-agent-platform` exists.
+- Latest preview deployment: `READY` on branch `codex/dorehami-agent-organization-2026-11-30`.
+- Preview URL: https://dorehami-agent-platform-3bjk1c0b9-dorehami.vercel.app
+- Preview has Vercel SSO protection enabled; it is not publicly open.
+- Project `live` flag is false.
+- The deployment record marked as the project's production deployment is `CANCELED`; it is not an active Production deployment.
+- No project environment variables were listed at the time of this check.
+- Vercel Agent Runs observability returned zero runs in the previous 24 hours for the preview environment.
+
+Interpretation:
+- The agent platform has a successful Preview build, but there is no evidence yet of a successful live Eve agent invocation or AI Gateway authentication.
+- Do not claim that the 100-agent network has been runtime-tested or is actively delegating.
+- Before a controlled agent invocation, verify OIDC/AI Gateway auth and define a safe, read-only test prompt. Keep Production deployments disabled by practice and do not push to `main`.
