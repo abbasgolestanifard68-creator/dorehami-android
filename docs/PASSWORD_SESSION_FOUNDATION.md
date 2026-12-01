@@ -89,3 +89,12 @@ The HTTP password setup/login, access-token guard, refresh and logout routes now
 - Key is invalidated when biometric enrollment changes. Unsupported biometric hardware/authenticators fail closed.
 - Persisted installation UUID now survives logout; logout clears credentials without silently changing the device identity.
 - This is a client-side cryptographic foundation only. Server challenge issuance, public-key registration, signature verification, biometric-login session issuance and physical-device validation remain pending. No biometric login is exposed in the UI yet.
+
+
+## Device public-key registration API — 2026-12-01
+- Added migration 005 for short-lived, session-bound, one-time device registration challenges. Only challenge digests are persisted.
+- Authenticated endpoints issue a five-minute challenge only when the current active session installation ID matches the request.
+- Device registration accepts the Android Keystore X.509 SPKI public key and an ECDSA-SHA256 signature. Backend enforces P-256 (prime256v1), verifies proof of private-key possession, consumes the challenge atomically, and stores only the public key.
+- Replays, mismatched sessions/installations, expired challenges, malformed keys and non-P-256 keys fail closed.
+- The API registers a device credential only. It does not yet issue biometric-login sessions. Password authentication remains the only session-creation path until a separately reviewed device-login protocol is complete.
+- Backend CI now checks the new challenge and device-credential tables and includes unit/integration coverage for signature verification, installation binding and one-time challenge use.

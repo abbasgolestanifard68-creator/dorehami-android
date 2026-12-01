@@ -14,7 +14,7 @@ export function verifyDeviceProof(publicKeyBase64: string, challenge: string, si
       format: "der",
       type: "spki",
     });
-    if (key.asymmetricKeyType !== "ec") return false;
+    if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1") return false;
     return verifySignature(
       "sha256",
       Buffer.from(challenge, "base64url"),

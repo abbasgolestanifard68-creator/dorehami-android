@@ -1,0 +1,71 @@
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign, randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { ConfigService } from "@nestjs/config";
+import { DatabaseService } from "../src/modules/database/database.service";
+import { SessionService } from "../src/modules/auth/session.service";
+import { DeviceCredentialService } from "../src/modules/auth/device-credential.service";
+
+const databaseUrl = process.env.DATABASE_URL;
+const pool = databaseUrl ? new Pool({ connectionString: databaseUrl, max: 5 }) : null;
+const database = databaseUrl
+  ? new DatabaseService({ get: (key: string) => key === "DATABASE_URL" ? databaseUrl : undefined } as ConfigService)
+  : null;
+const sessions = database ? new SessionService(database) : null;
+const credentials = database ? new DeviceCredentialService(database) : null;
+
+after(async () => {
+  await pool?.end();
+  await database?.onModuleDestroy();
+});
+
+async function withUser(work: (id: string) => Promise<void>): Promise<void> {
+  assert.ok(pool);
+  const id = randomUUID();
+  const phone = "+989" + String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0");
+  await pool.query(
+    "INSERT INTO users (id, phone_e164, phone_verified_at, age_verified_at, age_policy_version) VALUES ($1, $2, now(), now(), 'test-v1')",
+    [id, phone],
+  );
+  try { await work(id); } finally { await pool.query("DELETE FROM users WHERE id = $1", [id]); }
+}
+
+test("device public-key registration requires a session-bound one-time P-256 proof", { skip: !credentials || !sessions }, async () => {
+  await withUser(async (userId) => {
+    const installationId = "installation-device-test";
+    const session = await sessions!.create(userId, installationId);
+    assert.equal(session.status, "created");
+    if (session.status !== "created") return;
+    const issued = await credentials!.createRegistrationChallenge(userId, session.sessionId, installationId);
+    assert.ok(issued);
+    if (!issued) return;
+
+    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const signature = sign("sha256", Buffer.from(issued.challenge, "base64url"), privateKey);
+    const input = {
+      challengeId: issued.challengeId,
+      challenge: issued.challenge,
+      publicKeyBase64: publicKey.export({ type: "spki", format: "der" }).toString("base64"),
+      signatureBase64: signature.toString("base64"),
+    };
+    assert.deepEqual(await credentials!.register(userId, session.sessionId, input), { status: "registered" });
+    const stored = await pool!.query(
+      "SELECT algorithm, public_key_pem, installation_id FROM user_device_credentials WHERE user_id = $1",
+      [userId],
+    );
+    assert.equal(stored.rows[0].algorithm, "ES256");
+    assert.equal(stored.rows[0].installation_id, installationId);
+    assert.match(stored.rows[0].public_key_pem, /BEGIN PUBLIC KEY/);
+    assert.deepEqual(await credentials!.register(userId, session.sessionId, input), { status: "invalid_proof" });
+  });
+});
+
+test("device registration challenge cannot be issued for a different installation", { skip: !credentials || !sessions }, async () => {
+  await withUser(async (userId) => {
+    const session = await sessions!.create(userId, "installation-device-test");
+    assert.equal(session.status, "created");
+    if (session.status !== "created") return;
+    assert.equal(await credentials!.createRegistrationChallenge(userId, session.sessionId, "another-installation"), null);
+  });
+});
