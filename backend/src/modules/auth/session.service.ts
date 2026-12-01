@@ -186,9 +186,23 @@ export class SessionService {
     });
   }
 
+  async authenticate(accessToken: string): Promise<{ userId: string; sessionId: string } | null> {
+    if (!accessToken) return null;
+    const accessHash = tokenHash(accessToken);
+    return this.database.transaction(async (client) => {
+      const result = await client.query<{ user_id: string; session_id: string }>(
+        "SELECT s.user_id, s.id AS session_id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.access_token_hash = $1 AND s.access_expires_at > now() AND s.expires_at > now() AND s.revoked_at IS NULL AND u.status = 'active' AND u.phone_verified_at IS NOT NULL AND u.age_verified_at IS NOT NULL",
+        [accessHash],
+      );
+      const row = result.rows[0];
+      return row ? { userId: row.user_id, sessionId: row.session_id } : null;
+    });
+  }
+
   async logout(userId: string, sessionId: string): Promise<{ revoked: boolean }> {
     return this.database.transaction(async (client) => {
-      await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE", [userId]);
+      const user = await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE", [userId]);
+      if (!user.rowCount) return { revoked: false };
       const result = await client.query(
         "UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revoke_reason = 'logout' WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id",
         [sessionId, userId],
