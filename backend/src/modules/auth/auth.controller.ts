@@ -1,28 +1,92 @@
-import { Body, Controller, Inject, Post, ValidationPipe } from "@nestjs/common";
-import { ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import {
+  Body, ConflictException, Controller, HttpException, HttpStatus, Inject,
+  Post, Req, UnauthorizedException, UseGuards, ValidationPipe,
+} from "@nestjs/common";
+import type { Request } from "express";
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
 import { RequestOtpDto } from "./dto/request-otp.dto";
 import { VerifyOtpDto } from "./dto/verify-otp.dto";
+import { PasswordLoginDto } from "./dto/password-login.dto";
+import { RefreshSessionDto } from "./dto/refresh-session.dto";
+import { AccessTokenGuard, AuthenticatedRequest } from "./access-token.guard";
 
 @ApiTags("Authentication")
-@Controller("auth/otp")
+@Controller("auth")
 export class AuthController {
   constructor(@Inject(AuthService) private readonly authService: AuthService) {}
 
-  @Post("request")
+  @Post("otp/request")
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({ summary: "Request a one-time phone verification code" })
   @ApiResponse({ status: 503, description: "OTP provider is not configured; no code is sent." })
-  request(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: RequestOtpDto })) body: RequestOtpDto) {
+  requestOtp(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: RequestOtpDto })) body: RequestOtpDto) {
     return this.authService.requestOtp(body);
   }
 
-  @Post("verify")
+  @Post("otp/verify")
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({ summary: "Verify a one-time phone code" })
   @ApiResponse({ status: 503, description: "OTP verification is not configured; no session is created." })
-  verify(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: VerifyOtpDto })) body: VerifyOtpDto) {
+  verifyOtp(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: VerifyOtpDto })) body: VerifyOtpDto) {
     return this.authService.verifyOtp(body);
+  }
+
+  @Post("password/login")
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: "Sign in with a previously configured password" })
+  async passwordLogin(
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: PasswordLoginDto })) body: PasswordLoginDto,
+    @Req() request: Request,
+  ) {
+    const result = await this.authService.loginWithPassword(body, {
+      ipAddress: request.ip ?? null,
+      userAgent: request.get("user-agent") ?? null,
+    });
+    if (result.status === "authenticated") return result;
+    if (result.status === "locked") {
+      throw new HttpException({
+        code: "ACCOUNT_TEMPORARILY_LOCKED",
+        message: "Too many incorrect password attempts. Try again after the lock expires.",
+        lockedUntil: result.lockedUntil,
+      }, HttpStatus.LOCKED);
+    }
+    if (result.status === "session_active") {
+      throw new ConflictException({ code: "SESSION_ALREADY_ACTIVE", message: "This account already has an active session. Sign out from that session first." });
+    }
+    if (result.status === "phone_or_age_unverified") {
+      throw new UnauthorizedException({ code: "ACCOUNT_VERIFICATION_REQUIRED", message: "Account verification is required." });
+    }
+    throw new UnauthorizedException({ code: "INVALID_CREDENTIALS", message: "Phone number or password is incorrect." });
+  }
+
+  @Post("session/refresh")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: "Rotate a refresh token and issue a new access token" })
+  async refresh(
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: RefreshSessionDto })) body: RefreshSessionDto,
+    @Req() request: Request,
+  ) {
+    const result = await this.authService.refreshSession(body.refreshToken, {
+      ipAddress: request.ip ?? null,
+      userAgent: request.get("user-agent") ?? null,
+    });
+    if (result.status === "authenticated") return result;
+    throw new UnauthorizedException({
+      code: result.status === "refresh_reuse_detected" ? "REFRESH_TOKEN_REUSE_DETECTED" : "INVALID_REFRESH_TOKEN",
+      message: "Refresh token is invalid, expired, or has already been used.",
+    });
+  }
+
+  @Post("session/logout")
+  @UseGuards(AccessTokenGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Revoke the current authenticated session" })
+  async logout(@Req() request: AuthenticatedRequest) {
+    const identity = request.auth!;
+    const result = await this.authService.logout(identity.userId, identity.sessionId);
+    if (!result.revoked) throw new UnauthorizedException({ code: "UNAUTHENTICATED", message: "The session is no longer active." });
+    return { status: "logged_out" as const };
   }
 }
