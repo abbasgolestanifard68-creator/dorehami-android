@@ -12,6 +12,8 @@ import { PasswordLoginDto } from "./dto/password-login.dto";
 import { PasswordSetupDto } from "./dto/password-setup.dto";
 import { RefreshSessionDto } from "./dto/refresh-session.dto";
 import { AccessTokenGuard, AuthenticatedRequest } from "./access-token.guard";
+import { DeviceChallengeDto } from "./dto/device-challenge.dto";
+import { RegisterDeviceCredentialDto } from "./dto/register-device-credential.dto";
 
 @ApiTags("Authentication")
 @Controller("auth")
@@ -75,6 +77,36 @@ export class AuthController {
       throw new UnauthorizedException({ code: "ACCOUNT_VERIFICATION_REQUIRED", message: "Account verification is required." });
     }
     throw new UnauthorizedException({ code: "INVALID_CREDENTIALS", message: "Phone number or password is incorrect." });
+  }
+
+  @Post("device-credentials/challenge")
+  @UseGuards(AccessTokenGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: "Issue a short-lived challenge to register this installation's public key" })
+  async deviceCredentialChallenge(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: DeviceChallengeDto })) body: DeviceChallengeDto,
+  ) {
+    const identity = request.auth!;
+    const result = await this.authService.createDeviceRegistrationChallenge(identity.userId, identity.sessionId, body.installationId);
+    if (!result) throw new UnauthorizedException({ code: "DEVICE_SESSION_MISMATCH", message: "The active session does not match this installation." });
+    return result;
+  }
+
+  @Post("device-credentials/register")
+  @UseGuards(AccessTokenGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @ApiOperation({ summary: "Register a device public key after proof of private-key possession" })
+  async registerDeviceCredential(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: RegisterDeviceCredentialDto })) body: RegisterDeviceCredentialDto,
+  ) {
+    const identity = request.auth!;
+    const result = await this.authService.registerDeviceCredential(identity.userId, identity.sessionId, body);
+    if (result.status === "registered") return result;
+    throw new UnauthorizedException({ code: "INVALID_DEVICE_PROOF", message: "The device proof is invalid, expired, already used, or belongs to another session." });
   }
 
   @Post("session/refresh")

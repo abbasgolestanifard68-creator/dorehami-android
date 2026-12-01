@@ -8,6 +8,8 @@ import { PasswordSetupDto } from './dto/password-setup.dto';
 import { PasswordHasherService } from './password-hasher.service';
 import { PasswordLockoutService } from './password-lockout.service';
 import { SessionService } from './session.service';
+import { DeviceCredentialService } from './device-credential.service';
+import { RegisterDeviceCredentialDto } from './dto/register-device-credential.dto';
 
 @Injectable()
 export class AuthService {
@@ -16,6 +18,7 @@ export class AuthService {
     private readonly passwordLockout: PasswordLockoutService,
     private readonly sessions: SessionService,
     private readonly passwordHasher: PasswordHasherService,
+    private readonly deviceCredentials: DeviceCredentialService,
   ) {}
 
   requestOtp(_input: RequestOtpDto): never {
@@ -113,6 +116,14 @@ export class AuthService {
       accessExpiresAt: session.accessExpiresAt,
       refreshExpiresAt: session.refreshExpiresAt,
     };
+  }
+
+  async createDeviceRegistrationChallenge(userId: string, sessionId: string, installationId: string) {
+    return this.deviceCredentials.createRegistrationChallenge(userId, sessionId, installationId);
+  }
+
+  async registerDeviceCredential(userId: string, sessionId: string, input: RegisterDeviceCredentialDto) {
+    return this.deviceCredentials.register(userId, sessionId, input);
   }
 
   async refreshSession(

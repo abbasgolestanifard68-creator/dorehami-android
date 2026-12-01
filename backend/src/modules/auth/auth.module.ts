@@ -5,9 +5,10 @@ import { PasswordLockoutService } from './password-lockout.service';
 import { PasswordHasherService } from './password-hasher.service';
 import { SessionService } from './session.service';
 import { AccessTokenGuard } from './access-token.guard';
+import { DeviceCredentialService } from './device-credential.service';
 
 @Module({
   controllers: [AuthController],
-  providers: [AuthService, PasswordLockoutService, PasswordHasherService, SessionService, AccessTokenGuard],
+  providers: [AuthService, PasswordLockoutService, PasswordHasherService, SessionService, AccessTokenGuard, DeviceCredentialService],
 })
 export class AuthModule {}
