@@ -60,7 +60,7 @@ test("expired non-revoked session is revoked before a replacement is created", {
     const first = await sessions!.create(userId, "installation-123456789");
     assert.equal(first.status, "created");
     if (first.status !== "created") return;
-    await pool!.query("UPDATE sessions SET expires_at = now() - interval '1 second' WHERE id = $1", [first.sessionId]);
+    await pool!.query("UPDATE sessions SET created_at = now() - interval '2 seconds', expires_at = now() - interval '1 second' WHERE id = $1", [first.sessionId]);
     const second = await sessions!.create(userId, "installation-987654321");
     assert.equal(second.status, "created");
     if (second.status !== "created") return;
@@ -103,7 +103,7 @@ test("refresh expiry revokes the session", { skip: !sessions }, async () => {
     const created = await sessions!.create(userId, "installation-123456789");
     assert.equal(created.status, "created");
     if (created.status !== "created") return;
-    await pool!.query("UPDATE refresh_tokens SET expires_at = now() - interval '1 second' WHERE session_id = $1", [created.sessionId]);
+    await pool!.query("UPDATE refresh_tokens SET created_at = now() - interval '2 seconds', expires_at = now() - interval '1 second' WHERE session_id = $1", [created.sessionId]);
     const result = await sessions!.refresh(created.refreshToken);
     assert.equal(result.status, "refresh_expired");
     const state = await pool!.query("SELECT revoked_at FROM sessions WHERE id = $1", [created.sessionId]);
