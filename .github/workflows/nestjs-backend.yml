@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - 'codex/nestjs-backend-foundation-2026-11-30'
+      - 'codex/password-lockout-session-foundation-2026-11-30'
     paths:
       - 'backend/**'
       - '.github/workflows/nestjs-backend.yml'
@@ -70,7 +71,7 @@ jobs:
         working-directory: backend
         run: npm run build
       - name: Commit generated lockfile on the isolated feature branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/codex/nestjs-backend-foundation-2026-11-30'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/codex/nestjs-backend-foundation-2026-11-30' || github.ref == 'refs/heads/codex/password-lockout-session-foundation-2026-11-30')
         working-directory: .
         run: |
           git config user.name "github-actions[bot]"
