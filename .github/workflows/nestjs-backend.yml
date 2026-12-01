@@ -81,7 +81,7 @@ jobs:
             echo "Lockfile is already current."
           else
             git commit -m "chore(backend): lock NestJS dependencies"
-            git push origin HEAD:refs/heads/codex/nestjs-backend-foundation-2026-11-30
+            git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
       - name: Upload generated lockfile for review
         if: always() && hashFiles('backend/package-lock.json') != ''
