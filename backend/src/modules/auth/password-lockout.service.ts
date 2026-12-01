@@ -28,7 +28,7 @@ export class PasswordLockoutService {
     return this.database.transaction(async (client) => {
       // Lock order is always user row first, then auth_login_state.
       const userResult = await client.query<{ id: string; password_hash: string | null }>(
-        "SELECT id, password_hash FROM users WHERE id = $1 AND status = 'active' FOR UPDATE",
+        "SELECT id, password_hash FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE",
         [userId],
       );
       const user = userResult.rows[0];
