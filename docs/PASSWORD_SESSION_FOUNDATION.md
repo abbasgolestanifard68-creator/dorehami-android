@@ -73,19 +73,11 @@ The HTTP password setup/login, access-token guard, refresh and logout routes now
 
 
 ## Verification record — 2026-12-01
-- Latest verified commit: `48621454ea844edad53842ba29cc7a194e90a4a5`.
-- Backend CI: PASS — [run 46728707805](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46728707805).
+- Latest verified source commit: `c1ed7e3373c86bbe11ff7364d93a3c6d3d7ddec5`.
+- Backend CI: PASS — [run 46729387437](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46729387437).
 - Backend checks: clean reproducible npm installation, migrations 001/002/003/004 applied twice, schema verification, TypeScript typecheck, **34 tests passed / 0 failed**, and NestJS production build.
-- Android CI: PASS — [run 46728707786](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46728707786). Debug APK artifact `dorehami-debug-apk`, 8,800,609 bytes, retained until 2027-03-01. It is not a signed release APK and has not yet been accepted by a physical-device installation test.
+- Android CI: PASS — [run 46729371864](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46729371864). Debug APK artifact `dorehami-debug-apk`, 8,792,883 bytes, retained until 2027-03-01. It is not a signed release APK and has not yet been accepted by a physical-device installation test.
+- Android auth client targets backend password-login, refresh and server-side logout routes. Registration is paused until a trusted phone-verification flow is active.
 - Reproducible dependency lockfile `backend/package-lock.json` is committed on this isolated branch and includes `argon2@0.44.0`.
-- PR #30 remains open, Draft, unmerged; base is `codex/nestjs-backend-foundation-2026-11-30`. No changes were made to `main`, and no Production deployment occurred.
+- PR #30 remains open, Draft, unmerged; base is `codex/nestjs-backend-foundation-2026-11-30`. No changes were made to the feature base branch or Production.
 - SMS/OTP delivery and verification remain disabled. The API does not expose a grant-issuance endpoint; only a future trusted phone-verification flow may create password-setup grants.
-
-
-## Android authentication client alignment — 2026-12-01
-- Login UI now sends E.164 phone, password and a persistent installation UUID to `POST /v1/auth/password/login`; it no longer sends the legacy `/auth/login` username payload.
-- Session refresh now calls `POST /v1/auth/session/refresh` and consumes the top-level access/refresh token response.
-- Error parsing reads the standard `{ error: { code, message } }` envelope returned by the backend.
-- Logout now calls the authenticated `POST /v1/auth/session/logout` route and clears local session material only after server revocation or a confirmed 401.
-- The registration screen is intentionally paused and explains that account creation remains unavailable until verified phone ownership can be established. The old unverified `/auth/register` request has been removed from the Android UI.
-- Session tokens remain encrypted using AES-GCM with an Android Keystore key; the installation identifier is a non-secret stable UUID in app-private preferences.
