@@ -5,6 +5,7 @@ import { DatabaseService } from "../src/modules/database/database.service";
 import { PasswordLockoutService } from "../src/modules/auth/password-lockout.service";
 import { SessionService } from "../src/modules/auth/session.service";
 import { PasswordHasherService } from "../src/modules/auth/password-hasher.service";
+import { DeviceCredentialService } from "../src/modules/auth/device-credential.service";
 
 const userId = "d1f6b8f1-8c31-4f2e-8e71-7c5c6e5f91a1";
 const input = {
@@ -44,7 +45,7 @@ function makeService(options: {
     },
   } as unknown as SessionService;
   return {
-    service: new AuthService(database, lockout, sessions, new PasswordHasherService()),
+    service: new AuthService(database, lockout, sessions, new PasswordHasherService(), {} as DeviceCredentialService),
     calls: () => ({ verificationCalls, sessionCalls }),
   };
 }

@@ -8,6 +8,7 @@ import { AuthService } from "../src/modules/auth/auth.service";
 import { PasswordHasherService } from "../src/modules/auth/password-hasher.service";
 import { PasswordLockoutService } from "../src/modules/auth/password-lockout.service";
 import { SessionService } from "../src/modules/auth/session.service";
+import { DeviceCredentialService } from "../src/modules/auth/device-credential.service";
 
 const databaseUrl = process.env.DATABASE_URL;
 const pool = databaseUrl ? new Pool({ connectionString: databaseUrl, max: 5 }) : null;
@@ -16,7 +17,7 @@ const database = databaseUrl
   : null;
 const hasher = new PasswordHasherService();
 const auth = database
-  ? new AuthService(database, new PasswordLockoutService(database, hasher), new SessionService(database), hasher)
+  ? new AuthService(database, new PasswordLockoutService(database, hasher), new SessionService(database), hasher, new DeviceCredentialService(database))
   : null;
 
 after(async () => {
