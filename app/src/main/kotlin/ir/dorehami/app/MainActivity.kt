@@ -11,6 +11,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import ir.dorehami.app.chat.FakeChatRepository
 import ir.dorehami.app.data.SessionStore
+import ir.dorehami.app.net.Api
+import ir.dorehami.app.net.ApiResult
+import android.widget.Toast
+import org.json.JSONObject
+import kotlinx.coroutines.launch
 import ir.dorehami.app.ui.DorehamiTheme
 import ir.dorehami.app.ui.HomeScreen
 import ir.dorehami.app.ui.LoginScreen
@@ -31,9 +36,29 @@ class MainActivity : ComponentActivity() {
                             var screen by remember { mutableStateOf(if (store.loggedIn) "home" else "login") }
                             val done: (String, String, String) -> Unit = { a, r, n -> store.save(a, r, n); screen = "home" }
                             when (screen) {
-                                "login" -> LoginScreen(done) { screen = "register" }
-                                "register" -> RegisterScreen(done) { screen = "login" }
-                                else -> HomeScreen(store.displayName ?: "", chatRepo) { store.clear(); screen = "login" }
+                                "login" -> LoginScreen(done, store.installationId) { screen = "register" }
+                                "register" -> RegisterScreen { screen = "login" }
+                                else -> {
+                                    val scope = rememberCoroutineScope()
+                                    HomeScreen(store.displayName ?: "", chatRepo) {
+                                        scope.launch {
+                                            when (val result = Api.postAuthed("/auth/session/logout", JSONObject(), store)) {
+                                                is ApiResult.Ok -> {
+                                                    store.clear()
+                                                    screen = "login"
+                                                }
+                                                is ApiResult.Fail -> {
+                                                    if (result.status == 401) {
+                                                        store.clear()
+                                                        screen = "login"
+                                                    } else {
+                                                        Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

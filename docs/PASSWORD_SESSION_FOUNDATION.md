@@ -80,3 +80,12 @@ The HTTP password setup/login, access-token guard, refresh and logout routes now
 - Reproducible dependency lockfile `backend/package-lock.json` is committed on this isolated branch and includes `argon2@0.44.0`.
 - PR #30 remains open, Draft, unmerged; base is `codex/nestjs-backend-foundation-2026-11-30`. No changes were made to `main`, and no Production deployment occurred.
 - SMS/OTP delivery and verification remain disabled. The API does not expose a grant-issuance endpoint; only a future trusted phone-verification flow may create password-setup grants.
+
+
+## Android authentication client alignment — 2026-12-01
+- Login UI now sends E.164 phone, password and a persistent installation UUID to `POST /v1/auth/password/login`; it no longer sends the legacy `/auth/login` username payload.
+- Session refresh now calls `POST /v1/auth/session/refresh` and consumes the top-level access/refresh token response.
+- Error parsing reads the standard `{ error: { code, message } }` envelope returned by the backend.
+- Logout now calls the authenticated `POST /v1/auth/session/logout` route and clears local session material only after server revocation or a confirmed 401.
+- The registration screen is intentionally paused and explains that account creation remains unavailable until verified phone ownership can be established. The old unverified `/auth/register` request has been removed from the Android UI.
+- Session tokens remain encrypted using AES-GCM with an Android Keystore key; the installation identifier is a non-secret stable UUID in app-private preferences.

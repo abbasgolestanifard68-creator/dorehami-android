@@ -18,7 +18,12 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private fun errorText(f: ApiResult.Fail): String = when (f.code) {
-    "validation_error" -> "اطلاعات واردشده را بررسی کنید."
+    "VALIDATION_ERROR" -> "اطلاعات واردشده را بررسی کنید."
+    "INVALID_CREDENTIALS", "UNAUTHORIZED" -> "شماره موبایل یا رمز عبور صحیح نیست."
+    "ACCOUNT_TEMPORARILY_LOCKED" -> "به دلیل سه تلاش ناموفق، ورود موقتاً قفل شده است."
+    "SESSION_ALREADY_ACTIVE" -> "این حساب در دستگاه دیگری نشست فعال دارد. ابتدا از آن دستگاه خارج شوید."
+    "RATE_LIMITED" -> "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
+    "OTP_PROVIDER_NOT_CONFIGURED" -> "ثبت‌نام تا فعال‌شدن روش امن تأیید شماره تلفن موقتاً غیرفعال است."
     else -> f.message
 }
 
@@ -30,16 +35,17 @@ private fun userName(json: JSONObject): String {
 private fun handleAuth(r: ApiResult, onOk: (String, String, String) -> Unit, onErr: (String) -> Unit) {
     when (r) {
         is ApiResult.Ok -> {
-            val t = r.json.optJSONObject("tokens")
-            if (t == null) onErr("پاسخ سرور نامعتبر بود.")
-            else onOk(t.getString("accessToken"), t.getString("refreshToken"), userName(r.json))
+            val access = r.json.optString("accessToken")
+            val refresh = r.json.optString("refreshToken")
+            if (access.isBlank() || refresh.isBlank()) onErr("پاسخ سرور نامعتبر بود.")
+            else onOk(access, refresh, userName(r.json))
         }
         is ApiResult.Fail -> onErr(errorText(r))
     }
 }
 
 @Composable
-fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, onRegister: () -> Unit) {
+fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: String, onRegister: () -> Unit) {
     var id by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -49,7 +55,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, onRegister: () -> 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("دورهمی", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(24.dp))
-        OutlinedTextField(id, { id = it }, label = { Text("نام کاربری یا شماره موبایل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(id, { id = it }, label = { Text("شماره موبایل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(pass, { pass = it }, label = { Text("رمز عبور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
@@ -60,10 +66,17 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, onRegister: () -> 
             onClick = {
                 busy = true; error = null
                 scope.launch {
-                    val trimmed = Validators.normalizeDigits(id.trim())
-                    val ph = Validators.normalizePhone(trimmed)
-                    val body = JSONObject().put(if (ph != null) "phone" else "username", ph ?: trimmed).put("password", pass)
-                    handleAuth(Api.post("/auth/login", body), onLoggedIn) { error = it }
+                    val localPhone = Validators.normalizePhone(id.trim())
+                    if (localPhone == null) {
+                        error = "شماره موبایل معتبر نیست."
+                    } else {
+                        val e164 = "+98" + localPhone.drop(1)
+                        val body = JSONObject()
+                            .put("phone", e164)
+                            .put("password", pass)
+                            .put("installationId", installationId)
+                        handleAuth(Api.post("/auth/password/login", body), onLoggedIn) { error = it }
+                    }
                     busy = false
                 }
             },
@@ -74,65 +87,19 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, onRegister: () -> 
 }
 
 @Composable
-fun RegisterScreen(onLoggedIn: (String, String, String) -> Unit, onBack: () -> Unit) {
-    var first by remember { mutableStateOf("") }
-    var last by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var pass by remember { mutableStateOf("") }
-    var birth by remember { mutableStateOf("") }
-    var insta by remember { mutableStateOf("") }
-    var gender by remember { mutableStateOf("male") }
-    var terms by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    val full = Modifier.fillMaxWidth()
-
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("ثبت‌نام", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(16.dp))
-        OutlinedTextField(first, { first = it }, label = { Text("نام") }, singleLine = true, modifier = full)
-        OutlinedTextField(last, { last = it }, label = { Text("نام خانوادگی") }, singleLine = true, modifier = full)
-        OutlinedTextField(username, { username = it }, label = { Text("نام کاربری (انگلیسی)") }, singleLine = true, modifier = full)
-        OutlinedTextField(phone, { phone = it }, label = { Text("شماره موبایل") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), modifier = full)
-        OutlinedTextField(pass, { pass = it }, label = { Text("رمز عبور (حداقل ۸ نویسه)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = full)
-        OutlinedTextField(birth, { birth = it }, label = { Text("تاریخ تولد میلادی (مثلاً 2000-05-21)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = full)
-        OutlinedTextField(insta, { insta = it }, label = { Text("آیدی اینستاگرام (اختیاری)") }, singleLine = true, modifier = full)
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = full) {
-            RadioButton(gender == "male", { gender = "male" }); Text("مرد")
-            Spacer(Modifier.width(16.dp))
-            RadioButton(gender == "female", { gender = "female" }); Text("زن")
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = full) {
-            Checkbox(terms, { terms = it }); Text("قوانین را می‌پذیرم")
-        }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Spacer(Modifier.height(12.dp))
-        Button(
-            enabled = !busy && terms && first.isNotBlank() && last.isNotBlank() && username.isNotBlank() && phone.isNotBlank() && pass.length >= 8 && birth.isNotBlank(),
-            onClick = {
-                val ph = Validators.normalizePhone(phone)
-                val bd = Validators.normalizeBirthDate(birth)
-                if (ph == null) error = "شماره موبایل معتبر نیست (مثلاً 09123456789)."
-                else if (bd == null) error = "تاریخ تولد معتبر نیست (مثلاً 2000-05-21)."
-                else {
-                    busy = true; error = null
-                    scope.launch {
-                        val body = JSONObject()
-                            .put("firstName", first.trim()).put("lastName", last.trim())
-                            .put("username", username.trim()).put("phone", ph)
-                            .put("password", pass).put("gender", gender).put("birthDate", bd)
-                            .put("acceptTerms", true)
-                        if (insta.isNotBlank()) body.put("instagramId", insta.trim())
-                        handleAuth(Api.post("/auth/register", body), onLoggedIn) { error = it }
-                        busy = false
-                    }
-                }
-            },
-            modifier = full.height(48.dp),
-        ) { Text(if (busy) "…" else "ثبت‌نام") }
-        TextButton(onClick = onBack) { Text("بازگشت") }
+fun RegisterScreen(onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("ثبت‌نام دورهمی", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(20.dp))
+        Text(
+            "ثبت‌نام تا زمان فعال‌شدن روش امن تأیید مالکیت شماره تلفن موقتاً غیرفعال است. هیچ حسابی بدون تأیید شماره موبایل ساخته نمی‌شود.",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("بازگشت به ورود") }
     }
 }
