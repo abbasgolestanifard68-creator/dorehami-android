@@ -1,0 +1,197 @@
+openapi: 3.0.3
+info:
+  title: Dorehami API (draft)
+  version: 0.1.0-draft
+  description: |
+    Draft contract between the Android/iOS clients and the backend. NOT confirmed by any backend yet.
+    Items marked `x-status: proposed` need an owner decision (see docs/BACKLOG.md).
+    Rules for every endpoint: HTTPS only; tokens never logged; the server repeats every client-side validation.
+servers:
+  - url: https://api.dorehami405.ir/v1
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, example: validation_error }
+        message: { type: string, description: Persian text safe to show to the user }
+    Tokens:
+      type: object
+      required: [accessToken, refreshToken]
+      properties:
+        accessToken: { type: string, description: short-lived }
+        refreshToken: { type: string, description: rotating; revoked on logout }
+    AuthResult:
+      type: object
+      required: [user, tokens]
+      properties:
+        user:
+          type: object
+          properties:
+            firstName: { type: string }
+            lastName: { type: string }
+        tokens: { $ref: '#/components/schemas/Tokens' }
+    Conversation:
+      type: object
+      required: [id, title]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        lastMessage: { type: string }
+        lastMessageAt: { type: integer, format: int64, description: epoch milliseconds }
+        unread: { type: integer }
+    Message:
+      type: object
+      required: [id, text, mine, createdAt]
+      properties:
+        id: { type: string }
+        text: { type: string }
+        mine: { type: boolean }
+        createdAt: { type: integer, format: int64, description: epoch milliseconds }
+        status: { type: string, enum: [sending, sent, delivered, read, failed] }
+  responses:
+    Unauthorized:
+      description: Missing or expired access token (client should call /auth/refresh once)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    RateLimited:
+      description: Too many requests
+      headers: { Retry-After: { schema: { type: integer } } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+paths:
+  /auth/register:
+    post:
+      summary: Create an account (password flow, as currently implemented in the Android app)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [firstName, lastName, username, phone, password, gender, birthDate, acceptTerms]
+              properties:
+                firstName: { type: string }
+                lastName: { type: string }
+                username: { type: string }
+                phone: { type: string, pattern: '^09[0-9]{9}$', example: '09123456789' }
+                password: { type: string, description: 'min 8 chars with lowercase, uppercase, digit and one ASCII symbol; enforced by the server too' }
+                gender: { type: string, enum: [male, female] }
+                birthDate: { type: string, format: date, description: Gregorian YYYY-MM-DD; minimum age per owner policy }
+                acceptTerms: { type: boolean, enum: [true] }
+                instagramId: { type: string }
+      responses:
+        '200': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
+        '400': { description: validation_error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: phone or username already used, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/login:
+    post:
+      summary: Log in with phone or username + password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                phone: { type: string }
+                username: { type: string }
+                password: { type: string }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
+        '401': { description: invalid credentials (same message for unknown user and wrong password) }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/otp/request:
+    post:
+      x-status: proposed
+      summary: Send a one-time code by SMS (alternative to passwords; owner must decide)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [phone], properties: { phone: { type: string } } } } }
+      responses:
+        '204': { description: Code sent (always 204 to avoid revealing registered numbers) }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/otp/verify:
+    post:
+      x-status: proposed
+      summary: Verify the SMS code and sign in (or continue sign-up)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [phone, code], properties: { phone: { type: string }, code: { type: string } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
+        '401': { description: wrong or expired code }
+  /auth/refresh:
+    post:
+      x-status: proposed
+      summary: Rotate tokens
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [refreshToken], properties: { refreshToken: { type: string } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { tokens: { $ref: '#/components/schemas/Tokens' } } } } } }
+        '401': { description: refresh token invalid or reused; client must sign out }
+  /auth/logout:
+    post:
+      x-status: proposed
+      security: [{ bearer: [] }]
+      summary: Revoke the refresh token on the server
+      responses: { '204': { description: Done } }
+  /me:
+    delete:
+      x-status: proposed
+      security: [{ bearer: [] }]
+      summary: Delete the account and personal data (privacy requirement)
+      responses: { '204': { description: Deletion scheduled } }
+  /conversations:
+    get:
+      security: [{ bearer: [] }]
+      summary: List conversations
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { conversations: { type: array, items: { $ref: '#/components/schemas/Conversation' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /conversations/{id}/messages:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    get:
+      security: [{ bearer: [] }]
+      summary: Messages of a conversation (newest page first; paging via `before`)
+      parameters: [{ name: before, in: query, schema: { type: string } }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { messages: { type: array, items: { $ref: '#/components/schemas/Message' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      security: [{ bearer: [] }]
+      summary: Send a text message
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 4000 } } } } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { message: { $ref: '#/components/schemas/Message' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /devices:
+    post:
+      x-status: proposed
+      security: [{ bearer: [] }]
+      summary: Register a push token (FCM for Android, APNs for iOS)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [platform, token], properties: { platform: { type: string, enum: [android, ios] }, token: { type: string } } } } }
+      responses: { '204': { description: Registered } }
+# Not designed yet (needs scope decision): nearby people/groups on the map, reports and blocking, groups,
+# media upload, calls, stories, subscriptions. The WebSocket channel (/ws) for live delivery is also pending.
