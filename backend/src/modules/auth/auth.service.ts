@@ -66,7 +66,7 @@ export class AuthService {
         [grant, passwordHash],
       );
       await client.query(
-        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1, 'auth.password.created', 'user', $1::text)",
+        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1::uuid, 'auth.password.created', 'user', $1::text)",
         [grant],
       );
       return { status: 'password_set' as const };
