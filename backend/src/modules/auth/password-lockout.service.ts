@@ -57,7 +57,7 @@ export class PasswordLockoutService {
           [userId],
         );
         await client.query(
-          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1, 'auth.password.verified', 'user', $1)",
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1::uuid, 'auth.password.verified', 'user', $1::text)",
           [userId],
         );
         return { status: "password_verified" };
@@ -70,7 +70,7 @@ export class PasswordLockoutService {
           [userId],
         );
         await client.query(
-          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'auth.password.locked', 'user', $1, jsonb_build_object('duration_seconds', 18000, 'threshold', 3))",
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1::uuid, 'auth.password.locked', 'user', $1::text, jsonb_build_object('duration_seconds', 18000, 'threshold', 3))",
           [userId],
         );
         return { status: "locked", lockedUntil: lockResult.rows[0].locked_until };
@@ -81,7 +81,7 @@ export class PasswordLockoutService {
         [userId, nextFailures],
       );
       await client.query(
-        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'auth.password.failed', 'user', $1, jsonb_build_object('consecutive_failures', $2))",
+        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1::uuid, 'auth.password.failed', 'user', $1::text, jsonb_build_object('consecutive_failures', $2::int))",
         [userId, nextFailures],
       );
       return { status: "invalid_credentials", attemptsRemaining: 3 - nextFailures };
