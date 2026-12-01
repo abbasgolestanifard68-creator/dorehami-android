@@ -1,6 +1,6 @@
 # Password authentication and session lifecycle foundation
 
-Status: schema foundation, Argon2id password hashing and transactional lockout service implemented on the isolated PR branch. Public password endpoint, session issuance and end-to-end authentication remain unimplemented.
+Status (2026-12-01): Argon2id password hashing, transactional five-hour lockout, and internal session lifecycle services are implemented on isolated PR #30. Backend CI passed on commit `9a321ed18c16d9ac1d687d547248aad437fa4a1c` (typecheck, 23 tests, migrations/idempotency, schema verification and NestJS production build). Android debug APK build also passed on the same commit. Public password endpoints, access-token guard, device challenge and end-to-end authentication remain unimplemented.
 
 ## Owner decisions
 - SMS delivery is paused for the current phase.
@@ -47,12 +47,12 @@ Status: schema foundation, Argon2id password hashing and transactional lockout s
 - Test fakes cannot be enabled outside automated test configuration.
 
 ## Known limitation
-This migration is not itself a working login implementation. API DTOs, Argon2id dependency and parameter calibration, repository transactions, session issuance, refresh rotation, challenge nonce persistence, rate limits, integration tests, Android Keystore integration and security review remain required. Do not describe the product as having working password/biometric login until those gates pass.
+This migration and the services are not yet a working public login implementation. Password setup and login DTO/controller routes, access-token validation guard, refresh/logout HTTP endpoints, challenge nonce persistence and device-signature verification, rate limits, Android Keystore integration, device enrollment/revocation flows, broader HTTP/E2E tests, and an independent security review remain required. The current CI verifies the implemented service slice, not a complete user-facing authentication flow. Do not describe the product as having working password/biometric login until those gates pass.
 
 
 ## Implemented code slice (PR #30)
 - `PasswordLockoutService.verifyAttempt` locks the active user row and then the per-user login-state row inside one PostgreSQL transaction.
-- It checks an active lock before invoking the server-side verifier callback; requests during lock return the original expiry without extending it.
+- It checks an active lock before invoking the server-side `PasswordHasherService`; requests during lock return the original expiry without extending it.
 - Exactly the third sequential invalid password creates a five-hour lock; an expired lock starts a fresh failure sequence.
 - Successful password verification resets the consecutive-failure state and writes an audit event.
 - The service is registered in the NestJS AuthModule but no public password-login endpoint is enabled yet.
@@ -70,3 +70,13 @@ This migration is not itself a working login implementation. API DTOs, Argon2id 
 - Logout revokes the session and its refresh credentials.
 - Expiry comparisons use PostgreSQL's clock to avoid application/database clock skew.
 - No HTTP login/refresh/logout endpoints or access-token guard are exposed yet; these services are internal foundations pending integration and security review.
+
+
+## Verification record — 2026-12-01
+- Commit: `9a321ed18c16d9ac1d687d547248aad437fa4a1c`.
+- Backend CI: PASS — [run 46725555922](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46725555922).
+- Backend checks: clean reproducible npm installation, migrations 001/002/003 applied twice, identity schema verification, TypeScript typecheck, all 23 tests passed, NestJS production build passed.
+- Android CI: PASS — [run 46725545412](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46725545412). Debug APK artifact `dorehami-debug-apk`, 8,800,607 bytes, retained until 2027-03-01. This is a debug artifact, not a signed release APK or real-device acceptance result.
+- Backend CI uploaded a generated `package-lock.json` artifact for review; the workflow skipped committing it to the branch. A committed lockfile remains an open reproducibility task.
+- PR #30 remains open, Draft, unmerged; its base is `codex/nestjs-backend-foundation-2026-11-30`. No changes were made to `main`, and no Production deployment occurred.
+- SMS delivery remains paused; no replacement phone-verification channel is approved.
