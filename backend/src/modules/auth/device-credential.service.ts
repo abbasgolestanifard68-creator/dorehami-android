@@ -82,8 +82,8 @@ export class DeviceCredentialService {
         [userId, challenge.rows[0].installation_id, publicKeyPem],
       );
       await client.query(
-        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1, 'auth.device.credential_registered', 'user', $1::text)",
-        [userId],
+        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1::uuid, 'auth.device.credential_registered', 'user', $2::text)",
+        [userId, userId],
       );
       return { status: "registered" as const };
     });
