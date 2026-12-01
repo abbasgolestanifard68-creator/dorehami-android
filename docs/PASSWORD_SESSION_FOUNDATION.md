@@ -81,3 +81,11 @@ The HTTP password setup/login, access-token guard, refresh and logout routes now
 - Reproducible dependency lockfile `backend/package-lock.json` is committed on this isolated branch and includes `argon2@0.44.0`.
 - PR #30 remains open, Draft, unmerged; base is `codex/nestjs-backend-foundation-2026-11-30`. No changes were made to the feature base branch or Production.
 - SMS/OTP delivery and verification remain disabled. The API does not expose a grant-issuance endpoint; only a future trusted phone-verification flow may create password-setup grants.
+
+
+## Android Keystore biometric signing foundation — 2026-12-01
+- Added a P-256 ECDSA signing key manager backed by Android Keystore. Private key material is non-exportable and requires strong biometric authentication for each signing operation.
+- Added a BiometricPrompt wrapper that signs only a server-provided challenge after successful biometric authentication; the class does not treat local biometric success as a server login.
+- Key is invalidated when biometric enrollment changes. Unsupported biometric hardware/authenticators fail closed.
+- Persisted installation UUID now survives logout; logout clears credentials without silently changing the device identity.
+- This is a client-side cryptographic foundation only. Server challenge issuance, public-key registration, signature verification, biometric-login session issuance and physical-device validation remain pending. No biometric login is exposed in the UI yet.

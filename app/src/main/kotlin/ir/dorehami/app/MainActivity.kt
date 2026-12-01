@@ -1,7 +1,7 @@
 package ir.dorehami.app
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -22,7 +22,7 @@ import ir.dorehami.app.ui.LoginScreen
 import ir.dorehami.app.ui.RegisterScreen
 
 /** فاز ۲ (در جریان): ورود/ثبت‌نام، نشست، و رابط چت روی داده نمونه. نقشه در فازهای بعد. */
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = SessionStore(applicationContext)

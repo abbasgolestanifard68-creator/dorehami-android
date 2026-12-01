@@ -41,5 +41,6 @@ class SessionStore(context: Context) {
     fun updateTokens(access: String, refresh: String) {
         accessToken = access; refreshToken = refresh
     }
-    fun clear() { p.edit().clear().apply() }
+    /** Clears credentials but preserves the installation identity used for device binding. */
+    fun clear() { p.edit().remove("at2").remove("rt2").remove("name").remove("at").remove("rt").apply() }
 }
