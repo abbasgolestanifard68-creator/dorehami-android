@@ -147,7 +147,7 @@ export class SessionService {
         await client.query("UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE family_id = $1", [token.family_id]);
         await client.query("UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revoke_reason = 'refresh_reuse' WHERE id = $1", [token.session_id]);
         await client.query(
-          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'auth.refresh.reuse_detected', 'session', $2, jsonb_build_object('family_id', $3))",
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'auth.refresh.reuse_detected', 'session', $2, jsonb_build_object('family_id', $3::text))",
           [lookup, token.session_id, token.family_id],
         );
         return { status: "refresh_reuse_detected" };
