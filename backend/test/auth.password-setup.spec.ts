@@ -39,12 +39,12 @@ async function withUser(work: (userId: string) => Promise<void>): Promise<void> 
   }
 }
 
-async function grant(userId: string, installationId: string, expires = "now() + interval '10 minutes'"): Promise<string> {
+async function grant(userId: string, installationId: string): Promise<string> {
   assert.ok(pool);
   const token = randomBytes(32).toString("base64url");
   const digest = createHash("sha256").update(token, "utf8").digest("hex");
   await pool.query(
-    `INSERT INTO auth_onboarding_grants (user_id, installation_id, token_hash, expires_at) VALUES ($1, $2, $3, ${expires})`,
+    "INSERT INTO auth_onboarding_grants (user_id, installation_id, token_hash, expires_at) VALUES ($1, $2, $3, now() + interval '10 minutes')",
     [userId, installationId, digest],
   );
   return token;
@@ -91,7 +91,9 @@ test("password setup grant is bound to the installation that completed phone ver
 
 test("expired password setup grants fail closed", { skip: !auth }, async () => {
   await withUser(async (userId) => {
-    const onboardingToken = await grant(userId, "installation-123456789", "now() - interval '1 second'");
+    const onboardingToken = await grant(userId, "installation-123456789");
+    const digest = createHash("sha256").update(onboardingToken, "utf8").digest("hex");
+    await pool!.query("UPDATE auth_onboarding_grants SET created_at = now() - interval '2 seconds', expires_at = now() - interval '1 second' WHERE token_hash = $1", [digest]);
     const result = await auth!.setPassword({
       onboardingToken,
       password: "a-strong-password-2026",
