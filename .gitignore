@@ -4,3 +4,8 @@ local.properties
 *.jks
 *.keystore
 .idea/
+
+# Node/NestJS pilot artifacts
+node_modules/
+auth-service/dist/
+auth-service/.env

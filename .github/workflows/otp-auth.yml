@@ -1,0 +1,67 @@
+name: OTP Auth Pilot
+
+on:
+  pull_request:
+    paths:
+      - "auth-service/**"
+      - ".github/workflows/otp-auth.yml"
+  push:
+    branches:
+      - "codex/otp-auth-pilot-2026-11-30"
+    paths:
+      - "auth-service/**"
+      - ".github/workflows/otp-auth.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: otp-auth-pilot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: dorehami
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: dorehami_auth
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dorehami -d dorehami_auth"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: auth-service
+    env:
+      DATABASE_URL: postgresql://dorehami:test-only-password@localhost:5432/dorehami_auth
+      OTP_HASH_SECRET: ci-only-secret-that-is-long-enough-for-the-hmac-key
+      OTP_MAX_ATTEMPTS: "5"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Upload generated dependency lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: auth-service-package-lock
+          path: auth-service/package-lock.json
+          if-no-files-found: error
+          retention-days: 1
+      - name: TypeScript typecheck
+        run: npm run typecheck
+      - name: Apply database migrations
+        run: npm run db:migrate
+      - name: Unit and PostgreSQL integration tests
+        run: npm test
+      - name: Build
+        run: npm run build
