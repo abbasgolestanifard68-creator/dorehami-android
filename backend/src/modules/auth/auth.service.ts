@@ -1,8 +1,11 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { RequestOtpDto } from './dto/request-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { PasswordLoginDto } from './dto/password-login.dto';
+import { PasswordSetupDto } from './dto/password-setup.dto';
+import { PasswordHasherService } from './password-hasher.service';
 import { PasswordLockoutService } from './password-lockout.service';
 import { SessionService } from './session.service';
 
@@ -12,6 +15,7 @@ export class AuthService {
     private readonly database: DatabaseService,
     private readonly passwordLockout: PasswordLockoutService,
     private readonly sessions: SessionService,
+    private readonly passwordHasher: PasswordHasherService,
   ) {}
 
   requestOtp(_input: RequestOtpDto): never {
@@ -25,6 +29,47 @@ export class AuthService {
     throw new ServiceUnavailableException({
       code: 'OTP_VERIFICATION_NOT_CONFIGURED',
       message: 'OTP verification is not configured for this environment.',
+    });
+  }
+
+
+  async setPassword(input: PasswordSetupDto) {
+    const tokenHash = createHash('sha256').update(input.onboardingToken, 'utf8').digest('hex');
+    const grant = await this.database.transaction(async (client) => {
+      const result = await client.query<{ user_id: string }>(
+        "SELECT g.user_id FROM auth_onboarding_grants g JOIN users u ON u.id = g.user_id WHERE g.token_hash = $1 AND g.installation_id = $2 AND g.consumed_at IS NULL AND g.expires_at > now() AND u.status = 'active' AND u.phone_verified_at IS NOT NULL AND u.age_verified_at IS NOT NULL AND u.password_hash IS NULL",
+        [tokenHash, input.installationId],
+      );
+      return result.rows[0]?.user_id ?? null;
+    });
+    if (!grant) return { status: 'invalid_onboarding_grant' as const };
+
+    // Argon2id is deliberately computed before taking database row locks.
+    const passwordHash = await this.passwordHasher.hash(input.password);
+    return this.database.transaction(async (client) => {
+      // Preserve the auth lock order: user first, then the one-time grant.
+      const user = await client.query<{ password_hash: string | null }>(
+        "SELECT password_hash FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE",
+        [grant],
+      );
+      if (!user.rows[0]) return { status: 'invalid_onboarding_grant' as const };
+      if (user.rows[0].password_hash) return { status: 'password_already_set' as const };
+
+      const consumed = await client.query(
+        "UPDATE auth_onboarding_grants SET consumed_at = now() WHERE token_hash = $1 AND user_id = $2 AND installation_id = $3 AND consumed_at IS NULL AND expires_at > now() RETURNING id",
+        [tokenHash, grant, input.installationId],
+      );
+      if (!consumed.rowCount) return { status: 'invalid_onboarding_grant' as const };
+
+      await client.query(
+        "UPDATE users SET password_hash = $2, password_changed_at = now(), updated_at = now() WHERE id = $1 AND password_hash IS NULL",
+        [grant, passwordHash],
+      );
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1, 'auth.password.created', 'user', $1::text)",
+        [grant],
+      );
+      return { status: 'password_set' as const };
     });
   }
 

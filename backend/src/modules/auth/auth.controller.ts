@@ -9,6 +9,7 @@ import { AuthService } from "./auth.service";
 import { RequestOtpDto } from "./dto/request-otp.dto";
 import { VerifyOtpDto } from "./dto/verify-otp.dto";
 import { PasswordLoginDto } from "./dto/password-login.dto";
+import { PasswordSetupDto } from "./dto/password-setup.dto";
 import { RefreshSessionDto } from "./dto/refresh-session.dto";
 import { AccessTokenGuard, AuthenticatedRequest } from "./access-token.guard";
 
@@ -31,6 +32,21 @@ export class AuthController {
   @ApiResponse({ status: 503, description: "OTP verification is not configured; no session is created." })
   verifyOtp(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: VerifyOtpDto })) body: VerifyOtpDto) {
     return this.authService.verifyOtp(body);
+  }
+
+
+  @Post("password/setup")
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @ApiOperation({ summary: "Set a password using a single-use phone-verification onboarding grant" })
+  async passwordSetup(
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: PasswordSetupDto })) body: PasswordSetupDto,
+  ) {
+    const result = await this.authService.setPassword(body);
+    if (result.status === "password_set") return result;
+    if (result.status === "password_already_set") {
+      throw new ConflictException({ code: "PASSWORD_ALREADY_SET", message: "A password is already configured for this account." });
+    }
+    throw new UnauthorizedException({ code: "INVALID_ONBOARDING_GRANT", message: "The phone-verification grant is invalid, expired, used, or belongs to another installation." });
   }
 
   @Post("password/login")

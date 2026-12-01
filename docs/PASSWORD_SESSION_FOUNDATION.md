@@ -1,6 +1,6 @@
 # Password authentication and session lifecycle foundation
 
-Status (2026-12-01): Argon2id password hashing, transactional five-hour lockout, and internal session lifecycle services are implemented on isolated PR #30. Backend CI passed on commit `9a321ed18c16d9ac1d687d547248aad437fa4a1c` (typecheck, 23 tests, migrations/idempotency, schema verification and NestJS production build). Android debug APK build also passed on the same commit. Public password endpoints, access-token guard, device challenge and end-to-end authentication remain unimplemented.
+Status (2026-12-01): Argon2id password hashing, transactional five-hour lockout, one-time onboarding-grant password setup, password login, access-token validation, refresh rotation and logout endpoints are implemented on isolated PR #30. Latest verified Backend CI on commit `f5e3cf4ccc0dc363ea9adb41f19c922645a36d44` passed typecheck, 29 tests, migrations/idempotency and NestJS production build; Android debug build also passed. The password-setup grant issuer remains intentionally disabled until the approved phone-verification flow is integrated. Device challenge, Android Keystore and end-to-end device authentication remain unimplemented.
 
 ## Owner decisions
 - SMS delivery is paused for the current phase.
@@ -47,7 +47,7 @@ Status (2026-12-01): Argon2id password hashing, transactional five-hour lockout,
 - Test fakes cannot be enabled outside automated test configuration.
 
 ## Known limitation
-This migration and the services are not yet a working public login implementation. Password setup and login DTO/controller routes, access-token validation guard, refresh/logout HTTP endpoints, challenge nonce persistence and device-signature verification, rate limits, Android Keystore integration, device enrollment/revocation flows, broader HTTP/E2E tests, and an independent security review remain required. The current CI verifies the implemented service slice, not a complete user-facing authentication flow. Do not describe the product as having working password/biometric login until those gates pass.
+The HTTP password setup/login, access-token guard, refresh and logout routes now exist. Password setup accepts only a short-lived, single-use grant bound to the same installation; the API does not issue grants. A future trusted OTP verification flow must create the grant only after verified phone ownership and server-side age eligibility. OTP delivery and verification remain disabled, so users cannot currently obtain a grant or complete real onboarding. Device challenge nonce persistence, device-signature verification, Android Keystore integration, device enrollment/revocation, broader device-level E2E tests and independent security review remain required. Do not describe password or biometric login as operational in the user-facing app yet.
 
 
 ## Implemented code slice (PR #30)
@@ -80,3 +80,13 @@ This migration and the services are not yet a working public login implementatio
 - Backend CI generated and validated `backend/package-lock.json` with clean `npm ci`; after correcting the workflow to push to the current isolated branch, the lockfile was committed by CI as `488ad9445c08d23227ee3858e0480d7a37cbeb5c`. The lockfile includes `argon2@0.44.0`. No changes were pushed to the base branch or `main`.
 - PR #30 remains open, Draft, unmerged; its base is `codex/nestjs-backend-foundation-2026-11-30`. No changes were made to `main`, and no Production deployment occurred.
 - SMS delivery remains paused; no replacement phone-verification channel is approved.
+
+
+## Password setup and HTTP authentication slice — 2026-12-01
+- `POST /v1/auth/password/setup` accepts a one-time onboarding grant, password, confirmation and installation ID. Passwords require 12–128 characters.
+- Migration 004 creates `auth_onboarding_grants`; only the token SHA-256 digest is stored. Grants are tied to a user and installation, expire, and can be consumed once.
+- Password hashing occurs before acquiring row locks. The transaction then locks the user first, consumes the grant atomically, sets the Argon2id hash and writes an audit event. Replay, expiry, wrong-installation and already-set cases fail closed.
+- The API deliberately has no public grant-issuance endpoint. Only a trusted, successful phone-verification flow may create a grant. SMS/OTP delivery and verification remain disabled.
+- `POST /v1/auth/password/login` uses generic invalid-credentials responses for unknown accounts and accounts without a configured password; lockout is returned as HTTP 423.
+- `POST /v1/auth/session/refresh` rotates refresh tokens; `POST /v1/auth/session/logout` requires a valid opaque Bearer access token.
+- Access tokens are checked against SHA-256 digests in PostgreSQL and require an active session and active verified account.

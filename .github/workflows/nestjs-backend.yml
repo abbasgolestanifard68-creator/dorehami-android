@@ -60,7 +60,7 @@ jobs:
           npm run migrate
       - name: Verify identity schema
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users'), to_regclass('public.sessions'), to_regclass('public.otp_challenges'), to_regclass('public.audit_logs'), to_regclass('public.schema_migrations');"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users'), to_regclass('public.sessions'), to_regclass('public.otp_challenges'), to_regclass('public.audit_logs'), to_regclass('public.auth_onboarding_grants'), to_regclass('public.schema_migrations');"
       - name: Typecheck
         working-directory: backend
         run: npm run typecheck
