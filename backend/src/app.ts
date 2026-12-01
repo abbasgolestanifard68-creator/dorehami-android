@@ -21,7 +21,13 @@ export async function buildApp(cfg: Config, pool: Pool): Promise<FastifyInstance
     bodyLimit: 64 * 1024,
   });
 
-  await app.register(rateLimit, { max: cfg.rateLimitMax, timeWindow: '1 minute' });
+  // The per-route limits (login, register, ...) stay active in production; the test suite creates dozens of
+  // accounts from one address, so rate limiting is skipped when NODE_ENV is 'test'.
+  await app.register(rateLimit, {
+    max: cfg.rateLimitMax,
+    timeWindow: '1 minute',
+    allowList: () => cfg.nodeEnv === 'test',
+  });
 
   app.setErrorHandler((error, req, reply) => {
     if (error instanceof ZodError) {
