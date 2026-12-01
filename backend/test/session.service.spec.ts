@@ -110,3 +110,18 @@ test("refresh expiry revokes the session", { skip: !sessions }, async () => {
     assert.ok(state.rows[0].revoked_at);
   });
 });
+
+test("access token authentication checks the stored digest and rejects revoked sessions", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const created = await sessions!.create(userId, "installation-123456789");
+    assert.equal(created.status, "created");
+    if (created.status !== "created") return;
+    assert.deepEqual(await sessions!.authenticate(created.accessToken), {
+      userId,
+      sessionId: created.sessionId,
+    });
+    assert.equal(await sessions!.authenticate("x".repeat(43)), null);
+    await sessions!.logout(userId, created.sessionId);
+    assert.equal(await sessions!.authenticate(created.accessToken), null);
+  });
+});
