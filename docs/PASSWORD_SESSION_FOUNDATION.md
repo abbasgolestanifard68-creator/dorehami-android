@@ -77,6 +77,6 @@ This migration and the services are not yet a working public login implementatio
 - Backend CI: PASS — [run 46725555922](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46725555922).
 - Backend checks: clean reproducible npm installation, migrations 001/002/003 applied twice, identity schema verification, TypeScript typecheck, all 23 tests passed, NestJS production build passed.
 - Android CI: PASS — [run 46725545412](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46725545412). Debug APK artifact `dorehami-debug-apk`, 8,800,607 bytes, retained until 2027-03-01. This is a debug artifact, not a signed release APK or real-device acceptance result.
-- Backend CI uploaded a generated `package-lock.json` artifact for review; the workflow skipped committing it to the branch. A committed lockfile remains an open reproducibility task.
+- Backend CI generated and validated `backend/package-lock.json` with clean `npm ci`; after correcting the workflow to push to the current isolated branch, the lockfile was committed by CI as `488ad9445c08d23227ee3858e0480d7a37cbeb5c`. The lockfile includes `argon2@0.44.0`. No changes were pushed to the base branch or `main`.
 - PR #30 remains open, Draft, unmerged; its base is `codex/nestjs-backend-foundation-2026-11-30`. No changes were made to `main`, and no Production deployment occurred.
 - SMS delivery remains paused; no replacement phone-verification channel is approved.
