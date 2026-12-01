@@ -1,6 +1,6 @@
 # Password authentication and session lifecycle foundation
 
-Status (2026-12-01): Argon2id password hashing, transactional five-hour lockout, one-time onboarding-grant password setup, password login, access-token validation, refresh rotation and logout endpoints are implemented on isolated PR #30. Latest verified Backend CI on commit `f5e3cf4ccc0dc363ea9adb41f19c922645a36d44` passed typecheck, 29 tests, migrations/idempotency and NestJS production build; Android debug build also passed. The password-setup grant issuer remains intentionally disabled until the approved phone-verification flow is integrated. Device challenge, Android Keystore and end-to-end device authentication remain unimplemented.
+Status (2026-12-01): Argon2id password hashing, transactional five-hour lockout, one-time onboarding-grant password setup, password login, database-backed access-token validation, refresh rotation and logout endpoints are implemented on isolated PR #30. Latest verified Backend CI on commit `48621454ea844edad53842ba29cc7a194e90a4a5` passed typecheck, all 34 tests, migrations 001–004/idempotency and NestJS production build; Android debug build passed on the same commit. The password-setup grant issuer remains intentionally disabled until the approved phone-verification flow is integrated. Device challenge, Android Keystore and end-to-end device authentication remain unimplemented.
 
 ## Owner decisions
 - SMS delivery is paused for the current phase.
@@ -73,20 +73,10 @@ The HTTP password setup/login, access-token guard, refresh and logout routes now
 
 
 ## Verification record — 2026-12-01
-- Commit: `9a321ed18c16d9ac1d687d547248aad437fa4a1c`.
-- Backend CI: PASS — [run 46725555922](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46725555922).
-- Backend checks: clean reproducible npm installation, migrations 001/002/003 applied twice, identity schema verification, TypeScript typecheck, all 23 tests passed, NestJS production build passed.
-- Android CI: PASS — [run 46725545412](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46725545412). Debug APK artifact `dorehami-debug-apk`, 8,800,607 bytes, retained until 2027-03-01. This is a debug artifact, not a signed release APK or real-device acceptance result.
-- Backend CI generated and validated `backend/package-lock.json` with clean `npm ci`; after correcting the workflow to push to the current isolated branch, the lockfile was committed by CI as `488ad9445c08d23227ee3858e0480d7a37cbeb5c`. The lockfile includes `argon2@0.44.0`. No changes were pushed to the base branch or `main`.
-- PR #30 remains open, Draft, unmerged; its base is `codex/nestjs-backend-foundation-2026-11-30`. No changes were made to `main`, and no Production deployment occurred.
-- SMS delivery remains paused; no replacement phone-verification channel is approved.
-
-
-## Password setup and HTTP authentication slice — 2026-12-01
-- `POST /v1/auth/password/setup` accepts a one-time onboarding grant, password, confirmation and installation ID. Passwords require 12–128 characters.
-- Migration 004 creates `auth_onboarding_grants`; only the token SHA-256 digest is stored. Grants are tied to a user and installation, expire, and can be consumed once.
-- Password hashing occurs before acquiring row locks. The transaction then locks the user first, consumes the grant atomically, sets the Argon2id hash and writes an audit event. Replay, expiry, wrong-installation and already-set cases fail closed.
-- The API deliberately has no public grant-issuance endpoint. Only a trusted, successful phone-verification flow may create a grant. SMS/OTP delivery and verification remain disabled.
-- `POST /v1/auth/password/login` uses generic invalid-credentials responses for unknown accounts and accounts without a configured password; lockout is returned as HTTP 423.
-- `POST /v1/auth/session/refresh` rotates refresh tokens; `POST /v1/auth/session/logout` requires a valid opaque Bearer access token.
-- Access tokens are checked against SHA-256 digests in PostgreSQL and require an active session and active verified account.
+- Latest verified commit: `48621454ea844edad53842ba29cc7a194e90a4a5`.
+- Backend CI: PASS — [run 46728707805](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46728707805).
+- Backend checks: clean reproducible npm installation, migrations 001/002/003/004 applied twice, schema verification, TypeScript typecheck, **34 tests passed / 0 failed**, and NestJS production build.
+- Android CI: PASS — [run 46728707786](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46728707786). Debug APK artifact `dorehami-debug-apk`, 8,800,609 bytes, retained until 2027-03-01. It is not a signed release APK and has not yet been accepted by a physical-device installation test.
+- Reproducible dependency lockfile `backend/package-lock.json` is committed on this isolated branch and includes `argon2@0.44.0`.
+- PR #30 remains open, Draft, unmerged; base is `codex/nestjs-backend-foundation-2026-11-30`. No changes were made to `main`, and no Production deployment occurred.
+- SMS/OTP delivery and verification remain disabled. The API does not expose a grant-issuance endpoint; only a future trusted phone-verification flow may create password-setup grants.
