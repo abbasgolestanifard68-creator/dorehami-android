@@ -143,43 +143,95 @@ export class DeviceCredentialService {
 
   async verifyLoginProof(input: VerifyDeviceLoginDto) {
     return this.database.transaction(async (client) => {
-      const challenge = await client.query<{
-        user_id: string;
-        credential_id: string;
-        public_key_pem: string;
-      }>(
-        "SELECT c.user_id, c.credential_id, d.public_key_pem FROM auth_device_challenges c JOIN user_device_credentials d ON d.id = c.credential_id AND d.user_id = c.user_id AND d.installation_id = c.installation_id JOIN users u ON u.id = c.user_id WHERE c.id = $1 AND c.installation_id = $2 AND c.challenge_hash = $3 AND c.purpose = 'device_login' AND c.consumed_at IS NULL AND c.expires_at > now() AND d.algorithm = 'ES256' AND d.revoked_at IS NULL AND u.status = 'active' AND u.phone_verified_at IS NOT NULL AND u.age_verified_at IS NOT NULL FOR UPDATE OF c, d, u",
+      // Read the challenge's owner without locking, then acquire locks in the
+      // global auth order: user -> credential -> challenge. This is shared by
+      // device login and credential revocation to avoid lock-order deadlocks.
+      const hint = await client.query<{ user_id: string; credential_id: string }>(
+        "SELECT user_id, credential_id FROM auth_device_challenges WHERE id = $1 AND installation_id = $2 AND challenge_hash = $3 AND purpose = 'device_login' AND consumed_at IS NULL AND expires_at > now()",
         [input.challengeId, input.installationId, sha256(input.challenge)],
       );
-      const row = challenge.rows[0];
-      if (!row) return { status: "invalid_proof" as const };
+      const owner = hint.rows[0];
+      if (!owner) return { status: "invalid_proof" as const };
+
+      const user = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE",
+        [owner.user_id],
+      );
+      if (!user.rowCount) return { status: "invalid_proof" as const };
+
+      const credential = await client.query<{ public_key_pem: string }>(
+        "SELECT public_key_pem FROM user_device_credentials WHERE id = $1 AND user_id = $2 AND installation_id = $3 AND algorithm = 'ES256' AND revoked_at IS NULL FOR UPDATE",
+        [owner.credential_id, owner.user_id, input.installationId],
+      );
+      const storedCredential = credential.rows[0];
+      if (!storedCredential) return { status: "invalid_proof" as const };
+
+      const challenge = await client.query(
+        "SELECT id FROM auth_device_challenges WHERE id = $1 AND user_id = $2 AND credential_id = $3 AND installation_id = $4 AND challenge_hash = $5 AND purpose = 'device_login' AND consumed_at IS NULL AND expires_at > now() FOR UPDATE",
+        [input.challengeId, owner.user_id, owner.credential_id, input.installationId, sha256(input.challenge)],
+      );
+      if (!challenge.rowCount) return { status: "invalid_proof" as const };
 
       // Consume before proof verification so even a failed proof cannot be
-      // retried against the same nonce. Row locking + conditional update make
-      // concurrent submissions single-use.
+      // retried against the same nonce. Conditional update protects replays.
       const consumed = await client.query(
         "UPDATE auth_device_challenges SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL AND expires_at > now() RETURNING id",
         [input.challengeId],
       );
       if (!consumed.rowCount) return { status: "invalid_proof" as const };
 
-      if (!verifyDeviceProofPem(row.public_key_pem, input.challenge, input.signatureBase64)) {
+      if (!verifyDeviceProofPem(storedCredential.public_key_pem, input.challenge, input.signatureBase64)) {
         await client.query(
           "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1::uuid, 'auth.device.login_rejected', 'device_credential', $2::text)",
-          [row.user_id, row.credential_id],
+          [owner.user_id, owner.credential_id],
         );
         return { status: "invalid_proof" as const };
       }
 
       await client.query(
         "UPDATE user_device_credentials SET last_used_at = now() WHERE id = $1 AND revoked_at IS NULL",
-        [row.credential_id],
+        [owner.credential_id],
       );
       await client.query(
         "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1::uuid, 'auth.device.login_proof_verified', 'device_credential', $2::text)",
-        [row.user_id, row.credential_id],
+        [owner.user_id, owner.credential_id],
       );
-      return { status: "verified" as const, userId: row.user_id, credentialId: row.credential_id };
+      return { status: "verified" as const, userId: owner.user_id, credentialId: owner.credential_id };
+    });
+  }
+
+  async revokeCredential(userId: string, sessionId: string, installationId: string) {
+    return this.database.transaction(async (client) => {
+      const user = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE",
+        [userId],
+      );
+      if (!user.rowCount) return { status: "not_found" as const };
+
+      const session = await client.query<{ installation_id: string }>(
+        "SELECT installation_id FROM sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND access_expires_at > now() AND expires_at > now() FOR UPDATE",
+        [sessionId, userId],
+      );
+      if (!session.rows[0] || session.rows[0].installation_id !== installationId) {
+        return { status: "not_found" as const };
+      }
+
+      const credential = await client.query<{ id: string }>(
+        "SELECT id FROM user_device_credentials WHERE user_id = $1 AND installation_id = $2 AND revoked_at IS NULL FOR UPDATE",
+        [userId, installationId],
+      );
+      const row = credential.rows[0];
+      if (!row) return { status: "not_found" as const };
+
+      await client.query(
+        "UPDATE user_device_credentials SET revoked_at = now(), revoke_reason = 'user_removed' WHERE id = $1 AND revoked_at IS NULL",
+        [row.id],
+      );
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1::uuid, 'auth.device.credential_revoked', 'device_credential', $2::text)",
+        [userId, row.id],
+      );
+      return { status: "revoked" as const };
     });
   }
 }
