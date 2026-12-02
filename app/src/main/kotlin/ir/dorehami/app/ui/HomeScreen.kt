@@ -124,6 +124,12 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "پیام‌ها و ارتباط‌های شما، یک‌جا و مرتب",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     ChatListScreen(repo, refresh) { open = it }
                 }
@@ -183,7 +189,11 @@ private fun ProfileContent(
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
-        Text("حساب کاربری", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            "مدیریت اطلاعات و امنیت حساب",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
         Spacer(Modifier.height(28.dp))
         Surface(
             shape = RoundedCornerShape(20.dp),
