@@ -31,3 +31,14 @@ test("trusted proxy hops are explicit, bounded, and preserve the legacy single-p
   assert.equal(validateEnvironment({ TRUST_PROXY: "true", TRUST_PROXY_HOPS: "0" }).TRUST_PROXY_HOPS, 0);
   assert.throws(() => validateEnvironment({ TRUST_PROXY_HOPS: "6" }), /TRUST_PROXY_HOPS must be an integer/);
 });
+
+test("production requires Redis-backed rate limiting", () => {
+  assert.throws(() => validateEnvironment({ NODE_ENV: "production", DATABASE_URL: "postgresql://test" }), /REDIS_URL is required/);
+  assert.throws(() => validateEnvironment({ NODE_ENV: "production", DATABASE_URL: "postgresql://test", RATE_LIMIT_STORAGE: "memory" }), /Production requires RATE_LIMIT_STORAGE=redis/);
+});
+
+test("Redis rate limiting requires an explicit connection URL", () => {
+  assert.throws(() => validateEnvironment({ RATE_LIMIT_STORAGE: "redis" }), /REDIS_URL is required/);
+  const config = validateEnvironment({ RATE_LIMIT_STORAGE: "redis", REDIS_URL: "redis://localhost:6379" });
+  assert.equal(config.RATE_LIMIT_STORAGE, "redis");
+});
