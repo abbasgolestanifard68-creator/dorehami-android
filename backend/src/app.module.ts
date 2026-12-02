@@ -4,7 +4,7 @@ import { ConfigModule, ConfigService } from "@nestjs/config";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { createClient } from "redis";
 import { validateEnvironment } from "./config/environment";
-import { RedisThrottlerStorage } from "./common/security/redis-throttler.storage";
+import { RedisThrottlerStorage, type RedisEvalClient } from "./common/security/redis-throttler.storage";
 import { AuthModule } from "./modules/auth/auth.module";
 import { DatabaseModule } from "./modules/database/database.module";
 import { HealthModule } from "./modules/health/health.module";
@@ -23,7 +23,7 @@ import { AppVersionModule } from "./modules/app-version/app-version.module";
           await client.connect();
           return {
             throttlers: [{ name: "default", ttl: 60_000, limit: 100 }],
-            storage: new RedisThrottlerStorage(client, config.get<string>("NODE_ENV", "development")),
+            storage: new RedisThrottlerStorage(client as unknown as RedisEvalClient, config.get<string>("NODE_ENV", "development")),
           };
         }
         return { throttlers: [{ name: "default", ttl: 60_000, limit: 100 }] };
