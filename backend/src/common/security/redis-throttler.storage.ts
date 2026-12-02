@@ -29,9 +29,9 @@ if count >= limit then
   local windowTtl = redis.call('PTTL', KEYS[1])
   if blockDuration > 0 then
     redis.call('PSETEX', KEYS[2], blockDuration, '1')
-    return { count + 1, windowTtl, 1, blockDuration }
+    return { count, windowTtl, 1, blockDuration }
   end
-  return { count + 1, windowTtl, 1, windowTtl }
+  return { count, windowTtl, 1, windowTtl }
 end
 count = redis.call('INCR', KEYS[1])
 if count == 1 then redis.call('PEXPIRE', KEYS[1], ttl) end
