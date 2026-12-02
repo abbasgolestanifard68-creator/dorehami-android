@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createClient } from "redis";
 import { ServiceUnavailableException } from "@nestjs/common";
-import { RedisThrottlerStorage } from "../src/common/security/redis-throttler.storage";
+import { RedisThrottlerStorage, type RedisEvalClient } from "../src/common/security/redis-throttler.storage";
 
 test("independent storage instances share one atomic Redis quota", { skip: !process.env.REDIS_URL }, async () => {
   const firstClient = createClient({ url: process.env.REDIS_URL });
@@ -13,8 +13,8 @@ test("independent storage instances share one atomic Redis quota", { skip: !proc
   await Promise.all([firstClient.connect(), secondClient.connect()]);
   try {
     const namespace = "test-" + randomUUID();
-    const first = new RedisThrottlerStorage(firstClient, namespace);
-    const second = new RedisThrottlerStorage(secondClient, namespace);
+    const first = new RedisThrottlerStorage(firstClient as unknown as RedisEvalClient, namespace);
+    const second = new RedisThrottlerStorage(secondClient as unknown as RedisEvalClient, namespace);
     const firstHit = await first.increment("shared-ip", 30_000, 1, 0, "default");
     const secondHit = await second.increment("shared-ip", 30_000, 1, 0, "default");
     assert.equal(firstHit.isBlocked, false);
@@ -30,7 +30,7 @@ test("Redis errors fail closed with a controlled 503", async () => {
   const failingClient = {
     eval: async () => { throw new Error("connection refused"); },
     isOpen: false,
-  } as unknown as ReturnType<typeof createClient>;
+  } as unknown as RedisEvalClient;
   const storage = new RedisThrottlerStorage(failingClient, "test");
   await assert.rejects(
     storage.increment("sensitive-key", 1_000, 1, 0, "default"),
