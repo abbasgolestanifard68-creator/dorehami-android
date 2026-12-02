@@ -20,7 +20,7 @@ after(async () => {
   await database?.onModuleDestroy();
 });
 
-async function withUser(work: (id: string) => Promise<void>): Promise<void> {
+async function withUser(work: (id: string, phone: string) => Promise<void>): Promise<void> {
   assert.ok(pool);
   const id = randomUUID();
   const phone = "+989" + String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0");
@@ -28,7 +28,7 @@ async function withUser(work: (id: string) => Promise<void>): Promise<void> {
     "INSERT INTO users (id, phone_e164, phone_verified_at, age_verified_at, age_policy_version) VALUES ($1, $2, now(), now(), 'test-v1')",
     [id, phone],
   );
-  try { await work(id); } finally { await pool.query("DELETE FROM users WHERE id = $1", [id]); }
+  try { await work(id, phone); } finally { await pool.query("DELETE FROM users WHERE id = $1", [id]); }
 }
 
 test("device public-key registration requires a session-bound one-time P-256 proof", { skip: !credentials || !sessions }, async () => {
@@ -58,6 +58,27 @@ test("device public-key registration requires a session-bound one-time P-256 pro
     assert.equal(stored.rows[0].installation_id, installationId);
     assert.match(stored.rows[0].public_key_pem, /BEGIN PUBLIC KEY/);
     assert.deepEqual(await credentials!.register(userId, session.sessionId, input), { status: "invalid_proof" });
+
+    await sessions!.logout(userId, session.sessionId);
+    const loginChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const loginSignature = sign("sha256", Buffer.from(loginChallenge.challenge, "base64url"), privateKey);
+    const loginInput = {
+      challengeId: loginChallenge.challengeId,
+      installationId,
+      challenge: loginChallenge.challenge,
+      signatureBase64: loginSignature.toString("base64"),
+    };
+    const proof = await credentials!.verifyLoginProof(loginInput);
+    assert.equal(proof.status, "verified");
+    if (proof.status !== "verified") return;
+    const deviceSession = await sessions!.create(userId, installationId, null, null, "device_signature", proof.credentialId);
+    assert.equal(deviceSession.status, "created");
+    assert.deepEqual(await credentials!.verifyLoginProof(loginInput), { status: "invalid_proof" });
+    if (deviceSession.status === "created") {
+      const persistedSession = await pool!.query("SELECT auth_method, device_credential_id FROM sessions WHERE id = $1", [deviceSession.sessionId]);
+      assert.equal(persistedSession.rows[0].auth_method, "device_signature");
+      assert.equal(persistedSession.rows[0].device_credential_id, proof.credentialId);
+    }
   });
 });
 
