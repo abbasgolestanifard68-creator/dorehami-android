@@ -39,6 +39,8 @@ export class SessionService {
     installationId: string,
     ipAddress: string | null = null,
     userAgent: string | null = null,
+    authMethod: "password" | "device_signature" | "recovery" = "password",
+    deviceCredentialId: string | null = null,
   ): Promise<CreateSessionResult> {
     const accessToken = newToken();
     const refreshToken = newToken();
@@ -75,8 +77,8 @@ export class SessionService {
       }
 
       const sessionResult = await client.query<{ id: string; access_expires_at: Date; expires_at: Date }>(
-        "INSERT INTO sessions (user_id, installation_id, refresh_token_hash, access_token_hash, access_expires_at, ip_address, user_agent, expires_at) VALUES ($1, $2, $3, $4, now() + ($5::int * interval '1 minute'), $6, $7, now() + ($8::int * interval '1 day')) RETURNING id, access_expires_at, expires_at",
-        [userId, installationId, refreshHash, accessHash, ACCESS_TTL_MINUTES, ipAddress, userAgent, REFRESH_TTL_DAYS],
+        "INSERT INTO sessions (user_id, installation_id, refresh_token_hash, access_token_hash, access_expires_at, ip_address, user_agent, expires_at, auth_method, device_credential_id) VALUES ($1, $2, $3, $4, now() + ($5::int * interval '1 minute'), $6, $7, now() + ($8::int * interval '1 day'), $9, $10) RETURNING id, access_expires_at, expires_at",
+        [userId, installationId, refreshHash, accessHash, ACCESS_TTL_MINUTES, ipAddress, userAgent, REFRESH_TTL_DAYS, authMethod, deviceCredentialId],
       );
       const session = sessionResult.rows[0];
       await client.query(
