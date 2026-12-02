@@ -109,7 +109,7 @@ export class AuthService {
       context.userAgent,
     );
     if (session.status === 'account_locked') {
-      return { status: 'account_locked' as const, lockedUntil: session.lockedUntil };
+      return { status: 'locked' as const, lockedUntil: session.lockedUntil };
     }
     if (session.status !== 'created') return { status: session.status };
     return {
@@ -150,6 +150,9 @@ export class AuthService {
       'device_signature',
       proof.credentialId,
     );
+    if (session.status === 'account_locked') {
+      return { status: 'account_locked' as const, lockedUntil: session.lockedUntil };
+    }
     if (session.status !== 'created') return { status: session.status };
     return {
       status: 'authenticated' as const,
