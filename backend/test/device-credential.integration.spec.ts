@@ -32,7 +32,7 @@ async function withUser(work: (id: string, phone: string) => Promise<void>): Pro
 }
 
 test("device public-key registration requires a session-bound one-time P-256 proof", { skip: !credentials || !sessions }, async () => {
-  await withUser(async (userId) => {
+  await withUser(async (userId, phone) => {
     const installationId = "installation-device-test";
     const session = await sessions!.create(userId, installationId);
     assert.equal(session.status, "created");
