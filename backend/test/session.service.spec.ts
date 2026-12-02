@@ -180,3 +180,20 @@ test("concurrent refresh and logout cannot leave a live session or refresh token
     }
   });
 });
+
+
+test("parallel session creation for one account cannot create two active sessions", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const results = await Promise.all([
+      sessions!.create(userId, "installation-alpha"),
+      sessions!.create(userId, "installation-bravo"),
+    ]);
+    assert.equal(results.filter((result) => result.status === "created").length, 1);
+    assert.equal(results.filter((result) => result.status === "session_active").length, 1);
+    const active = await pool!.query(
+      "SELECT count(*)::int AS count FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()",
+      [userId],
+    );
+    assert.equal(active.rows[0].count, 1);
+  });
+});
