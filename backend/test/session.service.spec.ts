@@ -146,3 +146,37 @@ test("parallel reuse of one refresh token detects the race and revokes the famil
     }
   });
 });
+
+
+test("concurrent refresh and logout cannot leave a live session or refresh token", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const created = await sessions!.create(userId, "installation-123456789");
+    assert.equal(created.status, "created");
+    if (created.status !== "created") return;
+    const [refreshResult, logoutResult] = await Promise.all([
+      sessions!.refresh(created.refreshToken),
+      sessions!.logout(userId, created.sessionId),
+    ]);
+    assert.ok(
+      refreshResult.status === "rotated" ||
+      refreshResult.status === "invalid_refresh_token",
+    );
+    assert.deepEqual(logoutResult, { revoked: true });
+    const state = await pool!.query(
+      "SELECT revoked_at, revoke_reason FROM sessions WHERE id = $1",
+      [created.sessionId],
+    );
+    assert.ok(state.rows[0].revoked_at);
+    const liveTokens = await pool!.query(
+      "SELECT count(*)::int AS count FROM refresh_tokens WHERE session_id = $1 AND revoked_at IS NULL",
+      [created.sessionId],
+    );
+    assert.equal(liveTokens.rows[0].count, 0);
+    if (refreshResult.status === "rotated") {
+      assert.equal(
+        (await sessions!.refresh(refreshResult.refreshToken)).status,
+        "invalid_refresh_token",
+      );
+    }
+  });
+});
