@@ -1,8 +1,10 @@
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
-import { ConfigModule } from "@nestjs/config";
+import { ConfigModule, ConfigService } from "@nestjs/config";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { createClient } from "redis";
 import { validateEnvironment } from "./config/environment";
+import { RedisThrottlerStorage } from "./common/security/redis-throttler.storage";
 import { AuthModule } from "./modules/auth/auth.module";
 import { DatabaseModule } from "./modules/database/database.module";
 import { HealthModule } from "./modules/health/health.module";
@@ -11,7 +13,22 @@ import { AppVersionModule } from "./modules/app-version/app-version.module";
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
-    ThrottlerModule.forRoot([{ name: "default", ttl: 60_000, limit: 100 }]),
+    ThrottlerModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: async (config: ConfigService) => {
+        if (config.get<string>("RATE_LIMIT_STORAGE", "memory") === "redis") {
+          const client = createClient({ url: config.getOrThrow<string>("REDIS_URL") });
+          client.on("error", () => undefined);
+          await client.connect();
+          return {
+            throttlers: [{ name: "default", ttl: 60_000, limit: 100 }],
+            storage: new RedisThrottlerStorage(client, config.get<string>("NODE_ENV", "development")),
+          };
+        }
+        return { throttlers: [{ name: "default", ttl: 60_000, limit: 100 }] };
+      },
+    }),
     DatabaseModule,
     HealthModule,
     AuthModule,
