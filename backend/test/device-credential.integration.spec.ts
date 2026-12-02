@@ -113,11 +113,23 @@ test("device public-key registration requires a session-bound one-time P-256 pro
         await credentials!.revokeCredential(userId, deviceSession.sessionId, "another-installation"),
         { status: "not_found" },
       );
-      assert.deepEqual(
-        await credentials!.revokeCredential(userId, deviceSession.sessionId, installationId),
-        { status: "revoked" },
-      );
+      const [racingChallenge, revokeResult] = await Promise.all([
+        credentials!.createLoginChallenge(phone, installationId),
+        credentials!.revokeCredential(userId, deviceSession.sessionId, installationId),
+      ]);
+      assert.deepEqual(revokeResult, { status: "revoked" });
       assert.deepEqual(await credentials!.verifyLoginProof(outstandingInput), { status: "invalid_proof" });
+      assert.deepEqual(await credentials!.verifyLoginProof({
+        challengeId: racingChallenge.challengeId,
+        installationId,
+        challenge: racingChallenge.challenge,
+        signatureBase64: outstandingSignature.toString("base64"),
+      }), { status: "invalid_proof" });
+      const remainingChallenges = await pool!.query(
+        "SELECT count(*)::int AS count FROM auth_device_challenges WHERE credential_id = $1 AND purpose = 'device_login' AND consumed_at IS NULL",
+        [secondProof.credentialId],
+      );
+      assert.equal(remainingChallenges.rows[0].count, 0);
 
       const afterRevokeChallenge = await credentials!.createLoginChallenge(phone, installationId);
       const afterRevokeSignature = sign("sha256", Buffer.from(afterRevokeChallenge.challenge, "base64url"), privateKey);
