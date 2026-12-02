@@ -324,17 +324,47 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
 @Composable
 fun RegisterScreen(onBack: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(24.dp),
+        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("ثبت‌نام دورهمی", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(20.dp))
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.size(78.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text("د", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("به دورهمی خوش آمدی", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
         Text(
-            "ثبت‌نام تا زمان فعال‌شدن روش امن تأیید مالکیت شماره تلفن موقتاً غیرفعال است. هیچ حسابی بدون تأیید شماره موبایل ساخته نمی‌شود.",
-            style = MaterialTheme.typography.bodyLarge,
+            "برای ساخت حساب، ابتدا باید مالکیت شماره موبایل به روش امن تأیید شود.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("بازگشت به ورود") }
+        Spacer(Modifier.height(22.dp))
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(18.dp)) {
+                Text("ثبت‌نام موقتاً غیرفعال است", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "به‌محض آماده‌شدن سرویس تأیید شماره تلفن، امکان ساخت حساب فعال می‌شود. هر شماره موبایل تأییدشده فقط به یک حساب اختصاص پیدا می‌کند.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp)) {
+            Text("بازگشت به ورود")
+        }
     }
 }
