@@ -1,6 +1,6 @@
 # Password authentication and session lifecycle foundation
 
-Status (2026-12-01): Argon2id password hashing, transactional five-hour lockout, one-time onboarding-grant password setup, password login, database-backed access-token validation, refresh rotation and logout endpoints are implemented on isolated PR #30. Latest verified Backend CI on commit `48621454ea844edad53842ba29cc7a194e90a4a5` passed typecheck, all 34 tests, migrations 001–004/idempotency and NestJS production build; Android debug build passed on the same commit. The password-setup grant issuer remains intentionally disabled until the approved phone-verification flow is integrated. Device challenge, Android Keystore and end-to-end device authentication remain unimplemented.
+Status (2026-12-02): Password hashing, transactional five-hour lockout, password login, one-active-session enforcement, refresh rotation and logout are implemented on isolated PR #30. Android Keystore P-256 key enrollment and the backend device-signature login challenge/verification/session path are now implemented as separate foundations. The new server path is not yet validated by a fresh CI run or connected to the Android login UI; do not describe biometric login as operational. The password-setup grant issuer and OTP delivery remain disabled until a trusted phone-verification flow is approved and integrated.
 
 ## Owner decisions
 - SMS delivery is paused for the current phase.
@@ -30,7 +30,7 @@ Status (2026-12-01): Argon2id password hashing, transactional five-hour lockout,
 - Generate an asymmetric ES256 key pair in Android Keystore after local biometric authorization; the private key is non-exportable.
 - Register the public key only after the account has completed an approved verification/onboarding flow.
 - Server issues a short-lived, single-use nonce; Android signs a canonical challenge containing nonce, account, installation and expiry. Server verifies signature and consumes nonce atomically.
-- Apply account lockout to server-authenticated device-signature login too. OS-local biometric failures are not password failures. During a server lock, device signature must not bypass the lock.
+- Apply account lockout to server-authenticated device-signature login too. Session issuance checks the persistent lock row while holding the user row lock, so a device signature cannot race past the five-hour lock. OS-local biometric failures are not password failures.
 - Revoke device credential on logout-all, device removal, suspected compromise, or account recovery as policy dictates.
 
 ## Required tests before runtime acceptance
@@ -47,7 +47,7 @@ Status (2026-12-01): Argon2id password hashing, transactional five-hour lockout,
 - Test fakes cannot be enabled outside automated test configuration.
 
 ## Known limitation
-The HTTP password setup/login, access-token guard, refresh and logout routes now exist. Password setup accepts only a short-lived, single-use grant bound to the same installation; the API does not issue grants. A future trusted OTP verification flow must create the grant only after verified phone ownership and server-side age eligibility. OTP delivery and verification remain disabled, so users cannot currently obtain a grant or complete real onboarding. Device challenge nonce persistence, device-signature verification, Android Keystore integration, device enrollment/revocation, broader device-level E2E tests and independent security review remain required. Do not describe password or biometric login as operational in the user-facing app yet.
+The HTTP password setup/login, access-token guard, refresh and logout routes exist. Password setup accepts only a short-lived, single-use grant bound to the same installation; the API does not issue grants. A future trusted OTP verification flow must create the grant only after verified phone ownership and server-side age eligibility. OTP delivery and verification remain disabled, so users cannot currently obtain a grant or complete real onboarding. Device-signature server endpoints and Android Keystore signing primitives now exist, but Android API integration, biometric UI wiring, credential revocation flows, broader PostgreSQL E2E coverage, fresh CI validation, physical-device testing and independent security review remain required. Do not describe password or biometric login as operational in the user-facing app yet.
 
 
 ## Implemented code slice (PR #30)
@@ -98,3 +98,15 @@ The HTTP password setup/login, access-token guard, refresh and logout routes now
 - Replays, mismatched sessions/installations, expired challenges, malformed keys and non-P-256 keys fail closed.
 - The API registers a device credential only. It does not yet issue biometric-login sessions. Password authentication remains the only session-creation path until a separately reviewed device-login protocol is complete.
 - Backend CI now checks the new challenge and device-credential tables and includes unit/integration coverage for signature verification, installation binding and one-time challenge use.
+
+
+## Device-signature login implementation — 2026-12-02 (PR #30, CI pending)
+- Migration 006 extends the one-time challenge table: registration challenges remain session-bound; device-login challenges are bound to an active credential and installation. Login challenges expire after three minutes; only SHA-256 challenge digests are stored.
+- `POST /auth/device-login/challenge` accepts E.164 phone + installation ID and always returns the same response shape, including for unknown/unverified accounts or installations without an active credential. Only eligible registered credentials receive a persisted challenge.
+- `POST /auth/device-login/verify` consumes the challenge atomically before verifying an ES256/P-256 ECDSA-SHA256 signature. Expired, replayed, wrong-installation, revoked-key, malformed and invalid-signature attempts fail closed with a generic error.
+- A valid proof is not itself a session. The service then invokes the normal SessionService, which re-checks active account, phone/age verification, the one-active-session rule and the persistent five-hour account lock before creating a session with `auth_method='device_signature'` and its credential ID.
+- The lock check and session creation share the user-row transaction lock used by password lockout, preventing device-signature login from racing around an active account lock. Successful server authentication clears consecutive password failures; OS biometric failures remain outside the password-failure counter.
+- Audit events cover challenge issuance, rejected signatures, verified proofs, device-login attempts blocked by account lock and session creation.
+- Registration re-checks the authenticated session inside its transaction, preventing a challenge from being registered after concurrent logout.
+- Added cryptographic unit coverage for PEM-backed public-key verification and PostgreSQL integration coverage for registration, challenge replay, device-login session issuance and account-lockout enforcement.
+- Remaining: fresh CI must pass before acceptance; connect Android BiometricPrompt + Keystore to these API routes, add device-credential revocation/recovery policy and tests, then perform physical-device validation. SMS remains paused, no OTP grant issuer exists, and no Production deployment or merge is authorized.
