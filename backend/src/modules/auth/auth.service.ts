@@ -10,6 +10,8 @@ import { PasswordLockoutService } from './password-lockout.service';
 import { SessionService } from './session.service';
 import { DeviceCredentialService } from './device-credential.service';
 import { RegisterDeviceCredentialDto } from './dto/register-device-credential.dto';
+import { DeviceLoginChallengeDto } from './dto/device-login-challenge.dto';
+import { VerifyDeviceLoginDto } from './dto/verify-device-login.dto';
 
 @Injectable()
 export class AuthService {
@@ -124,6 +126,37 @@ export class AuthService {
 
   async registerDeviceCredential(userId: string, sessionId: string, input: RegisterDeviceCredentialDto) {
     return this.deviceCredentials.register(userId, sessionId, input);
+  }
+
+  async createDeviceLoginChallenge(input: DeviceLoginChallengeDto) {
+    return this.deviceCredentials.createLoginChallenge(input.phone, input.installationId);
+  }
+
+  async verifyDeviceLogin(
+    input: VerifyDeviceLoginDto,
+    context: { ipAddress: string | null; userAgent: string | null },
+  ) {
+    const proof = await this.deviceCredentials.verifyLoginProof(input);
+    if (proof.status !== 'verified') return { status: 'invalid_device_proof' as const };
+
+    const session = await this.sessions.create(
+      proof.userId,
+      input.installationId,
+      context.ipAddress,
+      context.userAgent,
+      'device_signature',
+      proof.credentialId,
+    );
+    if (session.status !== 'created') return { status: session.status };
+    return {
+      status: 'authenticated' as const,
+      sessionId: session.sessionId,
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+      tokenType: 'Bearer' as const,
+      accessExpiresAt: session.accessExpiresAt,
+      refreshExpiresAt: session.refreshExpiresAt,
+    };
   }
 
   async refreshSession(
