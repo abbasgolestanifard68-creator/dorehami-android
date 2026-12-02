@@ -71,13 +71,34 @@ test("device public-key registration requires a session-bound one-time P-256 pro
     const proof = await credentials!.verifyLoginProof(loginInput);
     assert.equal(proof.status, "verified");
     if (proof.status !== "verified") return;
-    const deviceSession = await sessions!.create(userId, installationId, null, null, "device_signature", proof.credentialId);
-    assert.equal(deviceSession.status, "created");
+
+    await pool!.query(
+      "INSERT INTO auth_login_state (user_id, consecutive_password_failures, locked_until) VALUES ($1, 0, now() + interval '1 hour') ON CONFLICT (user_id) DO UPDATE SET consecutive_password_failures = 0, locked_until = now() + interval '1 hour'",
+      [userId],
+    );
+    const blockedSession = await sessions!.create(userId, installationId, null, null, "device_signature", proof.credentialId);
+    assert.equal(blockedSession.status, "account_locked");
     assert.deepEqual(await credentials!.verifyLoginProof(loginInput), { status: "invalid_proof" });
+
+    await pool!.query("UPDATE auth_login_state SET locked_until = now() - interval '1 second' WHERE user_id = $1", [userId]);
+    const secondChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const secondSignature = sign("sha256", Buffer.from(secondChallenge.challenge, "base64url"), privateKey);
+    const secondInput = {
+      challengeId: secondChallenge.challengeId,
+      installationId,
+      challenge: secondChallenge.challenge,
+      signatureBase64: secondSignature.toString("base64"),
+    };
+    const secondProof = await credentials!.verifyLoginProof(secondInput);
+    assert.equal(secondProof.status, "verified");
+    if (secondProof.status !== "verified") return;
+    const deviceSession = await sessions!.create(userId, installationId, null, null, "device_signature", secondProof.credentialId);
+    assert.equal(deviceSession.status, "created");
+    assert.deepEqual(await credentials!.verifyLoginProof(secondInput), { status: "invalid_proof" });
     if (deviceSession.status === "created") {
       const persistedSession = await pool!.query("SELECT auth_method, device_credential_id FROM sessions WHERE id = $1", [deviceSession.sessionId]);
       assert.equal(persistedSession.rows[0].auth_method, "device_signature");
-      assert.equal(persistedSession.rows[0].device_credential_id, proof.credentialId);
+      assert.equal(persistedSession.rows[0].device_credential_id, secondProof.credentialId);
     }
   });
 });
