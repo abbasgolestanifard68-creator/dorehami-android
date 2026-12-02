@@ -100,6 +100,15 @@ test("device public-key registration requires a session-bound one-time P-256 pro
       assert.equal(persistedSession.rows[0].auth_method, "device_signature");
       assert.equal(persistedSession.rows[0].device_credential_id, secondProof.credentialId);
 
+      const outstandingChallenge = await credentials!.createLoginChallenge(phone, installationId);
+      const outstandingSignature = sign("sha256", Buffer.from(outstandingChallenge.challenge, "base64url"), privateKey);
+      const outstandingInput = {
+        challengeId: outstandingChallenge.challengeId,
+        installationId,
+        challenge: outstandingChallenge.challenge,
+        signatureBase64: outstandingSignature.toString("base64"),
+      };
+
       assert.deepEqual(
         await credentials!.revokeCredential(userId, deviceSession.sessionId, "another-installation"),
         { status: "not_found" },
@@ -108,6 +117,8 @@ test("device public-key registration requires a session-bound one-time P-256 pro
         await credentials!.revokeCredential(userId, deviceSession.sessionId, installationId),
         { status: "revoked" },
       );
+      assert.deepEqual(await credentials!.verifyLoginProof(outstandingInput), { status: "invalid_proof" });
+
       const afterRevokeChallenge = await credentials!.createLoginChallenge(phone, installationId);
       const afterRevokeSignature = sign("sha256", Buffer.from(afterRevokeChallenge.challenge, "base64url"), privateKey);
       assert.deepEqual(
