@@ -247,3 +247,42 @@ test("device login challenges are generic, installation-bound, expiring and atom
     }), { status: "invalid_proof" });
   });
 });
+
+
+test("device login challenge issuance is capped per account across installations", { skip: !credentials || !sessions }, async () => {
+  await withUser(async (userId, phone) => {
+    const installationId = "installation-hourly-cap";
+    const session = await sessions!.create(userId, installationId);
+    assert.equal(session.status, "created");
+    if (session.status !== "created") return;
+    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const registration = await credentials!.createRegistrationChallenge(userId, session.sessionId, installationId);
+    assert.ok(registration);
+    if (!registration) return;
+    const registrationSignature = sign("sha256", Buffer.from(registration.challenge, "base64url"), privateKey);
+    assert.deepEqual(await credentials!.register(userId, session.sessionId, {
+      challengeId: registration.challengeId,
+      challenge: registration.challenge,
+      publicKeyBase64: publicKey.export({ type: "spki", format: "der" }).toString("base64"),
+      signatureBase64: registrationSignature.toString("base64"),
+    }), { status: "registered" });
+    await sessions!.logout(userId, session.sessionId);
+
+    const issued = [];
+    for (let index = 0; index < 12; index += 1) {
+      issued.push(await credentials!.createLoginChallenge(phone, `installation-hourly-cap-${index}`));
+    }
+    const persisted = await pool!.query(
+      "SELECT count(*)::int AS count FROM auth_device_challenges WHERE user_id = $1 AND purpose = 'device_login' AND created_at > now() - interval '1 hour'",
+      [userId],
+    );
+    assert.equal(persisted.rows[0].count, 10);
+    const signature = sign("sha256", Buffer.from(issued[11].challenge, "base64url"), privateKey);
+    assert.deepEqual(await credentials!.verifyLoginProof({
+      challengeId: issued[11].challengeId,
+      installationId: "installation-hourly-cap-11",
+      challenge: issued[11].challenge,
+      signatureBase64: signature.toString("base64"),
+    }), { status: "invalid_proof" });
+  });
+});
