@@ -226,7 +226,7 @@ test("device login challenges are generic, installation-bound, expiring and atom
 
     const expiredChallenge = await credentials!.createLoginChallenge(phone, installationId);
     const expiredSignature = sign("sha256", Buffer.from(expiredChallenge.challenge, "base64url"), privateKey);
-    await pool!.query("UPDATE auth_device_challenges SET expires_at = now() - interval '1 second' WHERE id = $1", [expiredChallenge.challengeId]);
+    await pool!.query("UPDATE auth_device_challenges SET created_at = now() - interval '10 minutes', expires_at = now() - interval '1 second' WHERE id = $1", [expiredChallenge.challengeId]);
     assert.deepEqual(await credentials!.verifyLoginProof({
       challengeId: expiredChallenge.challengeId,
       installationId,
