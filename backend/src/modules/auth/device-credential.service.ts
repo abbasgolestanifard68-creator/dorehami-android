@@ -102,6 +102,12 @@ export class DeviceCredentialService {
       );
       if (!consumed.rowCount) return { status: "invalid_proof" as const };
 
+      // Re-enrollment must invalidate any outstanding login nonce issued
+      // against the previous credential version for this installation.
+      await client.query(
+        "UPDATE auth_device_challenges SET consumed_at = now() WHERE user_id = $1 AND installation_id = $2 AND purpose = 'device_login' AND consumed_at IS NULL",
+        [userId, challenge.rows[0].installation_id],
+      );
       await client.query(
         "INSERT INTO user_device_credentials (user_id, installation_id, public_key_pem, algorithm) VALUES ($1, $2, $3, 'ES256') ON CONFLICT (user_id, installation_id) DO UPDATE SET public_key_pem = EXCLUDED.public_key_pem, algorithm = EXCLUDED.algorithm, created_at = now(), last_used_at = NULL, revoked_at = NULL, revoke_reason = NULL",
         [userId, challenge.rows[0].installation_id, publicKeyPem],
@@ -223,6 +229,10 @@ export class DeviceCredentialService {
       const row = credential.rows[0];
       if (!row) return { status: "not_found" as const };
 
+      await client.query(
+        "UPDATE auth_device_challenges SET consumed_at = now() WHERE credential_id = $1 AND purpose = 'device_login' AND consumed_at IS NULL",
+        [row.id],
+      );
       await client.query(
         "UPDATE user_device_credentials SET revoked_at = now(), revoke_reason = 'user_removed' WHERE id = $1 AND revoked_at IS NULL",
         [row.id],
