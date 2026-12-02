@@ -125,3 +125,24 @@ test("access token authentication checks the stored digest and rejects revoked s
     assert.equal(await sessions!.authenticate(created.accessToken), null);
   });
 });
+
+test("parallel reuse of one refresh token detects the race and revokes the family", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const created = await sessions!.create(userId, "installation-123456789");
+    assert.equal(created.status, "created");
+    if (created.status !== "created") return;
+    const results = await Promise.all([
+      sessions!.refresh(created.refreshToken),
+      sessions!.refresh(created.refreshToken),
+    ]);
+    assert.equal(results.filter((result) => result.status === "rotated").length, 1);
+    assert.equal(results.filter((result) => result.status === "refresh_reuse_detected").length, 1);
+    const state = await pool!.query("SELECT revoked_at, revoke_reason FROM sessions WHERE id = $1", [created.sessionId]);
+    assert.ok(state.rows[0].revoked_at);
+    assert.equal(state.rows[0].revoke_reason, "refresh_reuse");
+    const winner = results.find((result) => result.status === "rotated");
+    if (winner?.status === "rotated") {
+      assert.equal((await sessions!.refresh(winner.refreshToken)).status, "invalid_refresh_token");
+    }
+  });
+});
