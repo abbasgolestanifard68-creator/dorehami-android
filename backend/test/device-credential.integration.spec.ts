@@ -136,6 +136,15 @@ test("device public-key registration requires a session-bound one-time P-256 pro
       );
       assert.ok(revokedCredential.rows[0].revoked_at);
       assert.equal(revokedCredential.rows[0].revoke_reason, "user_removed");
+      const sessionAfterRevocation = await sessions!.create(
+        userId,
+        installationId,
+        null,
+        null,
+        "device_signature",
+        secondProof.credentialId,
+      );
+      assert.deepEqual(sessionAfterRevocation, { status: "invalid_device_credential" });
     }
   });
 });
