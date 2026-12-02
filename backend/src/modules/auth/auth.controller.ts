@@ -14,6 +14,8 @@ import { RefreshSessionDto } from "./dto/refresh-session.dto";
 import { AccessTokenGuard, AuthenticatedRequest } from "./access-token.guard";
 import { DeviceChallengeDto } from "./dto/device-challenge.dto";
 import { RegisterDeviceCredentialDto } from "./dto/register-device-credential.dto";
+import { DeviceLoginChallengeDto } from "./dto/device-login-challenge.dto";
+import { VerifyDeviceLoginDto } from "./dto/verify-device-login.dto";
 
 @ApiTags("Authentication")
 @Controller("auth")
@@ -107,6 +109,33 @@ export class AuthController {
     const result = await this.authService.registerDeviceCredential(identity.userId, identity.sessionId, body);
     if (result.status === "registered") return result;
     throw new UnauthorizedException({ code: "INVALID_DEVICE_PROOF", message: "The device proof is invalid, expired, already used, or belongs to another session." });
+  }
+
+  @Post("device-login/challenge")
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: "Issue an opaque, short-lived device-signature login challenge" })
+  deviceLoginChallenge(
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: DeviceLoginChallengeDto })) body: DeviceLoginChallengeDto,
+  ) {
+    return this.authService.createDeviceLoginChallenge(body);
+  }
+
+  @Post("device-login/verify")
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: "Verify a one-time device signature and create a session" })
+  async verifyDeviceLogin(
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: VerifyDeviceLoginDto })) body: VerifyDeviceLoginDto,
+    @Req() request: Request,
+  ) {
+    const result = await this.authService.verifyDeviceLogin(body, {
+      ipAddress: request.ip ?? null,
+      userAgent: request.get("user-agent") ?? null,
+    });
+    if (result.status === "authenticated") return result;
+    if (result.status === "session_active") {
+      throw new ConflictException({ code: "SESSION_ALREADY_ACTIVE", message: "This account already has an active session. Sign out from that session first." });
+    }
+    throw new UnauthorizedException({ code: "INVALID_DEVICE_PROOF", message: "The device proof is invalid, expired, already used, or unavailable." });
   }
 
   @Post("session/refresh")
