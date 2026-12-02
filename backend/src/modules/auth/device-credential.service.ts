@@ -129,19 +129,27 @@ export class DeviceCredentialService {
     const id = randomUUID();
     const challenge = randomBytes(32).toString("base64url");
     await this.database.transaction(async (client) => {
-      const credential = await client.query<{ user_id: string; credential_id: string }>(
-        "SELECT u.id AS user_id, d.id AS credential_id FROM users u JOIN user_device_credentials d ON d.user_id = u.id WHERE u.phone_e164 = $1 AND u.status = 'active' AND u.phone_verified_at IS NOT NULL AND u.age_verified_at IS NOT NULL AND d.installation_id = $2 AND d.algorithm = 'ES256' AND d.revoked_at IS NULL LIMIT 1",
-        [phone, installationId],
+      // Serialize challenge issuance with credential revocation. Acquire locks
+      // in the same global order used by device login/revocation: user -> credential.
+      const user = await client.query<{ id: string }>(
+        "SELECT id FROM users WHERE phone_e164 = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE",
+        [phone],
+      );
+      const userId = user.rows[0]?.id;
+      if (!userId) return;
+      const credential = await client.query<{ id: string }>(
+        "SELECT id FROM user_device_credentials WHERE user_id = $1 AND installation_id = $2 AND algorithm = 'ES256' AND revoked_at IS NULL FOR UPDATE",
+        [userId, installationId],
       );
       const row = credential.rows[0];
       if (!row) return;
       await client.query(
         "INSERT INTO auth_device_challenges (id, user_id, session_id, credential_id, installation_id, challenge_hash, purpose, expires_at) VALUES ($1, $2, NULL, $3, $4, $5, 'device_login', now() + interval '3 minutes')",
-        [id, row.user_id, row.credential_id, installationId, sha256(challenge)],
+        [id, userId, row.id, installationId, sha256(challenge)],
       );
       await client.query(
         "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1::uuid, 'auth.device.login_challenge_issued', 'device_credential', $2::text)",
-        [row.user_id, row.credential_id],
+        [userId, row.id],
       );
     });
     return { challengeId: id, challenge, expiresInSeconds: 180 };
