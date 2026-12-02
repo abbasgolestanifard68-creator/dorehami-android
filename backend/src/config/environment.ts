@@ -11,6 +11,8 @@ export interface AppEnvironment extends Record<string, unknown> {
   LATEST_APP_VERSION: string;
   ANDROID_STORE_URL: string;
   IOS_STORE_URL: string;
+  RATE_LIMIT_STORAGE: "memory" | "redis";
+  REDIS_URL?: string;
 }
 
 function parseInteger(value: unknown, fallback: number, name: string, min: number, max: number): number {
@@ -38,6 +40,11 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
   if (!["development", "test", "production"].includes(nodeEnv)) throw new Error("NODE_ENV must be development, test, or production");
   const databaseUrl = typeof input.DATABASE_URL === "string" && input.DATABASE_URL.trim() ? input.DATABASE_URL.trim() : undefined;
   if (nodeEnv === "production" && !databaseUrl) throw new Error("DATABASE_URL is required in production");
+  const rateLimitStorage = (input.RATE_LIMIT_STORAGE ?? (nodeEnv === "production" ? "redis" : "memory")) as string;
+  if (rateLimitStorage !== "memory" && rateLimitStorage !== "redis") throw new Error("RATE_LIMIT_STORAGE must be memory or redis");
+  const redisUrl = typeof input.REDIS_URL === "string" && input.REDIS_URL.trim() ? input.REDIS_URL.trim() : undefined;
+  if (rateLimitStorage === "redis" && !redisUrl) throw new Error("REDIS_URL is required when RATE_LIMIT_STORAGE=redis");
+  if (nodeEnv === "production" && rateLimitStorage !== "redis") throw new Error("Production requires RATE_LIMIT_STORAGE=redis");
   const minimumVersion = assertVersion(input.MIN_SUPPORTED_APP_VERSION, "MIN_SUPPORTED_APP_VERSION");
   const latestVersion = assertVersion(input.LATEST_APP_VERSION, "LATEST_APP_VERSION");
   const minimumParts = minimumVersion.split(".").map(Number);
@@ -61,5 +68,7 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
     LATEST_APP_VERSION: latestVersion,
     ANDROID_STORE_URL: typeof input.ANDROID_STORE_URL === "string" ? input.ANDROID_STORE_URL : "",
     IOS_STORE_URL: typeof input.IOS_STORE_URL === "string" ? input.IOS_STORE_URL : "",
+    RATE_LIMIT_STORAGE: rateLimitStorage as AppEnvironment["RATE_LIMIT_STORAGE"],
+    REDIS_URL: redisUrl,
   };
 }
