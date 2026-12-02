@@ -135,6 +135,13 @@ export class AuthController {
     if (result.status === "session_active") {
       throw new ConflictException({ code: "SESSION_ALREADY_ACTIVE", message: "This account already has an active session. Sign out from that session first." });
     }
+    if (result.status === "account_locked") {
+      throw new HttpException({
+        code: "ACCOUNT_TEMPORARILY_LOCKED",
+        message: "Too many incorrect password attempts. Try again after the lock expires.",
+        lockedUntil: result.lockedUntil,
+      }, HttpStatus.LOCKED);
+    }
     throw new UnauthorizedException({ code: "INVALID_DEVICE_PROOF", message: "The device proof is invalid, expired, already used, or unavailable." });
   }
 
