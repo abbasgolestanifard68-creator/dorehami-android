@@ -32,14 +32,17 @@ async function bootstrap(): Promise<void> {
     transformOptions: { enableImplicitConversion: false },
   }));
   app.useGlobalFilters(new ApiExceptionFilter());
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle("Dorehami API")
-    .setDescription("Versioned API contract. OTP delivery is not operational until a provider is configured.")
-    .setVersion("1.0.0")
-    .addBearerAuth()
-    .build();
-  const document = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup("docs", app, document, { jsonDocumentUrl: "docs/openapi.json" });
+  // Keep API discovery endpoints out of production deployments.
+  if (config.get<string>("NODE_ENV") !== "production") {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle("Dorehami API")
+      .setDescription("Versioned API contract. OTP delivery is not operational until a provider is configured.")
+      .setVersion("1.0.0")
+      .addBearerAuth()
+      .build();
+    const document = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup("docs", app, document, { jsonDocumentUrl: "docs/openapi.json" });
+  }
   await app.listen(config.get<number>("PORT", 3000), "0.0.0.0");
 }
 
