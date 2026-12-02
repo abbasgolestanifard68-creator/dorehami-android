@@ -1,4 +1,7 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+
+// A non-secret Argon2id hash used to equalize unknown/unconfigured-account login work.
+const DUMMY_PASSWORD_HASH = '$argon2id$v=19$m=19456,t=2,p=1$lVliWfNS+5yg5vhezyPPaw$CYD1DuKv8dCNrikgvXJldakwVwCCF/PlJjQs07GGfjg';
 import { createHash } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { RequestOtpDto } from './dto/request-otp.dto';
@@ -92,13 +95,22 @@ export class AuthService {
 
     // Unknown phones and accounts without a configured password intentionally
     // share the same public response to reduce account enumeration.
-    if (!userId) return { status: 'invalid_credentials' as const };
+    if (!userId) {
+      await this.passwordHasher.verify(DUMMY_PASSWORD_HASH, input.password);
+      return { status: 'invalid_credentials' as const };
+    }
 
     const verification = await this.passwordLockout.verifyAttempt(userId, input.password);
     if (verification.status === 'locked') {
       return { status: 'locked' as const, lockedUntil: verification.lockedUntil };
     }
     if (verification.status !== 'password_verified') {
+      // A known account without a configured password (or no longer eligible
+      // for password authentication) must cost approximately the same as a
+      // real Argon2id password check, without revealing account state by timing.
+      if (verification.status === 'password_not_set' || verification.status === 'account_unavailable') {
+        await this.passwordHasher.verify(DUMMY_PASSWORD_HASH, input.password);
+      }
       return { status: 'invalid_credentials' as const };
     }
 
