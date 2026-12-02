@@ -19,6 +19,8 @@ class DeviceKeyManager {
 
     private fun keyStore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
+    fun hasKey(): Boolean = keyStore().containsAlias(KEY_ALIAS)
+
     fun getOrCreateKeyPair(): KeyPair {
         val store = keyStore()
         val existing = store.getKey(KEY_ALIAS, null)
