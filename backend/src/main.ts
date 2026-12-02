@@ -13,9 +13,11 @@ async function bootstrap(): Promise<void> {
   const config = app.get(ConfigService);
   app.setGlobalPrefix("v1");
   app.use(helmet());
-  if (config.get<boolean>("TRUST_PROXY", false)) {
-    // Set only when the service is behind a known single trusted reverse proxy.
-    app.getHttpAdapter().getInstance().set("trust proxy", 1);
+  const trustedProxyHops = config.get<number>("TRUST_PROXY_HOPS", 0);
+  if (trustedProxyHops > 0) {
+    // Configure only when every trusted hop is controlled infrastructure.
+    // The application must not be directly reachable around that proxy chain.
+    app.getHttpAdapter().getInstance().set("trust proxy", trustedProxyHops);
   }
   app.use(requestIdMiddleware);
   const allowedOrigins = (config.get<string>("CORS_ORIGINS") ?? "").split(",").map((origin) => origin.trim()).filter(Boolean);
