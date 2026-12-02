@@ -141,3 +141,12 @@ The HTTP password setup/login, access-token guard, refresh and logout routes exi
 - Device login verification now acquires database locks in the shared order user → credential → challenge. Revocation uses user → session → credential. This serializes revocation against proof verification and avoids the prior mixed-order row-lock pattern.
 - PostgreSQL integration coverage checks wrong-installation rejection, successful revocation, and that a revoked credential cannot receive a usable login challenge.
 - The endpoint is implemented; the in-app profile/settings control to invoke it remains a follow-up. No remote admin revocation UI is claimed.
+
+
+## Final verification — 2026-12-02, device revocation + profile control
+- Backend CI: PASS — [run 46851804219](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46851804219). Migrations 001–006 applied twice, typecheck passed, **40 tests passed / 0 failed**, and NestJS production build passed.
+- Android CI: PASS — [run 46851804224](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46851804224). Debug APK artifact ID `15589337006`, size 9,640,418 bytes, SHA-256 `7255e31659d63dda8f657f08c2c124d0b296f454dfb85af6953cebfc3079a2e3`, retained until 2027-03-02. Debug/unsigned only.
+- Profile tab now offers removal of the current installation's biometric credential. The app calls the authenticated revocation endpoint and deletes the local Keystore key only after server confirmation.
+- Credential revocation consumes all outstanding device-login challenges for that credential. Re-enrollment also invalidates older outstanding device-login challenges for the installation.
+- PR head at this verification: `9aba718d69cec63012e7ffe619e4459594701ac9`. CI was run against this code commit; a later documentation-only commit may update the PR head without changing runtime code.
+- No physical Android device was available for end-to-end testing. Trusted phone verification, live onboarding, real-user biometric acceptance, and independent security review remain open.
