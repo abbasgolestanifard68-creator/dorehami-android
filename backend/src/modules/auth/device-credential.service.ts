@@ -133,6 +133,10 @@ export class DeviceCredentialService {
         "INSERT INTO auth_device_challenges (id, user_id, session_id, credential_id, installation_id, challenge_hash, purpose, expires_at) VALUES ($1, $2, NULL, $3, $4, $5, 'device_login', now() + interval '3 minutes')",
         [id, row.user_id, row.credential_id, installationId, sha256(challenge)],
       );
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1::uuid, 'auth.device.login_challenge_issued', 'device_credential', $2::text)",
+        [row.user_id, row.credential_id],
+      );
     });
     return { challengeId: id, challenge, expiresInSeconds: 180 };
   }
