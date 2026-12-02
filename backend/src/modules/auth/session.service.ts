@@ -16,7 +16,7 @@ type SessionTokens = {
 
 export type CreateSessionResult =
   | SessionTokens
-  | { status: "account_unavailable" | "phone_or_age_unverified" | "session_active" }
+  | { status: "account_unavailable" | "phone_or_age_unverified" | "session_active" | "invalid_device_credential" }
   | { status: "account_locked"; lockedUntil: Date };
 
 export type RefreshSessionResult =
@@ -57,6 +57,17 @@ export class SessionService {
       const user = userResult.rows[0];
       if (!user) return { status: "account_unavailable" };
       if (!user.phone_verified_at || !user.age_verified_at) return { status: "phone_or_age_unverified" };
+
+      // Revalidate and lock the credential in the same transaction that
+      // creates the session. This closes the race where a key is revoked
+      // after proof verification but before session issuance.
+      if (authMethod === "device_signature") {
+        const credential = await client.query(
+          "SELECT id FROM user_device_credentials WHERE id = $1 AND user_id = $2 AND installation_id = $3 AND algorithm = 'ES256' AND revoked_at IS NULL FOR UPDATE",
+          [deviceCredentialId, userId, installationId],
+        );
+        if (!credential.rowCount) return { status: "invalid_device_credential" };
+      }
 
       // Device-signature authentication must obey the same persistent account
       // lock as password authentication. The user row is already locked, which
