@@ -16,7 +16,8 @@ type SessionTokens = {
 
 export type CreateSessionResult =
   | SessionTokens
-  | { status: "account_unavailable" | "phone_or_age_unverified" | "session_active" };
+  | { status: "account_unavailable" | "phone_or_age_unverified" | "session_active" }
+  | { status: "account_locked"; lockedUntil: Date };
 
 export type RefreshSessionResult =
   | SessionTokens
@@ -57,6 +58,24 @@ export class SessionService {
       if (!user) return { status: "account_unavailable" };
       if (!user.phone_verified_at || !user.age_verified_at) return { status: "phone_or_age_unverified" };
 
+      // Device-signature authentication must obey the same persistent account
+      // lock as password authentication. The user row is already locked, which
+      // serializes this check with PasswordLockoutService.verifyAttempt().
+      const loginState = await client.query<{ locked_until: Date | null; is_locked: boolean }>(
+        "SELECT locked_until, (locked_until > now()) AS is_locked FROM auth_login_state WHERE user_id = $1 FOR UPDATE",
+        [userId],
+      );
+      const lock = loginState.rows[0];
+      if (lock?.is_locked && lock.locked_until) {
+        if (authMethod === "device_signature") {
+          await client.query(
+            "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1::uuid, 'auth.device.login_blocked_by_account_lock', 'user', $2::text, jsonb_build_object('locked_until', $3::text))",
+            [userId, userId, lock.locked_until.toISOString()],
+          );
+        }
+        return { status: "account_locked", lockedUntil: lock.locked_until };
+      }
+
       const existing = await client.query<{ id: string; expires_at: Date; is_active: boolean }>(
         "SELECT id, expires_at, (expires_at > now()) AS is_active FROM sessions WHERE user_id = $1 AND revoked_at IS NULL FOR UPDATE",
         [userId],
@@ -88,6 +107,12 @@ export class SessionService {
       await client.query(
         "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1, 'auth.session.created', 'session', $2)",
         [userId, session.id],
+      );
+      // Any successful server-authenticated sign-in clears prior consecutive
+      // password failures, including a successful device-signature sign-in.
+      await client.query(
+        "UPDATE auth_login_state SET consecutive_password_failures = 0, locked_until = NULL, last_failed_at = NULL, updated_at = now() WHERE user_id = $1",
+        [userId],
       );
       return {
         status: "created",
