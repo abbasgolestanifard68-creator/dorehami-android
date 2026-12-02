@@ -21,6 +21,7 @@ function makeService(options: {
 } = {}) {
   let verificationCalls = 0;
   let sessionCalls = 0;
+  let dummyVerificationCalls = 0;
   const database = {
     transaction: async (work: (client: { query: () => Promise<{ rows: Array<{ id: string }> }> }) => Promise<unknown>) =>
       work({ query: async () => ({ rows: options.userExists === false ? [] : [{ id: userId }] }) }),
@@ -44,9 +45,13 @@ function makeService(options: {
       };
     },
   } as unknown as SessionService;
+  const hasher = {
+    verify: async () => { dummyVerificationCalls += 1; return false; },
+    hash: async () => 'unused',
+  } as unknown as PasswordHasherService;
   return {
-    service: new AuthService(database, lockout, sessions, new PasswordHasherService(), {} as DeviceCredentialService),
-    calls: () => ({ verificationCalls, sessionCalls }),
+    service: new AuthService(database, lockout, sessions, hasher, {} as DeviceCredentialService),
+    calls: () => ({ verificationCalls, sessionCalls, dummyVerificationCalls }),
   };
 }
 
@@ -58,11 +63,18 @@ test("password login creates a session only after server-side password verificat
   assert.equal(calls().sessionCalls, 1);
 });
 
-test("unknown phone returns the same invalid-credentials result without checking a password", async () => {
+test("unknown phone returns invalid credentials after dummy Argon2id work", async () => {
   const { service, calls } = makeService({ userExists: false });
   const result = await service.loginWithPassword(input, { ipAddress: null, userAgent: null });
   assert.deepEqual(result, { status: "invalid_credentials" });
-  assert.deepEqual(calls(), { verificationCalls: 0, sessionCalls: 0 });
+  assert.deepEqual(calls(), { verificationCalls: 0, sessionCalls: 0, dummyVerificationCalls: 1 });
+});
+
+test("account without a configured password uses dummy Argon2id work", async () => {
+  const { service, calls } = makeService({ verification: { status: "password_not_set" } });
+  const result = await service.loginWithPassword(input, { ipAddress: null, userAgent: null });
+  assert.deepEqual(result, { status: "invalid_credentials" });
+  assert.deepEqual(calls(), { verificationCalls: 1, sessionCalls: 0, dummyVerificationCalls: 1 });
 });
 
 test("password lockout is surfaced without creating a session", async () => {
