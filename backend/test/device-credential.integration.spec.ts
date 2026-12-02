@@ -157,3 +157,81 @@ test("device registration challenge cannot be issued for a different installatio
     assert.equal(await credentials!.createRegistrationChallenge(userId, session.sessionId, "another-installation"), null);
   });
 });
+
+
+test("device login challenges are generic, installation-bound, expiring and atomically single-use", { skip: !credentials || !sessions }, async () => {
+  await withUser(async (userId, phone) => {
+    const installationId = "installation-challenge-test";
+    const session = await sessions!.create(userId, installationId);
+    assert.equal(session.status, "created");
+    if (session.status !== "created") return;
+
+    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const registration = await credentials!.createRegistrationChallenge(userId, session.sessionId, installationId);
+    assert.ok(registration);
+    if (!registration) return;
+    const registrationSignature = sign("sha256", Buffer.from(registration.challenge, "base64url"), privateKey);
+    assert.deepEqual(await credentials!.register(userId, session.sessionId, {
+      challengeId: registration.challengeId,
+      challenge: registration.challenge,
+      publicKeyBase64: publicKey.export({ type: "spki", format: "der" }).toString("base64"),
+      signatureBase64: registrationSignature.toString("base64"),
+    }), { status: "registered" });
+    await sessions!.logout(userId, session.sessionId);
+
+    const unknownPhoneChallenge = await credentials!.createLoginChallenge("+989000000000", installationId);
+    const knownPhoneChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    assert.deepEqual(Object.keys(unknownPhoneChallenge).sort(), Object.keys(knownPhoneChallenge).sort());
+    assert.equal(unknownPhoneChallenge.challenge.length, knownPhoneChallenge.challenge.length);
+    assert.equal(unknownPhoneChallenge.expiresInSeconds, knownPhoneChallenge.expiresInSeconds);
+
+    const wrongInstallChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const wrongInstallSignature = sign("sha256", Buffer.from(wrongInstallChallenge.challenge, "base64url"), privateKey);
+    const wrongInstallInput = {
+      challengeId: wrongInstallChallenge.challengeId,
+      installationId: "different-installation",
+      challenge: wrongInstallChallenge.challenge,
+      signatureBase64: wrongInstallSignature.toString("base64"),
+    };
+    assert.deepEqual(await credentials!.verifyLoginProof(wrongInstallInput), { status: "invalid_proof" });
+
+    const concurrentChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const concurrentSignature = sign("sha256", Buffer.from(concurrentChallenge.challenge, "base64url"), privateKey);
+    const concurrentInput = {
+      challengeId: concurrentChallenge.challengeId,
+      installationId,
+      challenge: concurrentChallenge.challenge,
+      signatureBase64: concurrentSignature.toString("base64"),
+    };
+    const concurrentResults = await Promise.all([
+      credentials!.verifyLoginProof(concurrentInput),
+      credentials!.verifyLoginProof(concurrentInput),
+    ]);
+    assert.equal(concurrentResults.filter((result) => result.status === "verified").length, 1);
+    assert.equal(concurrentResults.filter((result) => result.status === "invalid_proof").length, 1);
+
+    const badProofChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const badProofSignature = sign("sha256", Buffer.from(badProofChallenge.challenge, "base64url"), privateKey);
+    const badProofInput = {
+      challengeId: badProofChallenge.challengeId,
+      installationId,
+      challenge: badProofChallenge.challenge,
+      signatureBase64: Buffer.alloc(64, 7).toString("base64"),
+    };
+    assert.deepEqual(await credentials!.verifyLoginProof(badProofInput), { status: "invalid_proof" });
+    assert.deepEqual(await credentials!.verifyLoginProof({
+      ...badProofInput,
+      signatureBase64: badProofSignature.toString("base64"),
+    }), { status: "invalid_proof" });
+
+    const expiredChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const expiredSignature = sign("sha256", Buffer.from(expiredChallenge.challenge, "base64url"), privateKey);
+    await pool!.query("UPDATE auth_device_challenges SET expires_at = now() - interval '1 second' WHERE id = $1", [expiredChallenge.challengeId]);
+    assert.deepEqual(await credentials!.verifyLoginProof({
+      challengeId: expiredChallenge.challengeId,
+      installationId,
+      challenge: expiredChallenge.challenge,
+      signatureBase64: expiredSignature.toString("base64"),
+    }), { status: "invalid_proof" });
+  });
+});
