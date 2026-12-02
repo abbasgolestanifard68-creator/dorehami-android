@@ -122,3 +122,14 @@ The HTTP password setup/login, access-token guard, refresh and logout routes exi
 - NestJS production build: PASS.
 - Android CI was not rerun because this stage changed backend code and documentation only; the previously green Android build remains the latest Android build evidence.
 - This is backend CI evidence only. Android biometric API wiring, physical-device testing, OTP provider integration, and independent security review remain open.
+
+
+## Android biometric API integration — 2026-12-02
+- LoginScreen now offers password login as the fallback and displays device-signature login when a local Android Keystore key exists and BIOMETRIC_STRONG is available.
+- After successful password login, the user is offered optional biometric enrollment. The app obtains the authenticated registration challenge, requests BiometricPrompt authorization, signs the exact server challenge with the Keystore P-256 key, and registers the public key.
+- Later biometric sign-in requests the generic device-login challenge, uses BiometricPrompt to authorize the key operation, submits the signature and installation binding, and stores the server-issued access/refresh tokens using the existing encrypted SessionStore.
+- Cancelling or failing enrollment does not block password login. Unregistered keys are discarded. A permanently invalidated key is deleted so the next password-authenticated login can offer re-enrollment.
+- No fingerprint template/image or biometric secret is collected or transmitted. The private key remains non-exportable in Android Keystore.
+- Android CI: PASS — [run 46850615967](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46850615967). Debug APK artifact ID `15588906212`, size 9,636,123 bytes, SHA-256 `ad9af811d4761d1ac6d07a37e865cb0665012eb4bb3f2bc711c65895479bfd24`, retained until 2027-03-02. It is an unsigned/debug test artifact, not a release build.
+- Backend CI also passed after the Android changes: [run 46850616029](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46850616029).
+- Still required: physical-device enrollment/login/logout/reinstall/biometric-enrollment-change tests, credential removal/recovery flow, trusted phone verification before real-user onboarding, and independent security review. Do not claim production readiness.
