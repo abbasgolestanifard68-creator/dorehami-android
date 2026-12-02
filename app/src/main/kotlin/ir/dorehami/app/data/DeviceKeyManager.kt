@@ -1,6 +1,7 @@
 package ir.dorehami.app.data
 
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import java.security.KeyPair
@@ -61,7 +62,14 @@ class DeviceKeyManager {
 
     fun prepareSignature(): Signature {
         val signature = Signature.getInstance("SHA256withECDSA")
-        signature.initSign(getOrCreateKeyPair().private)
+        try {
+            signature.initSign(getOrCreateKeyPair().private)
+        } catch (error: KeyPermanentlyInvalidatedException) {
+            // Biometric enrollment changed; discard the unusable key so the
+            // next password-authenticated login can offer a clean re-enrollment.
+            deleteKey()
+            throw error
+        }
         return signature
     }
 
