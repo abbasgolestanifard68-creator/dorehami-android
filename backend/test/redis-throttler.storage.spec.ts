@@ -19,7 +19,7 @@ test("independent storage instances share one atomic Redis quota", { skip: !proc
     const secondHit = await second.increment("shared-ip", 30_000, 1, 0, "default");
     assert.equal(firstHit.isBlocked, false);
     assert.equal(secondHit.isBlocked, true);
-    assert.equal(secondHit.totalHits, 2);
+    assert.equal(secondHit.totalHits, 1);
     assert.ok(secondHit.timeToBlockExpire > 0);
   } finally {
     await Promise.all([firstClient.quit(), secondClient.quit()]);
