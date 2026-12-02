@@ -3,6 +3,7 @@ package ir.dorehami.app.ui
 import android.util.Base64
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import ir.dorehami.app.data.BiometricDeviceAuthenticator
@@ -150,120 +152,156 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("دورهمی", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineLarge)
-        Spacer(Modifier.height(24.dp))
-        OutlinedTextField(id, { id = it }, label = { Text("شماره موبایل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
-            pass, { pass = it }, label = { Text("رمز عبور") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
-        Spacer(Modifier.height(16.dp))
-        Button(
-            enabled = !busy && id.isNotBlank() && pass.isNotEmpty(),
-            onClick = {
-                busy = true
-                error = null
-                scope.launch {
-                    val localPhone = Validators.normalizePhone(id.trim())
-                    if (localPhone == null) {
-                        error = "شماره موبایل معتبر نیست."
-                    } else {
-                        val e164 = "+98" + localPhone.drop(1)
-                        val body = JSONObject()
-                            .put("phone", e164)
-                            .put("password", pass)
-                            .put("installationId", installationId)
-                        handleAuth(
-                            Api.post("/auth/password/login", body),
-                            { access, refresh, name ->
-                                if (biometricAvailable && !deviceKeyReady && activity != null) {
-                                    pendingLogin = PendingLogin(access, refresh, name)
-                                    showEnrollmentOffer = true
-                                } else {
-                                    onLoggedIn(access, refresh, name)
-                                }
-                            },
-                        ) { error = it }
-                    }
-                    busy = false
-                }
-            },
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-        ) { Text(if (busy) "…" else "ورود با رمز عبور") }
-
-        if (deviceKeyReady && biometricAvailable && activity != null) {
-            Spacer(Modifier.height(10.dp))
-            OutlinedButton(
-                enabled = !busy && id.isNotBlank(),
-                onClick = {
-                    busy = true
-                    error = null
-                    scope.launch {
-                        val localPhone = Validators.normalizePhone(id.trim())
-                        if (localPhone == null) {
-                            error = "شماره موبایل معتبر نیست."
-                            busy = false
-                            return@launch
-                        }
-                        val e164 = "+98" + localPhone.drop(1)
-                        val challengeResult = Api.post(
-                            "/auth/device-login/challenge",
-                            JSONObject().put("phone", e164).put("installationId", installationId),
-                        )
-                        val challengeJson = (challengeResult as? ApiResult.Ok)?.json
-                        val challengeId = challengeJson?.optString("challengeId").orEmpty()
-                        val challenge = challengeJson?.optString("challenge").orEmpty()
-                        val challengeBytes = try {
-                            Base64.decode(challenge, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-                        } catch (_: Exception) {
-                            byteArrayOf()
-                        }
-                        if (challengeId.isBlank() || challengeBytes.isEmpty()) {
-                            error = if (challengeResult is ApiResult.Fail) errorText(challengeResult) else "پاسخ چالش ورود معتبر نیست."
-                            busy = false
-                            return@launch
-                        }
-
-                        BiometricDeviceAuthenticator(activity, keyManager).signChallenge(
-                            challengeBytes,
-                            onSigned = { signature, _ ->
-                                scope.launch {
-                                    val verifyResult = Api.post(
-                                        "/auth/device-login/verify",
-                                        JSONObject()
-                                            .put("challengeId", challengeId)
-                                            .put("installationId", installationId)
-                                            .put("challenge", challenge)
-                                            .put("signatureBase64", signature),
-                                    )
-                                    if (verifyResult is ApiResult.Fail && verifyResult.code == "INVALID_DEVICE_PROOF") {
-                                        keyManager.deleteKey()
-                                        deviceKeyReady = false
-                                    }
-                                    handleAuth(verifyResult, onLoggedIn) { error = it }
-                                    busy = false
-                                }
-                            },
-                            onFailure = {
-                                deviceKeyReady = keyManager.hasKey()
-                                error = "تأیید اثر انگشت انجام نشد؛ می‌توانید با رمز عبور وارد شوید."
-                                busy = false
-                            },
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-            ) { Text(if (busy) "…" else "ورود با اثر انگشت") }
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.size(82.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text("د", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
+            }
         }
-        TextButton(onClick = onRegister) { Text("ثبت‌نام") }
+        Spacer(Modifier.height(18.dp))
+        Text("دورهمی", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
+        Text("آدم‌ها، نزدیک‌تر از همیشه", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(30.dp))
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Text("خوش برگشتی", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(5.dp))
+                Text("برای ادامه وارد حساب خودت شو", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(22.dp))
+                OutlinedTextField(
+                    id, { id = it },
+                    label = { Text("شماره موبایل") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    pass, { pass = it },
+                    label = { Text("رمز عبور") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    enabled = !busy && id.isNotBlank() && pass.isNotEmpty(),
+                    onClick = {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            val localPhone = Validators.normalizePhone(id.trim())
+                            if (localPhone == null) {
+                                error = "شماره موبایل معتبر نیست."
+                            } else {
+                                val e164 = "+98" + localPhone.drop(1)
+                                val body = JSONObject()
+                                    .put("phone", e164)
+                                    .put("password", pass)
+                                    .put("installationId", installationId)
+                                handleAuth(
+                                    Api.post("/auth/password/login", body),
+                                    { access, refresh, name ->
+                                        if (biometricAvailable && !deviceKeyReady && activity != null) {
+                                            pendingLogin = PendingLogin(access, refresh, name)
+                                            showEnrollmentOffer = true
+                                        } else {
+                                            onLoggedIn(access, refresh, name)
+                                        }
+                                    },
+                                ) { error = it }
+                            }
+                            busy = false
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) { Text(if (busy) "در حال ورود…" else "ورود به دورهمی", fontWeight = FontWeight.Bold) }
+
+                if (deviceKeyReady && biometricAvailable && activity != null) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        enabled = !busy && id.isNotBlank(),
+                        onClick = {
+                            busy = true
+                            error = null
+                            scope.launch {
+                                val localPhone = Validators.normalizePhone(id.trim())
+                                if (localPhone == null) {
+                                    error = "شماره موبایل معتبر نیست."
+                                    busy = false
+                                    return@launch
+                                }
+                                val e164 = "+98" + localPhone.drop(1)
+                                val challengeResult = Api.post(
+                                    "/auth/device-login/challenge",
+                                    JSONObject().put("phone", e164).put("installationId", installationId),
+                                )
+                                val challengeJson = (challengeResult as? ApiResult.Ok)?.json
+                                val challengeId = challengeJson?.optString("challengeId").orEmpty()
+                                val challenge = challengeJson?.optString("challenge").orEmpty()
+                                val challengeBytes = try {
+                                    Base64.decode(challenge, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                                } catch (_: Exception) {
+                                    byteArrayOf()
+                                }
+                                if (challengeId.isBlank() || challengeBytes.isEmpty()) {
+                                    error = if (challengeResult is ApiResult.Fail) errorText(challengeResult) else "پاسخ چالش ورود معتبر نیست."
+                                    busy = false
+                                    return@launch
+                                }
+                                BiometricDeviceAuthenticator(activity, keyManager).signChallenge(
+                                    challengeBytes,
+                                    onSigned = { signature, _ ->
+                                        scope.launch {
+                                            val verifyResult = Api.post(
+                                                "/auth/device-login/verify",
+                                                JSONObject()
+                                                    .put("challengeId", challengeId)
+                                                    .put("installationId", installationId)
+                                                    .put("challenge", challenge)
+                                                    .put("signatureBase64", signature),
+                                            )
+                                            if (verifyResult is ApiResult.Fail && verifyResult.code == "INVALID_DEVICE_PROOF") {
+                                                keyManager.deleteKey()
+                                                deviceKeyReady = false
+                                            }
+                                            handleAuth(verifyResult, onLoggedIn) { error = it }
+                                            busy = false
+                                        }
+                                    },
+                                    onFailure = {
+                                        deviceKeyReady = keyManager.hasKey()
+                                        error = "تأیید اثر انگشت انجام نشد؛ می‌توانید با رمز عبور وارد شوید."
+                                        busy = false
+                                    },
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) { Text(if (busy) "در حال بررسی…" else "ورود با اثر انگشت") }
+                }
+                TextButton(onClick = onRegister, modifier = Modifier.fillMaxWidth()) { Text("ساخت حساب کاربری") }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("حریم خصوصی و امنیت حساب شما برای ما مهم است", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
     }
 
     if (showEnrollmentOffer && pendingLogin != null) {
