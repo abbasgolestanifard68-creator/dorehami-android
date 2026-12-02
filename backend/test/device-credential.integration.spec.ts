@@ -270,7 +270,7 @@ test("device login challenge issuance is capped per account across installations
 
     const issued = [];
     for (let index = 0; index < 12; index += 1) {
-      issued.push(await credentials!.createLoginChallenge(phone, `installation-hourly-cap-${index}`));
+      issued.push(await credentials!.createLoginChallenge(phone, installationId));
     }
     const persisted = await pool!.query(
       "SELECT count(*)::int AS count FROM auth_device_challenges WHERE user_id = $1 AND purpose = 'device_login' AND created_at > now() - interval '1 hour'",
@@ -280,7 +280,7 @@ test("device login challenge issuance is capped per account across installations
     const signature = sign("sha256", Buffer.from(issued[11].challenge, "base64url"), privateKey);
     assert.deepEqual(await credentials!.verifyLoginProof({
       challengeId: issued[11].challengeId,
-      installationId: "installation-hourly-cap-11",
+      installationId,
       challenge: issued[11].challenge,
       signatureBase64: signature.toString("base64"),
     }), { status: "invalid_proof" });
