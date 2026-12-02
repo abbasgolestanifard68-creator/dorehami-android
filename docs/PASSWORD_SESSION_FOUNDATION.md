@@ -110,3 +110,15 @@ The HTTP password setup/login, access-token guard, refresh and logout routes exi
 - Registration re-checks the authenticated session inside its transaction, preventing a challenge from being registered after concurrent logout.
 - Added cryptographic unit coverage for PEM-backed public-key verification and PostgreSQL integration coverage for registration, challenge replay, device-login session issuance and account-lockout enforcement.
 - Remaining: fresh CI must pass before acceptance; connect Android BiometricPrompt + Keystore to these API routes, add device-credential revocation/recovery policy and tests, then perform physical-device validation. SMS remains paused, no OTP grant issuer exists, and no Production deployment or merge is authorized.
+
+
+## Verification record — 2026-12-02
+- Device-signature backend implementation verified on commit `d5297b233f9e237fb9c797a7c94aa442dc199742`.
+- Backend CI: PASS — [run 46849679571](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46849679571).
+- Reproducible dependency install: PASS.
+- PostgreSQL migrations 001–006 applied twice: PASS; identity/auth schema check: PASS.
+- TypeScript typecheck: PASS.
+- Unit + PostgreSQL integration test suite: **40 passed, 0 failed, 0 skipped**.
+- NestJS production build: PASS.
+- Android CI was not rerun because this stage changed backend code and documentation only; the previously green Android build remains the latest Android build evidence.
+- This is backend CI evidence only. Android biometric API wiring, physical-device testing, OTP provider integration, and independent security review remain open.
