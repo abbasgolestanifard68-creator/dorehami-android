@@ -37,3 +37,23 @@ test("Redis errors fail closed with a controlled 503", async () => {
     (error: unknown) => error instanceof ServiceUnavailableException && error.getStatus() === 503,
   );
 });
+
+test("concurrent requests across independent storage instances cannot exceed the shared quota", { skip: !process.env.REDIS_URL }, async () => {
+  const clients = Array.from({ length: 4 }, () => createClient({ url: process.env.REDIS_URL }));
+  for (const client of clients) client.on("error", () => undefined);
+  await Promise.all(clients.map((client) => client.connect()));
+  try {
+    const namespace = "concurrent-test-" + randomUUID();
+    const storages = clients.map((client) => new RedisThrottlerStorage(client as unknown as RedisEvalClient, namespace));
+    const results = await Promise.all(
+      Array.from({ length: 24 }, (_, index) =>
+        storages[index % storages.length].increment("shared-client", 30_000, 4, 0, "default"),
+      ),
+    );
+    assert.equal(results.filter((result) => !result.isBlocked).length, 4);
+    assert.equal(results.filter((result) => result.isBlocked).length, 20);
+    assert.ok(results.every((result) => result.totalHits >= 1));
+  } finally {
+    await Promise.all(clients.map((client) => client.quit()));
+  }
+});
