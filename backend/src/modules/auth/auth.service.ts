@@ -135,6 +135,10 @@ export class AuthService {
     return this.deviceCredentials.createLoginChallenge(input.phone, input.installationId);
   }
 
+  async revokeDeviceCredential(userId: string, sessionId: string, installationId: string) {
+    return this.deviceCredentials.revokeCredential(userId, sessionId, installationId);
+  }
+
   async verifyDeviceLogin(
     input: VerifyDeviceLoginDto,
     context: { ipAddress: string | null; userAgent: string | null },
