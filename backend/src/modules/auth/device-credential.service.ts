@@ -143,6 +143,14 @@ export class DeviceCredentialService {
       );
       const row = credential.rows[0];
       if (!row) return;
+      // Add an account-scoped issuance ceiling in addition to the IP-based
+      // HTTP throttle. The user lock serializes concurrent requests so a
+      // distributed caller cannot exceed the persisted hourly budget.
+      const recentChallenges = await client.query<{ count: number }>(
+        "SELECT count(*)::int AS count FROM auth_device_challenges WHERE user_id = $1 AND purpose = 'device_login' AND created_at > now() - interval '1 hour'",
+        [userId],
+      );
+      if (recentChallenges.rows[0].count >= 10) return;
       await client.query(
         "INSERT INTO auth_device_challenges (id, user_id, session_id, credential_id, installation_id, challenge_hash, purpose, expires_at) VALUES ($1, $2, NULL, $3, $4, $5, 'device_login', now() + interval '3 minutes')",
         [id, userId, row.id, installationId, sha256(challenge)],
