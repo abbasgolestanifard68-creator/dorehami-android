@@ -1,5 +1,7 @@
 package ir.dorehami.app.ui
 
+import android.util.Base64
+import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -8,18 +10,29 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
+import ir.dorehami.app.data.BiometricDeviceAuthenticator
+import ir.dorehami.app.data.DeviceKeyManager
 import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
 import ir.dorehami.app.util.Validators
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+private data class PendingLogin(
+    val accessToken: String,
+    val refreshToken: String,
+    val name: String,
+)
+
 private fun errorText(f: ApiResult.Fail): String = when (f.code) {
     "VALIDATION_ERROR" -> "اطلاعات واردشده را بررسی کنید."
     "INVALID_CREDENTIALS", "UNAUTHORIZED" -> "شماره موبایل یا رمز عبور صحیح نیست."
+    "INVALID_DEVICE_PROOF" -> "ورود با اثر انگشت تأیید نشد؛ با رمز عبور وارد شوید."
     "ACCOUNT_TEMPORARILY_LOCKED" -> "به دلیل سه تلاش ناموفق، ورود موقتاً قفل شده است."
     "SESSION_ALREADY_ACTIVE" -> "این حساب در دستگاه دیگری نشست فعال دارد. ابتدا از آن دستگاه خارج شوید."
     "RATE_LIMITED" -> "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
@@ -50,21 +63,106 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
     var pass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var pendingLogin by remember { mutableStateOf<PendingLogin?>(null) }
+    var showEnrollmentOffer by remember { mutableStateOf(false) }
+    var enrolling by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val activity = context as? FragmentActivity
+    val keyManager = remember { DeviceKeyManager() }
+    var deviceKeyReady by remember { mutableStateOf(keyManager.hasKey()) }
+    val biometricAvailable = remember(activity) {
+        activity?.let {
+            BiometricManager.from(it).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
+                BiometricManager.BIOMETRIC_SUCCESS
+        } ?: false
+    }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    val finishPendingLogin: () -> Unit = {
+        val auth = pendingLogin
+        if (auth != null) {
+            pendingLogin = null
+            showEnrollmentOffer = false
+            onLoggedIn(auth.accessToken, auth.refreshToken, auth.name)
+        }
+    }
+
+    val startEnrollment: () -> Unit = {
+        val auth = pendingLogin
+        if (auth == null || activity == null) {
+            finishPendingLogin()
+        } else {
+            enrolling = true
+            scope.launch {
+                val challengeResult = Api.post(
+                    "/auth/device-credentials/challenge",
+                    JSONObject().put("installationId", installationId),
+                    auth.accessToken,
+                )
+                val challengeJson = (challengeResult as? ApiResult.Ok)?.json
+                val challengeId = challengeJson?.optString("challengeId").orEmpty()
+                val challenge = challengeJson?.optString("challenge").orEmpty()
+                val challengeBytes = try {
+                    Base64.decode(challenge, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                } catch (_: Exception) {
+                    byteArrayOf()
+                }
+                if (challengeId.isBlank() || challengeBytes.isEmpty()) {
+                    enrolling = false
+                    finishPendingLogin()
+                    return@launch
+                }
+
+                BiometricDeviceAuthenticator(activity, keyManager).signChallenge(
+                    challengeBytes,
+                    onSigned = { signature, publicKey ->
+                        scope.launch {
+                            val registerResult = Api.post(
+                                "/auth/device-credentials/register",
+                                JSONObject()
+                                    .put("challengeId", challengeId)
+                                    .put("challenge", challenge)
+                                    .put("publicKeyBase64", publicKey)
+                                    .put("signatureBase64", signature),
+                                auth.accessToken,
+                            )
+                            if (registerResult is ApiResult.Ok) deviceKeyReady = true
+                            enrolling = false
+                            finishPendingLogin()
+                        }
+                    },
+                    onFailure = {
+                        // Enrollment is optional; password authentication already succeeded.
+                        enrolling = false
+                        finishPendingLogin()
+                    },
+                )
+            }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Text("دورهمی", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineLarge)
         Spacer(Modifier.height(24.dp))
         OutlinedTextField(id, { id = it }, label = { Text("شماره موبایل") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(pass, { pass = it }, label = { Text("رمز عبور") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            pass, { pass = it }, label = { Text("رمز عبور") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+        )
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(16.dp))
         Button(
             enabled = !busy && id.isNotBlank() && pass.isNotEmpty(),
             onClick = {
-                busy = true; error = null
+                busy = true
+                error = null
                 scope.launch {
                     val localPhone = Validators.normalizePhone(id.trim())
                     if (localPhone == null) {
@@ -75,14 +173,100 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                             .put("phone", e164)
                             .put("password", pass)
                             .put("installationId", installationId)
-                        handleAuth(Api.post("/auth/password/login", body), onLoggedIn) { error = it }
+                        handleAuth(
+                            Api.post("/auth/password/login", body),
+                            { access, refresh, name ->
+                                if (biometricAvailable && !deviceKeyReady && activity != null) {
+                                    pendingLogin = PendingLogin(access, refresh, name)
+                                    showEnrollmentOffer = true
+                                } else {
+                                    onLoggedIn(access, refresh, name)
+                                }
+                            },
+                        ) { error = it }
                     }
                     busy = false
                 }
             },
             modifier = Modifier.fillMaxWidth().height(48.dp),
-        ) { Text(if (busy) "…" else "ورود") }
+        ) { Text(if (busy) "…" else "ورود با رمز عبور") }
+
+        if (deviceKeyReady && biometricAvailable && activity != null) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(
+                enabled = !busy && id.isNotBlank(),
+                onClick = {
+                    busy = true
+                    error = null
+                    scope.launch {
+                        val localPhone = Validators.normalizePhone(id.trim())
+                        if (localPhone == null) {
+                            error = "شماره موبایل معتبر نیست."
+                            busy = false
+                            return@launch
+                        }
+                        val e164 = "+98" + localPhone.drop(1)
+                        val challengeResult = Api.post(
+                            "/auth/device-login/challenge",
+                            JSONObject().put("phone", e164).put("installationId", installationId),
+                        )
+                        val challengeJson = (challengeResult as? ApiResult.Ok)?.json
+                        val challengeId = challengeJson?.optString("challengeId").orEmpty()
+                        val challenge = challengeJson?.optString("challenge").orEmpty()
+                        val challengeBytes = try {
+                            Base64.decode(challenge, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                        } catch (_: Exception) {
+                            byteArrayOf()
+                        }
+                        if (challengeId.isBlank() || challengeBytes.isEmpty()) {
+                            error = if (challengeResult is ApiResult.Fail) errorText(challengeResult) else "پاسخ چالش ورود معتبر نیست."
+                            busy = false
+                            return@launch
+                        }
+
+                        BiometricDeviceAuthenticator(activity, keyManager).signChallenge(
+                            challengeBytes,
+                            onSigned = { signature, _ ->
+                                scope.launch {
+                                    val verifyResult = Api.post(
+                                        "/auth/device-login/verify",
+                                        JSONObject()
+                                            .put("challengeId", challengeId)
+                                            .put("installationId", installationId)
+                                            .put("challenge", challenge)
+                                            .put("signatureBase64", signature),
+                                    )
+                                    handleAuth(verifyResult, onLoggedIn) { error = it }
+                                    busy = false
+                                }
+                            },
+                            onFailure = {
+                                error = "تأیید اثر انگشت انجام نشد؛ می‌توانید با رمز عبور وارد شوید."
+                                busy = false
+                            },
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) { Text(if (busy) "…" else "ورود با اثر انگشت") }
+        }
         TextButton(onClick = onRegister) { Text("ثبت‌نام") }
+    }
+
+    if (showEnrollmentOffer && pendingLogin != null) {
+        AlertDialog(
+            onDismissRequest = { if (!enrolling) finishPendingLogin() },
+            title = { Text("فعال‌سازی ورود با اثر انگشت") },
+            text = { Text("می‌خواهید این دستگاه را برای ورود سریع و امن با اثر انگشت ثبت کنید؟ رمز عبور همچنان روش جایگزین شما خواهد بود.") },
+            confirmButton = {
+                TextButton(enabled = !enrolling, onClick = startEnrollment) {
+                    Text(if (enrolling) "در حال آماده‌سازی…" else "فعال‌سازی")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !enrolling, onClick = finishPendingLogin) { Text("بعداً") }
+            },
+        )
     }
 }
 
