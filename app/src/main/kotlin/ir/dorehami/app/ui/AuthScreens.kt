@@ -126,13 +126,21 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                                     .put("signatureBase64", signature),
                                 auth.accessToken,
                             )
-                            if (registerResult is ApiResult.Ok) deviceKeyReady = true
+                            if (registerResult is ApiResult.Ok) {
+                                deviceKeyReady = true
+                            } else {
+                                // Do not leave an unregistered local key that can never authenticate.
+                                keyManager.deleteKey()
+                                deviceKeyReady = false
+                            }
                             enrolling = false
                             finishPendingLogin()
                         }
                     },
                     onFailure = {
-                        // Enrollment is optional; password authentication already succeeded.
+                        // Enrollment is optional; remove the new, not-yet-registered key.
+                        keyManager.deleteKey()
+                        deviceKeyReady = false
                         enrolling = false
                         finishPendingLogin()
                     },
@@ -236,11 +244,16 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                                             .put("challenge", challenge)
                                             .put("signatureBase64", signature),
                                     )
+                                    if (verifyResult is ApiResult.Fail && verifyResult.code == "INVALID_DEVICE_PROOF") {
+                                        keyManager.deleteKey()
+                                        deviceKeyReady = false
+                                    }
                                     handleAuth(verifyResult, onLoggedIn) { error = it }
                                     busy = false
                                 }
                             },
                             onFailure = {
+                                deviceKeyReady = keyManager.hasKey()
                                 error = "تأیید اثر انگشت انجام نشد؛ می‌توانید با رمز عبور وارد شوید."
                                 busy = false
                             },
