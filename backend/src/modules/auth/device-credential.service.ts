@@ -2,9 +2,24 @@ import { Injectable } from "@nestjs/common";
 import { createHash, createPublicKey, randomBytes, randomUUID, verify as verifySignature } from "node:crypto";
 import { DatabaseService } from "../database/database.service";
 import { RegisterDeviceCredentialDto } from "./dto/register-device-credential.dto";
+import { VerifyDeviceLoginDto } from "./dto/verify-device-login.dto";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function verifyWithKey(key: ReturnType<typeof createPublicKey>, challenge: string, signatureBase64: string): boolean {
+  try {
+    if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1") return false;
+    return verifySignature(
+      "sha256",
+      Buffer.from(challenge, "base64url"),
+      key,
+      Buffer.from(signatureBase64, "base64"),
+    );
+  } catch {
+    return false;
+  }
 }
 
 export function verifyDeviceProof(publicKeyBase64: string, challenge: string, signatureBase64: string): boolean {
@@ -14,13 +29,15 @@ export function verifyDeviceProof(publicKeyBase64: string, challenge: string, si
       format: "der",
       type: "spki",
     });
-    if (key.asymmetricKeyType !== "ec" || key.asymmetricKeyDetails?.namedCurve !== "prime256v1") return false;
-    return verifySignature(
-      "sha256",
-      Buffer.from(challenge, "base64url"),
-      key,
-      Buffer.from(signatureBase64, "base64"),
-    );
+    return verifyWithKey(key, challenge, signatureBase64);
+  } catch {
+    return false;
+  }
+}
+
+export function verifyDeviceProofPem(publicKeyPem: string, challenge: string, signatureBase64: string): boolean {
+  try {
+    return verifyWithKey(createPublicKey(publicKeyPem), challenge, signatureBase64);
   } catch {
     return false;
   }
@@ -65,6 +82,14 @@ export class DeviceCredentialService {
       );
       if (!user.rowCount) return { status: "invalid_proof" as const };
 
+      // Re-check the session inside the transaction; a valid bearer token at
+      // controller entry must not allow registration after concurrent logout.
+      const session = await client.query(
+        "SELECT id FROM sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND access_expires_at > now() AND expires_at > now() FOR UPDATE",
+        [sessionId, userId],
+      );
+      if (!session.rowCount) return { status: "invalid_proof" as const };
+
       const challenge = await client.query<{ installation_id: string }>(
         "SELECT installation_id FROM auth_device_challenges WHERE id = $1 AND user_id = $2 AND session_id = $3 AND challenge_hash = $4 AND purpose = 'register' AND consumed_at IS NULL AND expires_at > now() FOR UPDATE",
         [input.challengeId, userId, sessionId, sha256(input.challenge)],
@@ -86,6 +111,71 @@ export class DeviceCredentialService {
         [userId, userId],
       );
       return { status: "registered" as const };
+    });
+  }
+
+  /**
+   * Always returns the same challenge response shape, including for unknown
+   * phones, unverified accounts, and installations without an active key.
+   * Only eligible credentials receive a persisted challenge.
+   */
+  async createLoginChallenge(phone: string, installationId: string) {
+    const id = randomUUID();
+    const challenge = randomBytes(32).toString("base64url");
+    await this.database.transaction(async (client) => {
+      const credential = await client.query<{ user_id: string; credential_id: string }>(
+        "SELECT u.id AS user_id, d.id AS credential_id FROM users u JOIN user_device_credentials d ON d.user_id = u.id WHERE u.phone_e164 = $1 AND u.status = 'active' AND u.phone_verified_at IS NOT NULL AND u.age_verified_at IS NOT NULL AND d.installation_id = $2 AND d.algorithm = 'ES256' AND d.revoked_at IS NULL LIMIT 1",
+        [phone, installationId],
+      );
+      const row = credential.rows[0];
+      if (!row) return;
+      await client.query(
+        "INSERT INTO auth_device_challenges (id, user_id, session_id, credential_id, installation_id, challenge_hash, purpose, expires_at) VALUES ($1, $2, NULL, $3, $4, $5, 'device_login', now() + interval '3 minutes')",
+        [id, row.user_id, row.credential_id, installationId, sha256(challenge)],
+      );
+    });
+    return { challengeId: id, challenge, expiresInSeconds: 180 };
+  }
+
+  async verifyLoginProof(input: VerifyDeviceLoginDto) {
+    return this.database.transaction(async (client) => {
+      const challenge = await client.query<{
+        user_id: string;
+        credential_id: string;
+        public_key_pem: string;
+      }>(
+        "SELECT c.user_id, c.credential_id, d.public_key_pem FROM auth_device_challenges c JOIN user_device_credentials d ON d.id = c.credential_id AND d.user_id = c.user_id AND d.installation_id = c.installation_id JOIN users u ON u.id = c.user_id WHERE c.id = $1 AND c.installation_id = $2 AND c.challenge_hash = $3 AND c.purpose = 'device_login' AND c.consumed_at IS NULL AND c.expires_at > now() AND d.algorithm = 'ES256' AND d.revoked_at IS NULL AND u.status = 'active' AND u.phone_verified_at IS NOT NULL AND u.age_verified_at IS NOT NULL FOR UPDATE OF c, d, u",
+        [input.challengeId, input.installationId, sha256(input.challenge)],
+      );
+      const row = challenge.rows[0];
+      if (!row) return { status: "invalid_proof" as const };
+
+      // Consume before proof verification so even a failed proof cannot be
+      // retried against the same nonce. Row locking + conditional update make
+      // concurrent submissions single-use.
+      const consumed = await client.query(
+        "UPDATE auth_device_challenges SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL AND expires_at > now() RETURNING id",
+        [input.challengeId],
+      );
+      if (!consumed.rowCount) return { status: "invalid_proof" as const };
+
+      if (!verifyDeviceProofPem(row.public_key_pem, input.challenge, input.signatureBase64)) {
+        await client.query(
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1::uuid, 'auth.device.login_rejected', 'device_credential', $2::text)",
+          [row.user_id, row.credential_id],
+        );
+        return { status: "invalid_proof" as const };
+      }
+
+      await client.query(
+        "UPDATE user_device_credentials SET last_used_at = now() WHERE id = $1 AND revoked_at IS NULL",
+        [row.credential_id],
+      );
+      await client.query(
+        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1::uuid, 'auth.device.login_proof_verified', 'device_credential', $2::text)",
+        [row.user_id, row.credential_id],
+      );
+      return { status: "verified" as const, userId: row.user_id, credentialId: row.credential_id };
     });
   }
 }
