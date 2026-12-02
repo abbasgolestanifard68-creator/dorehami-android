@@ -111,6 +111,21 @@ export class AuthController {
     throw new UnauthorizedException({ code: "INVALID_DEVICE_PROOF", message: "The device proof is invalid, expired, already used, or belongs to another session." });
   }
 
+  @Post("device-credentials/revoke")
+  @UseGuards(AccessTokenGuard)
+  @ApiBearerAuth()
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @ApiOperation({ summary: "Revoke the current installation's registered biometric credential" })
+  async revokeDeviceCredential(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: DeviceChallengeDto })) body: DeviceChallengeDto,
+  ) {
+    const identity = request.auth!;
+    const result = await this.authService.revokeDeviceCredential(identity.userId, identity.sessionId, body.installationId);
+    if (result.status === "revoked") return { status: "credential_revoked" as const };
+    throw new UnauthorizedException({ code: "DEVICE_CREDENTIAL_NOT_FOUND", message: "No active device credential is available for this installation." });
+  }
+
   @Post("device-login/challenge")
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({ summary: "Issue an opaque, short-lived device-signature login challenge" })
