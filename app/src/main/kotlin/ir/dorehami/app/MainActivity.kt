@@ -1,6 +1,7 @@
 package ir.dorehami.app
 
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -26,6 +27,8 @@ import ir.dorehami.app.ui.RegisterScreen
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Prevent Android screenshots, screen recordings, and recent-app previews from exposing app content.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val store = SessionStore(applicationContext)
         val chatRepo = FakeChatRepository() // TODO: با پیاده‌سازی API واقعی جایگزین شود
         setContent {
