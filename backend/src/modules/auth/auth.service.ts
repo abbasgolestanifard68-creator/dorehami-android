@@ -108,6 +108,9 @@ export class AuthService {
       context.ipAddress,
       context.userAgent,
     );
+    if (session.status === 'account_locked') {
+      return { status: 'account_locked' as const, lockedUntil: session.lockedUntil };
+    }
     if (session.status !== 'created') return { status: session.status };
     return {
       status: 'authenticated' as const,
