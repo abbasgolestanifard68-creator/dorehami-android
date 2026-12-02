@@ -1,8 +1,20 @@
 import { createHash } from "node:crypto";
 import { ServiceUnavailableException } from "@nestjs/common";
 import type { OnApplicationShutdown } from "@nestjs/common";
-import type { ThrottlerStorage, ThrottlerStorageRecord } from "@nestjs/throttler";
-import type { RedisClientType } from "redis";
+import type { ThrottlerStorage } from "@nestjs/throttler";
+
+export interface RedisEvalClient {
+  eval(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown>;
+  isOpen: boolean;
+  quit(): Promise<unknown>;
+}
+
+interface ThrottlerRecord {
+  totalHits: number;
+  timeToExpire: number;
+  isBlocked: boolean;
+  timeToBlockExpire: number;
+}
 
 const SCRIPT = `
 local blockTtl = redis.call('PTTL', KEYS[2])
@@ -27,8 +39,8 @@ return { count, redis.call('PTTL', KEYS[1]), 0, 0 }
 `;
 
 export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShutdown {
-  constructor(private readonly client: RedisClientType, private readonly namespace: string) {}
-  async increment(key: string, ttl: number, limit: number, blockDuration: number, throttlerName: string): Promise<ThrottlerStorageRecord> {
+  constructor(private readonly client: RedisEvalClient, private readonly namespace: string) {}
+  async increment(key: string, ttl: number, limit: number, blockDuration: number, throttlerName: string): Promise<ThrottlerRecord> {
     const digest = createHash("sha256").update(this.namespace + ":" + throttlerName + ":" + key).digest("hex");
     try {
       const result = await this.client.eval(SCRIPT, {
