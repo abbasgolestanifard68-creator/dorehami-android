@@ -99,6 +99,32 @@ test("device public-key registration requires a session-bound one-time P-256 pro
       const persistedSession = await pool!.query("SELECT auth_method, device_credential_id FROM sessions WHERE id = $1", [deviceSession.sessionId]);
       assert.equal(persistedSession.rows[0].auth_method, "device_signature");
       assert.equal(persistedSession.rows[0].device_credential_id, secondProof.credentialId);
+
+      assert.deepEqual(
+        await credentials!.revokeCredential(userId, deviceSession.sessionId, "another-installation"),
+        { status: "not_found" },
+      );
+      assert.deepEqual(
+        await credentials!.revokeCredential(userId, deviceSession.sessionId, installationId),
+        { status: "revoked" },
+      );
+      const afterRevokeChallenge = await credentials!.createLoginChallenge(phone, installationId);
+      const afterRevokeSignature = sign("sha256", Buffer.from(afterRevokeChallenge.challenge, "base64url"), privateKey);
+      assert.deepEqual(
+        await credentials!.verifyLoginProof({
+          challengeId: afterRevokeChallenge.challengeId,
+          installationId,
+          challenge: afterRevokeChallenge.challenge,
+          signatureBase64: afterRevokeSignature.toString("base64"),
+        }),
+        { status: "invalid_proof" },
+      );
+      const revokedCredential = await pool!.query(
+        "SELECT revoked_at, revoke_reason FROM user_device_credentials WHERE id = $1",
+        [secondProof.credentialId],
+      );
+      assert.ok(revokedCredential.rows[0].revoked_at);
+      assert.equal(revokedCredential.rows[0].revoke_reason, "user_removed");
     }
   });
 });
