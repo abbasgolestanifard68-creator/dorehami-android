@@ -133,3 +133,11 @@ The HTTP password setup/login, access-token guard, refresh and logout routes exi
 - Android CI: PASS — [run 46850615967](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46850615967). Debug APK artifact ID `15588906212`, size 9,636,123 bytes, SHA-256 `ad9af811d4761d1ac6d07a37e865cb0665012eb4bb3f2bc711c65895479bfd24`, retained until 2027-03-02. It is an unsigned/debug test artifact, not a release build.
 - Backend CI also passed after the Android changes: [run 46850616029](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46850616029).
 - Still required: physical-device enrollment/login/logout/reinstall/biometric-enrollment-change tests, credential removal/recovery flow, trusted phone verification before real-user onboarding, and independent security review. Do not claim production readiness.
+
+
+## Device credential revocation — 2026-12-02
+- Added authenticated `POST /auth/device-credentials/revoke`, restricted to the active session's own installation ID. It marks that installation's public-key credential revoked and records `auth.device.credential_revoked` with reason `user_removed`.
+- Revocation does not terminate the current ordinary app session; it disables future biometric/device-signature login from that installation. The user can continue with the active session and password fallback.
+- Device login verification now acquires database locks in the shared order user → credential → challenge. Revocation uses user → session → credential. This serializes revocation against proof verification and avoids the prior mixed-order row-lock pattern.
+- PostgreSQL integration coverage checks wrong-installation rejection, successful revocation, and that a revoked credential cannot receive a usable login challenge.
+- The endpoint is implemented; the in-app profile/settings control to invoke it remains a follow-up. No remote admin revocation UI is claimed.
