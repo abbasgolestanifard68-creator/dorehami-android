@@ -36,7 +36,11 @@ class MainActivity : FragmentActivity() {
                         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                             var screen by remember { mutableStateOf(if (store.loggedIn) "home" else "login") }
                             var biometricCredentialEnabled by remember { mutableStateOf(DeviceKeyManager().hasKey()) }
-                            val done: (String, String, String) -> Unit = { a, r, n -> store.save(a, r, n); screen = "home" }
+                            val done: (String, String, String) -> Unit = { a, r, n ->
+                                store.save(a, r, n)
+                                biometricCredentialEnabled = DeviceKeyManager().hasKey()
+                                screen = "home"
+                            }
                             when (screen) {
                                 "login" -> LoginScreen(done, store.installationId) { screen = "register" }
                                 "register" -> RegisterScreen { screen = "login" }
