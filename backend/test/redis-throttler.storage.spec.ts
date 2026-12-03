@@ -57,3 +57,21 @@ test("concurrent requests across independent storage instances cannot exceed the
     await Promise.all(clients.map((client) => client.quit()));
   }
 });
+
+
+test("Redis keys do not expose raw client IP or account identifiers", async () => {
+  let capturedKeys: string[] = [];
+  const fakeClient = {
+    eval: async (_script: string, options: { keys: string[]; arguments: string[] }) => {
+      capturedKeys = options.keys;
+      return [1, 1_000, 0, 0];
+    },
+    isOpen: false,
+  } as unknown as RedisEvalClient;
+  const storage = new RedisThrottlerStorage(fakeClient, "test", "test-redis-hmac-secret-at-least-32-chars");
+  await storage.increment("203.0.113.42:+989121234567", 1_000, 5, 0, "identity");
+  assert.equal(capturedKeys.length, 2);
+  assert.ok(capturedKeys.every((key) => key.startsWith("dorehami:rate:")));
+  assert.ok(capturedKeys.every((key) => !key.includes("203.0.113.42")));
+  assert.ok(capturedKeys.every((key) => !key.includes("+989121234567")));
+});
