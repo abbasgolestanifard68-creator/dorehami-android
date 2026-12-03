@@ -39,6 +39,12 @@ object Validators {
         }
     }
 
+    /** آیا تاریخ تولد میلادی (YYYY-MM-DD) حداقل [minAge] سال قبل از [today] است. فقط برای تجربهٔ کاربر؛ سرور هم اعمال می‌کند. */
+    fun isAtLeastAge(iso: String, minAge: Int, today: LocalDate = LocalDate.now()): Boolean {
+        val birth = try { LocalDate.parse(iso) } catch (e: Exception) { return false }
+        return !birth.plusYears(minAge.toLong()).isAfter(today)
+    }
+
     /** نتیجهٔ بررسی قوانین رمز عبور؛ فقط نویسه‌های انگلیسی (ASCII) برای حرف، عدد و علامت حساب می‌شوند. */
     data class PasswordCheck(
         val longEnough: Boolean,

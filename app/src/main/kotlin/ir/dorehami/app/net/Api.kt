@@ -23,24 +23,37 @@ object Api {
     suspend fun get(path: String, token: String? = null): ApiResult = request("GET", path, null, token)
 
     private suspend fun request(method: String, path: String, body: JSONObject?, token: String?): ApiResult = withContext(Dispatchers.IO) {
+        var connection: HttpURLConnection? = null
         try {
-            val c = URL(Config.API_BASE + "/v1" + path).openConnection() as HttpURLConnection
-            c.requestMethod = method
-            c.connectTimeout = 15000
-            c.readTimeout = 20000
-            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+            connection = URL(Config.API_BASE + "/v1" + path).openConnection() as HttpURLConnection
+            connection.requestMethod = method
+            connection.connectTimeout = 15000
+            connection.readTimeout = 20000
+            connection.setRequestProperty("Accept", "application/json")
+            if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {
-                c.doOutput = true
-                c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             }
-            val status = c.responseCode
-            val text = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
+            val status = connection.responseCode
+            val text = (if (status in 200..299) connection.inputStream else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
             val json = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
-            if (status in 200..299) ApiResult.Ok(json)
-            else ApiResult.Fail(json.optString("code", "error"), json.optString("message", "خطایی رخ داد."), status)
+            if (status in 200..299) {
+                ApiResult.Ok(json)
+            } else {
+                // هم‌شکل {"error":{"code","message"}} (قرارداد مصوب) و {"code","message"}
+                val nested = json.optJSONObject("error")
+                val code = nested?.optString("code")?.takeIf { it.isNotBlank() } ?: json.optString("code", "error")
+                val message = nested?.optString("message")?.takeIf { it.isNotBlank() }
+                    ?: json.optString("message", "خطایی رخ داد.")
+                ApiResult.Fail(code, message, status)
+            }
         } catch (e: Exception) {
             ApiResult.Fail("network", "اتصال به سرور برقرار نشد.")
+        } finally {
+            connection?.disconnect()
         }
     }
 
@@ -71,7 +84,10 @@ object Api {
             return false
         }
         val t = (r as? ApiResult.Ok)?.json?.optJSONObject("tokens") ?: return false
-        store.updateTokens(t.getString("accessToken"), t.optString("refreshToken", rt))
+        val access = t.optString("accessToken")
+        val refresh = t.optString("refreshToken", rt)
+        if (access.isBlank() || refresh.isBlank()) return false
+        store.updateTokens(access, refresh)
         true
     }
 }
