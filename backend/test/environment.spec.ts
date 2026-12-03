@@ -42,3 +42,19 @@ test("Redis rate limiting requires an explicit connection URL", () => {
   const config = validateEnvironment({ RATE_LIMIT_STORAGE: "redis", REDIS_URL: "redis://localhost:6379" });
   assert.equal(config.RATE_LIMIT_STORAGE, "redis");
 });
+
+test("production Redis configuration requires a dedicated rate-limit HMAC secret", () => {
+  const base = {
+    NODE_ENV: "production",
+    DATABASE_URL: "postgresql://test",
+    RATE_LIMIT_STORAGE: "redis",
+    REDIS_URL: "rediss://redis.example.invalid:6379",
+  };
+  assert.throws(() => validateEnvironment(base), /RATE_LIMIT_KEY_SECRET must contain at least 32 characters/);
+  const config = validateEnvironment({ ...base, RATE_LIMIT_KEY_SECRET: "production-secret-value-with-32-chars-min" });
+  assert.equal(config.RATE_LIMIT_KEY_SECRET, "production-secret-value-with-32-chars-min");
+});
+
+test("short rate-limit HMAC secrets are rejected", () => {
+  assert.throws(() => validateEnvironment({ RATE_LIMIT_KEY_SECRET: "too-short" }), /at least 32 characters/);
+});
