@@ -5,7 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { createClient } from "redis";
 import { validateEnvironment } from "./config/environment";
 import { RedisThrottlerStorage, type RedisEvalClient } from "./common/security/redis-throttler.storage";
-import { getIdentityRateLimitTracker, hasIdentityRateLimitSubject } from "./common/security/identity-rate-limit-tracker";
+import { getIdentityRateLimitTracker, hasIdentityRateLimitSubject, getInstallationRateLimitTracker, hasInstallationRateLimitSubject } from "./common/security/identity-rate-limit-tracker";
 import { AuthModule } from "./modules/auth/auth.module";
 import { DatabaseModule } from "./modules/database/database.module";
 import { HealthModule } from "./modules/health/health.module";
@@ -29,6 +29,15 @@ import { AppVersionModule } from "./modules/app-version/app-version.module";
               !hasIdentityRateLimitSubject(context.switchToHttp().getRequest()),
             getTracker: (request: Record<string, unknown>) =>
               getIdentityRateLimitTracker(request, keySecret),
+          },
+          {
+            name: "installation",
+            ttl: 60_000,
+            limit: 1_000,
+            skipIf: (context: import("@nestjs/common").ExecutionContext) =>
+              !hasInstallationRateLimitSubject(context.switchToHttp().getRequest()),
+            getTracker: (request: Record<string, unknown>) =>
+              getInstallationRateLimitTracker(request, keySecret),
           },
         ];
         if (config.get<string>("RATE_LIMIT_STORAGE", "memory") === "redis") {
