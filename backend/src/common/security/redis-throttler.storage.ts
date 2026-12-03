@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { ServiceUnavailableException } from "@nestjs/common";
 import type { OnApplicationShutdown } from "@nestjs/common";
 import type { ThrottlerStorage } from "@nestjs/throttler";
@@ -39,9 +39,9 @@ return { count, redis.call('PTTL', KEYS[1]), 0, 0 }
 `;
 
 export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShutdown {
-  constructor(private readonly client: RedisEvalClient, private readonly namespace: string) {}
+  constructor(private readonly client: RedisEvalClient, private readonly namespace: string, private readonly keySecret: string) {}
   async increment(key: string, ttl: number, limit: number, blockDuration: number, throttlerName: string): Promise<ThrottlerRecord> {
-    const digest = createHash("sha256").update(this.namespace + ":" + throttlerName + ":" + key).digest("hex");
+    const digest = createHmac("sha256", this.keySecret).update(this.namespace + ":" + throttlerName + ":" + key).digest("hex");
     try {
       const result = await this.client.eval(SCRIPT, {
         keys: [`dorehami:rate:${digest}:window`, `dorehami:rate:${digest}:block`],
