@@ -18,7 +18,7 @@ The Redis adapter uses a Lua script for atomic fixed-window increment and expiry
 ## Implemented behavior (verified in CI)
 
 - Global default: 100 requests / 60 seconds.
-- Route overrides enforce independent IP, keyed identity-subject, and (where supplied) keyed installation-subject buckets for OTP request/verify, password setup/login, device credential challenge/register/revoke, device-login challenge/verify, and session refresh. Phone, challenge ID, refresh token, and onboarding grant feed the identity bucket; installation ID feeds a separate bucket. Initial budgets: OTP request 3/15m; OTP verify 5/10m; password setup 3/15m; password login 5/15m; device challenge 10/10m; credential register/revoke 3/15m; device-login challenge 10/10m; device-login verify 5/10m; refresh 30/10m.
+- Route overrides enforce independent IP, keyed identity-subject, and (where supplied) keyed installation-subject buckets for OTP request/verify, password setup/login, device credential challenge/register/revoke, device-login challenge/verify, and session refresh. Phone, challenge ID, refresh token, and onboarding grant feed the identity bucket; installation ID feeds a separate bucket. Authenticated device-credential and logout endpoints also run an account-ID quota guard after successful access-token authentication. Initial budgets: OTP request 3/15m; OTP verify 5/10m; password setup 3/15m; password login 5/15m; device challenge 10/10m; credential register/revoke 3/15m; device-login challenge 10/10m; device-login verify 5/10m; refresh 30/10m.
 - Identity subjects (phone, challenge ID, refresh token, onboarding grant) and installation IDs are independently converted to HMAC-SHA256 trackers using `RATE_LIMIT_KEY_SECRET`; Redis storage also HMACs every final key, including IP-based keys. Raw IPs, phone numbers, tokens, challenge IDs, and installation IDs are not stored in Redis key names. Production requires a secret of at least 32 characters. The CI secret is test-only.
 - Redis keys are SHA-256 pseudonymized and namespaced; raw IP/account/device identifiers are not written into key names.
 - Redis increments and TTL assignment are atomic through Lua.
@@ -31,8 +31,8 @@ These checks establish adapter compatibility and build/test success. They do not
 
 ## Known gaps — do not treat as production-ready
 
-1. Identity tracker uses phone, challenge ID, refresh token, or onboarding grant as the identity dimension; installation ID is enforced in a separate independent bucket. It does not yet resolve authenticated user IDs from the session guard, because the global throttler guard executes before route-level access-token guards. Authenticated account-level quotas need a dedicated guard-order design.
-2. The current design enforces IP + one identity-subject bucket + a separate installation bucket where an installation ID is supplied. It does not yet enforce a stable database user ID dimension across authenticated endpoints.
+1. Request-body identity buckets use phone, challenge ID, refresh token, or onboarding grant; installation ID is enforced independently. Authenticated device-credential and logout endpoints additionally use a stable database user ID bucket in a route guard ordered after AccessTokenGuard.
+2. Other authenticated endpoints added later must explicitly opt into AccountRateLimitGuard after AccessTokenGuard; the global IP limiter alone does not provide stable user-ID quotas.
 3. Redis readiness/health telemetry, TLS/ACL secret provisioning, network isolation, connection bounds, secret rotation, and operational alerting remain deployment tasks.
 4. The current Redis outage behavior is global fail-closed when Redis storage is selected, including ordinary routes. A narrower route-specific availability policy requires explicit design and tests.
 5. Trusted proxy configuration must match the actual ingress topology, and direct access that bypasses ingress must be blocked at deployment/network level.
