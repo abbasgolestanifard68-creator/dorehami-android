@@ -23,7 +23,7 @@ export class AuthController {
   constructor(@Inject(AuthService) private readonly authService: AuthService) {}
 
   @Post("otp/request")
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 } })
   @ApiOperation({ summary: "Request a one-time phone verification code" })
   @ApiResponse({ status: 503, description: "OTP provider is not configured; no code is sent." })
   requestOtp(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: RequestOtpDto })) body: RequestOtpDto) {
@@ -31,7 +31,7 @@ export class AuthController {
   }
 
   @Post("otp/verify")
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 5, ttl: 10 * 60_000 } })
   @ApiOperation({ summary: "Verify a one-time phone code" })
   @ApiResponse({ status: 503, description: "OTP verification is not configured; no session is created." })
   verifyOtp(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: VerifyOtpDto })) body: VerifyOtpDto) {
@@ -40,7 +40,7 @@ export class AuthController {
 
 
   @Post("password/setup")
-  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Throttle({ default: { limit: 3, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 } })
   @ApiOperation({ summary: "Set a password using a single-use phone-verification onboarding grant" })
   async passwordSetup(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: PasswordSetupDto })) body: PasswordSetupDto,
@@ -54,7 +54,7 @@ export class AuthController {
   }
 
   @Post("password/login")
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 5, ttl: 15 * 60_000 } })
   @ApiOperation({ summary: "Sign in with a previously configured password" })
   async passwordLogin(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: PasswordLoginDto })) body: PasswordLoginDto,
@@ -84,7 +84,7 @@ export class AuthController {
   @Post("device-credentials/challenge")
   @UseGuards(AccessTokenGuard)
   @ApiBearerAuth()
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 10, ttl: 10 * 60_000 } })
   @ApiOperation({ summary: "Issue a short-lived challenge to register this installation's public key" })
   async deviceCredentialChallenge(
     @Req() request: AuthenticatedRequest,
@@ -99,7 +99,7 @@ export class AuthController {
   @Post("device-credentials/register")
   @UseGuards(AccessTokenGuard)
   @ApiBearerAuth()
-  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Throttle({ default: { limit: 3, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 } })
   @ApiOperation({ summary: "Register a device public key after proof of private-key possession" })
   async registerDeviceCredential(
     @Req() request: AuthenticatedRequest,
@@ -114,7 +114,7 @@ export class AuthController {
   @Post("device-credentials/revoke")
   @UseGuards(AccessTokenGuard)
   @ApiBearerAuth()
-  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Throttle({ default: { limit: 3, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 } })
   @ApiOperation({ summary: "Revoke the current installation's registered biometric credential" })
   async revokeDeviceCredential(
     @Req() request: AuthenticatedRequest,
@@ -127,7 +127,7 @@ export class AuthController {
   }
 
   @Post("device-login/challenge")
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 10, ttl: 10 * 60_000 } })
   @ApiOperation({ summary: "Issue an opaque, short-lived device-signature login challenge" })
   deviceLoginChallenge(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: DeviceLoginChallengeDto })) body: DeviceLoginChallengeDto,
@@ -136,7 +136,7 @@ export class AuthController {
   }
 
   @Post("device-login/verify")
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 5, ttl: 10 * 60_000 } })
   @ApiOperation({ summary: "Verify a one-time device signature and create a session" })
   async verifyDeviceLogin(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: VerifyDeviceLoginDto })) body: VerifyDeviceLoginDto,
@@ -161,7 +161,7 @@ export class AuthController {
   }
 
   @Post("session/refresh")
-  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Throttle({ default: { limit: 10, ttl: 60_000 }, identity: { limit: 30, ttl: 10 * 60_000 } })
   @ApiOperation({ summary: "Rotate a refresh token and issue a new access token" })
   async refresh(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: RefreshSessionDto })) body: RefreshSessionDto,
