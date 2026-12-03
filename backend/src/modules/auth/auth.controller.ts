@@ -16,6 +16,7 @@ import { DeviceChallengeDto } from "./dto/device-challenge.dto";
 import { RegisterDeviceCredentialDto } from "./dto/register-device-credential.dto";
 import { DeviceLoginChallengeDto } from "./dto/device-login-challenge.dto";
 import { VerifyDeviceLoginDto } from "./dto/verify-device-login.dto";
+import { AccountRateLimitGuard, AccountThrottle } from "../../common/security/account-rate-limit.guard";
 
 @ApiTags("Authentication")
 @Controller("auth")
@@ -82,7 +83,8 @@ export class AuthController {
   }
 
   @Post("device-credentials/challenge")
-  @UseGuards(AccessTokenGuard)
+  @UseGuards(AccessTokenGuard, AccountRateLimitGuard)
+  @AccountThrottle({ limit: 10, ttl: 10 * 60_000 })
   @ApiBearerAuth()
   @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 10, ttl: 10 * 60_000 }, installation: { limit: 10, ttl: 10 * 60_000 } })
   @ApiOperation({ summary: "Issue a short-lived challenge to register this installation's public key" })
@@ -97,7 +99,8 @@ export class AuthController {
   }
 
   @Post("device-credentials/register")
-  @UseGuards(AccessTokenGuard)
+  @UseGuards(AccessTokenGuard, AccountRateLimitGuard)
+  @AccountThrottle({ limit: 3, ttl: 15 * 60_000 })
   @ApiBearerAuth()
   @Throttle({ default: { limit: 3, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 }, installation: { limit: 3, ttl: 15 * 60_000 } })
   @ApiOperation({ summary: "Register a device public key after proof of private-key possession" })
@@ -112,7 +115,8 @@ export class AuthController {
   }
 
   @Post("device-credentials/revoke")
-  @UseGuards(AccessTokenGuard)
+  @UseGuards(AccessTokenGuard, AccountRateLimitGuard)
+  @AccountThrottle({ limit: 3, ttl: 15 * 60_000 })
   @ApiBearerAuth()
   @Throttle({ default: { limit: 3, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 }, installation: { limit: 3, ttl: 15 * 60_000 } })
   @ApiOperation({ summary: "Revoke the current installation's registered biometric credential" })
@@ -179,7 +183,8 @@ export class AuthController {
   }
 
   @Post("session/logout")
-  @UseGuards(AccessTokenGuard)
+  @UseGuards(AccessTokenGuard, AccountRateLimitGuard)
+  @AccountThrottle({ limit: 10, ttl: 10 * 60_000 })
   @ApiBearerAuth()
   @ApiOperation({ summary: "Revoke the current authenticated session" })
   async logout(@Req() request: AuthenticatedRequest) {
