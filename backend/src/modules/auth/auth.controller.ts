@@ -23,7 +23,7 @@ export class AuthController {
   constructor(@Inject(AuthService) private readonly authService: AuthService) {}
 
   @Post("otp/request")
-  @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 } })
+  @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 }, installation: { limit: 3, ttl: 15 * 60_000 } })
   @ApiOperation({ summary: "Request a one-time phone verification code" })
   @ApiResponse({ status: 503, description: "OTP provider is not configured; no code is sent." })
   requestOtp(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: RequestOtpDto })) body: RequestOtpDto) {
