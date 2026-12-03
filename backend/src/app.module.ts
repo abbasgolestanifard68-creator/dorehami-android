@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { createClient } from "redis";
 import { validateEnvironment } from "./config/environment";
 import { RedisThrottlerStorage, type RedisEvalClient } from "./common/security/redis-throttler.storage";
+import { getIdentityRateLimitTracker, hasIdentityRateLimitSubject } from "./common/security/identity-rate-limit-tracker";
 import { AuthModule } from "./modules/auth/auth.module";
 import { DatabaseModule } from "./modules/database/database.module";
 import { HealthModule } from "./modules/health/health.module";
@@ -17,16 +18,29 @@ import { AppVersionModule } from "./modules/app-version/app-version.module";
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: async (config: ConfigService) => {
+        const keySecret = config.getOrThrow<string>("RATE_LIMIT_KEY_SECRET");
+        const throttlers = [
+          { name: "default", ttl: 60_000, limit: 100 },
+          {
+            name: "identity",
+            ttl: 60_000,
+            limit: 1_000,
+            skipIf: (context: import("@nestjs/common").ExecutionContext) =>
+              !hasIdentityRateLimitSubject(context.switchToHttp().getRequest()),
+            getTracker: (request: Record<string, unknown>) =>
+              getIdentityRateLimitTracker(request, keySecret),
+          },
+        ];
         if (config.get<string>("RATE_LIMIT_STORAGE", "memory") === "redis") {
           const client = createClient({ url: config.getOrThrow<string>("REDIS_URL") });
           client.on("error", () => undefined);
           await client.connect();
           return {
-            throttlers: [{ name: "default", ttl: 60_000, limit: 100 }],
+            throttlers,
             storage: new RedisThrottlerStorage(client as unknown as RedisEvalClient, config.get<string>("NODE_ENV", "development")),
           };
         }
-        return { throttlers: [{ name: "default", ttl: 60_000, limit: 100 }] };
+        return { throttlers };
       },
     }),
     DatabaseModule,
