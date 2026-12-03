@@ -10,7 +10,8 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Reflector } from "@nestjs/core";
-import { getStorageToken, ThrottlerStorage } from "@nestjs/throttler";
+import { getStorageToken } from "@nestjs/throttler";
+import type { ThrottlerStorage } from "@nestjs/throttler";
 import { getAccountRateLimitTracker } from "./identity-rate-limit-tracker";
 
 const ACCOUNT_RATE_LIMIT_POLICY = "dorehami:account-rate-limit-policy";
