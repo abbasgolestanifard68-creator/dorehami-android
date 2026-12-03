@@ -12,6 +12,7 @@ export interface AppEnvironment extends Record<string, unknown> {
   ANDROID_STORE_URL: string;
   IOS_STORE_URL: string;
   RATE_LIMIT_STORAGE: "memory" | "redis";
+  RATE_LIMIT_KEY_SECRET: string;
   REDIS_URL?: string;
 }
 
@@ -45,6 +46,11 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
   const redisUrl = typeof input.REDIS_URL === "string" && input.REDIS_URL.trim() ? input.REDIS_URL.trim() : undefined;
   if (rateLimitStorage === "redis" && !redisUrl) throw new Error("REDIS_URL is required when RATE_LIMIT_STORAGE=redis");
   if (nodeEnv === "production" && rateLimitStorage !== "redis") throw new Error("Production requires RATE_LIMIT_STORAGE=redis");
+  const configuredRateLimitSecret = typeof input.RATE_LIMIT_KEY_SECRET === "string" && input.RATE_LIMIT_KEY_SECRET.trim()
+    ? input.RATE_LIMIT_KEY_SECRET.trim()
+    : undefined;
+  const rateLimitKeySecret = configuredRateLimitSecret ?? (nodeEnv === "production" ? undefined : "local-only-rate-limit-key-secret-do-not-use-in-production");
+  if (!rateLimitKeySecret || rateLimitKeySecret.length < 32) throw new Error("RATE_LIMIT_KEY_SECRET must contain at least 32 characters");
   const minimumVersion = assertVersion(input.MIN_SUPPORTED_APP_VERSION, "MIN_SUPPORTED_APP_VERSION");
   const latestVersion = assertVersion(input.LATEST_APP_VERSION, "LATEST_APP_VERSION");
   const minimumParts = minimumVersion.split(".").map(Number);
@@ -69,6 +75,7 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
     ANDROID_STORE_URL: typeof input.ANDROID_STORE_URL === "string" ? input.ANDROID_STORE_URL : "",
     IOS_STORE_URL: typeof input.IOS_STORE_URL === "string" ? input.IOS_STORE_URL : "",
     RATE_LIMIT_STORAGE: rateLimitStorage as AppEnvironment["RATE_LIMIT_STORAGE"],
+    RATE_LIMIT_KEY_SECRET: rateLimitKeySecret,
     REDIS_URL: redisUrl,
   };
 }
