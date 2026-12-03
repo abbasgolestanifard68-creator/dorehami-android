@@ -40,3 +40,9 @@ export function getInstallationRateLimitTracker(request: RateLimitRequest, secre
   if (typeof value !== "string" || !value.trim()) throw new Error("Installation rate-limit tracker requested without an installation ID");
   return keyedSubject(value, "installationId", secret);
 }
+
+/** Stable account-level subject used only after AccessTokenGuard has authenticated the request. */
+export function getAccountRateLimitTracker(userId: string, secret: string): string {
+  if (!userId.trim()) throw new Error("Account rate-limit tracker requires an authenticated user ID");
+  return keyedSubject(userId, "authenticatedUserId", secret);
+}
