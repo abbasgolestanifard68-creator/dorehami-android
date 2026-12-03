@@ -50,6 +50,7 @@ jobs:
       DATABASE_URL: postgresql://dorehami:test-only-password@localhost:5432/dorehami_test
       NODE_ENV: test
       REDIS_URL: redis://localhost:6379
+      RATE_LIMIT_KEY_SECRET: ci-only-test-secret-do-not-use-in-production
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
