@@ -184,6 +184,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                     id, { id = it },
                     label = { Text("شماره موبایل") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -324,7 +325,10 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
 @Composable
 fun RegisterScreen(onBack: () -> Unit) {
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
