@@ -46,7 +46,7 @@ import { AppVersionModule } from "./modules/app-version/app-version.module";
           await client.connect();
           return {
             throttlers,
-            storage: new RedisThrottlerStorage(client as unknown as RedisEvalClient, config.get<string>("NODE_ENV", "development")),
+            storage: new RedisThrottlerStorage(client as unknown as RedisEvalClient, config.get<string>("NODE_ENV", "development"), keySecret),
           };
         }
         return { throttlers };
