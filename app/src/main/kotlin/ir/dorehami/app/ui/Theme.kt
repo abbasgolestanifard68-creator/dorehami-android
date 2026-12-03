@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 
-// هویت بصری دورهمی: زمردی، سرمه‌ای و زمینه‌های روشن
+// هویت بصری دورهمی: زمردی، سرمه‌ای و زمینه‌های روشن؛ طلایی فقط برای تأکیدهای محدود
 val Emerald = Color(0xFF168A63)
 val EmeraldDark = Color(0xFF116149)
 val EmeraldSoft = Color(0xFFE7F5EF)
@@ -24,6 +24,7 @@ val AppBackground = Color(0xFFF5F8F6)
 val SurfaceSoft = Color(0xFFEEF3F0)
 val TextMuted = Color(0xFF718078)
 val BorderSoft = Color(0xFFE2EAE5)
+val Gold = Color(0xFFC9A96E)
 val Danger = Color(0xFFD94B4B)
 
 private val Light = lightColorScheme(
@@ -33,6 +34,7 @@ private val Light = lightColorScheme(
     onPrimaryContainer = EmeraldDark,
     secondary = Navy,
     onSecondary = White,
+    tertiary = Gold,
     background = AppBackground,
     onBackground = Navy,
     surface = White,
@@ -50,6 +52,7 @@ private val Dark = darkColorScheme(
     onPrimaryContainer = Color(0xFFD5F4E6),
     secondary = Color(0xFFB7C8E2),
     onSecondary = DeepNavy,
+    tertiary = Gold,
     background = Color(0xFF0D192B),
     onBackground = Color(0xFFF3F7F5),
     surface = Color(0xFF14243B),
