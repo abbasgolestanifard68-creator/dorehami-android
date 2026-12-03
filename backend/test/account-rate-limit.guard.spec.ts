@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HttpException } from "@nestjs/common";
 import { AccountRateLimitGuard, type AccountRateLimitPolicy } from "../src/common/security/account-rate-limit.guard";
-import { ThrottlerStorage } from "@nestjs/throttler";
-import { ConfigService } from "@nestjs/config";
-import { Reflector } from "@nestjs/core";
+import type { ThrottlerStorage } from "@nestjs/throttler";
+import type { ConfigService } from "@nestjs/config";
+import type { Reflector } from "@nestjs/core";
 
 function makeContext(userId: string | undefined, ip: string) {
   const handler = function protectedAction() {};
