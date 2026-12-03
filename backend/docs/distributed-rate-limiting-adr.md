@@ -1,6 +1,6 @@
 # ADR: Distributed API Rate Limiting
 
-- Status: Partially implemented; production rollout blocked pending identity-aware policies and operational hardening
+- Status: Identity-aware IP + operation-subject throttling implemented on feature branch; production rollout blocked pending further review and operational hardening
 - Date: 2026-12-03
 - Scope: NestJS API foundation
 - Branch: `codex/password-lockout-session-foundation-2026-11-30`
@@ -18,7 +18,8 @@ The Redis adapter uses a Lua script for atomic fixed-window increment and expiry
 ## Implemented behavior (verified in CI)
 
 - Global default: 100 requests / 60 seconds.
-- Route overrides exist for OTP request/verify (5/min), password setup (3/min), password login (5/min), device credential challenge (5/min), device credential register/revoke (3/min), device-login challenge/verify (5/min), and session refresh (10/min).
+- Route overrides enforce separate IP and keyed identity-subject buckets for OTP request/verify, password setup/login, device credential challenge/register/revoke, device-login challenge/verify, and session refresh. Initial identity budgets: OTP request 3/15m; OTP verify 5/10m; password setup 3/15m; password login 5/15m; device challenge 10/10m; credential register/revoke 3/15m; device-login challenge 10/10m; device-login verify 5/10m; refresh 30/10m.
+- Identity subjects (phone, challenge ID, refresh token, onboarding grant, installation ID) are converted to HMAC-SHA256 trackers using `RATE_LIMIT_KEY_SECRET`; raw values are not stored in Redis keys. Production requires a secret of at least 32 characters. The CI secret is test-only.
 - Redis keys are SHA-256 pseudonymized and namespaced; raw IP/account/device identifiers are not written into key names.
 - Redis increments and TTL assignment are atomic through Lua.
 - Redis storage errors fail closed with controlled HTTP 503 `RATE_LIMITER_UNAVAILABLE`; no local-memory fallback occurs after Redis has been selected.
@@ -30,9 +31,9 @@ These checks establish adapter compatibility and build/test success. They do not
 
 ## Known gaps — do not treat as production-ready
 
-1. Current NestJS tracker is still IP-oriented. Authenticated account/session IDs, normalized phone identifiers, challenge IDs, and installation IDs are not yet independently enforced as quota dimensions.
-2. Current route overrides are initial per-minute guard settings, not the longer operation-specific policies in the target matrix below.
-3. Redis readiness/health telemetry, TLS/ACL secret provisioning, network isolation, connection bounds, and operational alerting remain deployment tasks.
+1. Identity tracker uses the strongest available subject in the request body. It does not yet resolve authenticated user IDs from the session guard, because the global throttler guard executes before route-level access-token guards. Authenticated account-level quotas need a dedicated guard-order design.
+2. The current tracker uses one subject bucket per route (for example phone on login, challenge ID on challenge verification, installation ID on credential management); it does not yet enforce multiple independent identity dimensions on a single route.
+3. Redis readiness/health telemetry, TLS/ACL secret provisioning, network isolation, connection bounds, secret rotation, and operational alerting remain deployment tasks.
 4. The current Redis outage behavior is global fail-closed when Redis storage is selected, including ordinary routes. A narrower route-specific availability policy requires explicit design and tests.
 5. Trusted proxy configuration must match the actual ingress topology, and direct access that bypasses ingress must be blocked at deployment/network level.
 
