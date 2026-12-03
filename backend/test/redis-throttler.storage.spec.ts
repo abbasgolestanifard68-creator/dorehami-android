@@ -13,8 +13,8 @@ test("independent storage instances share one atomic Redis quota", { skip: !proc
   await Promise.all([firstClient.connect(), secondClient.connect()]);
   try {
     const namespace = "test-" + randomUUID();
-    const first = new RedisThrottlerStorage(firstClient as unknown as RedisEvalClient, namespace);
-    const second = new RedisThrottlerStorage(secondClient as unknown as RedisEvalClient, namespace);
+    const first = new RedisThrottlerStorage(firstClient as unknown as RedisEvalClient, namespace, "test-redis-hmac-secret-at-least-32-chars");
+    const second = new RedisThrottlerStorage(secondClient as unknown as RedisEvalClient, namespace, "test-redis-hmac-secret-at-least-32-chars");
     const firstHit = await first.increment("shared-ip", 30_000, 1, 0, "default");
     const secondHit = await second.increment("shared-ip", 30_000, 1, 0, "default");
     assert.equal(firstHit.isBlocked, false);
@@ -31,7 +31,7 @@ test("Redis errors fail closed with a controlled 503", async () => {
     eval: async () => { throw new Error("connection refused"); },
     isOpen: false,
   } as unknown as RedisEvalClient;
-  const storage = new RedisThrottlerStorage(failingClient, "test");
+  const storage = new RedisThrottlerStorage(failingClient, "test", "test-redis-hmac-secret-at-least-32-chars");
   await assert.rejects(
     storage.increment("sensitive-key", 1_000, 1, 0, "default"),
     (error: unknown) => error instanceof ServiceUnavailableException && error.getStatus() === 503,
@@ -44,7 +44,7 @@ test("concurrent requests across independent storage instances cannot exceed the
   await Promise.all(clients.map((client) => client.connect()));
   try {
     const namespace = "concurrent-test-" + randomUUID();
-    const storages = clients.map((client) => new RedisThrottlerStorage(client as unknown as RedisEvalClient, namespace));
+    const storages = clients.map((client) => new RedisThrottlerStorage(client as unknown as RedisEvalClient, namespace, "test-redis-hmac-secret-at-least-32-chars"));
     const results = await Promise.all(
       Array.from({ length: 24 }, (_, index) =>
         storages[index % storages.length].increment("shared-client", 30_000, 4, 0, "default"),
