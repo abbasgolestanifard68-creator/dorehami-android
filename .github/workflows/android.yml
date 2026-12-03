@@ -1,7 +1,16 @@
 name: Build debug APK
+
 on:
   push:
+    paths:
+      - 'app/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'app/**'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest

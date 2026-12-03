@@ -72,3 +72,24 @@ test("readiness endpoint reflects PostgreSQL connectivity", async () => {
     assert.equal(response.body.error.code, "DATABASE_NOT_CONFIGURED");
   }
 });
+
+test("password login rejects malformed input before database access", async () => {
+  const response = await request(app.getHttpServer())
+    .post("/v1/auth/password/login")
+    .send({ phone: "123", password: "short", installationId: "device-123456" })
+    .expect(400);
+  assert.equal(response.body.error.code, "VALIDATION_ERROR");
+});
+
+test("password setup rejects malformed or mismatched credentials at the HTTP boundary", async () => {
+  const response = await request(app.getHttpServer())
+    .post("/v1/auth/password/setup")
+    .send({
+      onboardingToken: "short",
+      password: "a-secure-password",
+      passwordConfirmation: "a-different-password",
+      installationId: "device-123456",
+    })
+    .expect(400);
+  assert.equal(response.body.error.code, "VALIDATION_ERROR");
+});

@@ -1,6 +1,6 @@
 import { Inject, Injectable, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { Pool } from "pg";
+import { Pool, PoolClient } from "pg";
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
@@ -19,6 +19,22 @@ export class DatabaseService implements OnModuleDestroy {
 
   get isConfigured(): boolean {
     return this.pool !== null;
+  }
+
+  async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+    if (!this.pool) throw new ServiceUnavailableException({ code: "DATABASE_NOT_CONFIGURED", message: "Database is not configured." });
+    const client = await this.pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await work(client);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async checkReadiness(): Promise<{ database: "ok" }> {
