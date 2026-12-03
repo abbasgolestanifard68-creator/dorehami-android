@@ -80,3 +80,14 @@ The OTP policies remain dormant until a real phone-verification provider is sepa
 5. Consider Production only after trusted phone verification, physical Android tests, independent security review, and explicit deployment approval.
 
 No Redis server, credentials, production configuration, or deployment is created by this ADR.
+
+## Verification record — 2026-12-03, identity + installation + authenticated account quotas
+
+- Feature branch commit verified: `a478a19d92f80edfbaef1e706305cb0ed4fea23b`.
+- Backend CI: PASS — [run 47067145383](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/47067145383).
+- Pull-request backend CI: PASS — [run 47067154291](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/47067154291).
+- Backend checks: clean reproducible dependency installation, migrations applied twice, identity schema check, TypeScript typecheck, **64 tests passed / 0 failed / 0 skipped**, and NestJS production build.
+- Redis 7 and PostgreSQL 16 were active service containers during the backend test run. Tests covered cross-connection atomic Redis quotas, concurrent quota enforcement, controlled 503 outage behavior, HMAC key privacy, identity/installation tracker separation, and post-auth account quota behavior.
+- Android CI: PASS — [run 47067154384](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/47067154384). Debug APK artifact ID `15699823099`, size 9,662,556 bytes, retained until 2027-03-03. It is an unsigned/debug artifact, not a release APK.
+- PR #30 remains open, Draft, unmerged. `main` remains unchanged. No Production deployment was performed.
+- Remaining: account-ID quotas must be explicitly applied to any future authenticated endpoints; refresh currently uses the refresh-token subject rather than a database-resolved session/account subject. Redis TLS/ACL/network/rotation and readiness telemetry remain deployment hardening tasks. Physical Android testing, trusted phone verification, and independent security review remain open.
