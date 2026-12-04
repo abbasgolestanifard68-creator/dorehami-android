@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS chat_attachments (
   expired_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK (first_viewed_at IS NULL OR message_id IS NOT NULL),
-  CHECK (expired_at IS NULL OR expires_at IS NOT NULL)
+  CHECK (expired_at IS NULL OR expires_at IS NOT NULL),
+  CHECK (scan_status <> 'clean' OR object_version_id IS NOT NULL)
 );
 
 CREATE INDEX IF NOT EXISTS idx_chat_attachments_expiry
@@ -39,6 +40,11 @@ DECLARE
   v_message_sender uuid;
   v_sent_at timestamptz;
 BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.message_id IS NOT NULL AND NEW.message_id IS DISTINCT FROM OLD.message_id THEN
+    RAISE EXCEPTION 'attachment cannot be reassigned to another message'
+      USING ERRCODE = '23514';
+  END IF;
+
   IF NEW.message_id IS NULL THEN
     RETURN NEW;
   END IF;
