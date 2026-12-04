@@ -40,7 +40,7 @@ export class ReportEvidenceScanWorker implements OnModuleInit,OnModuleDestroy {
     try{
       const claimed=await this.db.transaction(async client=>{
         const result=await client.query(
-          "SELECT id,object_key,content_type,expected_size_bytes FROM report_evidence WHERE (status='pending_scan' AND next_scan_at<=now()) OR (status='scanning' AND scanning_started_at<now()-interval '10 minutes') ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
+          "SELECT id,object_key,object_version_id,content_type,expected_size_bytes FROM report_evidence WHERE (status='pending_scan' AND next_scan_at<=now()) OR (status='scanning' AND scanning_started_at<now()-interval '10 minutes') ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
         );
         if(!result.rowCount)return null;
         const row=result.rows[0];
@@ -49,7 +49,8 @@ export class ReportEvidenceScanWorker implements OnModuleInit,OnModuleDestroy {
       });
       if(!claimed)return;
       try{
-        const bytes=await this.storage.getObjectBytes(claimed.object_key);
+        if(!claimed.object_version_id) throw new Error("Evidence object version was not pinned");
+        const bytes=await this.storage.getObjectBytes(claimed.object_key,claimed.object_version_id);
         if(bytes.length!==Number(claimed.expected_size_bytes)){
           await this.db.transaction(client=>client.query(
             "UPDATE report_evidence SET status='rejected',scanned_at=now(),scan_result='size_mismatch',scanning_started_at=NULL,last_scan_error='Uploaded object size changed after verification' WHERE id=$1 AND status='scanning'",
