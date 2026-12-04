@@ -76,6 +76,14 @@ export class SupportSafetyService {
     return result.rows;
   }
 
+  async listMyDecisions(userId:string) {
+    const result=await this.db.transaction(client=>client.query(
+      "SELECT d.id AS decision_id,d.outcome,d.reason,d.confirmed_violation_count,d.restriction_until,r.category,r.reviewed_at FROM moderation_decisions d JOIN user_reports r ON r.id=d.report_id WHERE r.reported_user_id=$1 AND d.outcome='confirmed' ORDER BY d.created_at DESC LIMIT 100",
+      [userId],
+    ));
+    return result.rows;
+  }
+
   private async requireStaff(userId:string,roles:StaffRole[]) {
     const result=await this.db.transaction(client=>client.query(
       "SELECT role FROM support_staff WHERE user_id=$1 AND active=true",[userId],
@@ -145,7 +153,7 @@ export class SupportSafetyService {
   async appeal(userId:string,decisionId:string,explanation:string) {
     return this.db.transaction(async client=>{
       const decision=await client.query(
-        "SELECT d.id,r.reported_user_id FROM moderation_decisions d JOIN user_reports r ON r.id=d.report_id WHERE d.id=$1 AND d.outcome='confirmed'",[decisionId],
+        "SELECT d.id,r.reported_user_id FROM moderation_decisions d JOIN user_reports r ON r.id=d.report_id WHERE d.id=$1 AND d.outcome='confirmed' AND NOT EXISTS (SELECT 1 FROM moderation_appeals a WHERE a.decision_id=d.id AND a.status='overturned')",[decisionId],
       );
       if(!decision.rowCount || decision.rows[0].reported_user_id!==userId) throw new NotFoundException({code:"DECISION_NOT_FOUND"});
       const result=await client.query("INSERT INTO moderation_appeals(decision_id,appellant_user_id,explanation) VALUES($1,$2,$3) ON CONFLICT(decision_id,appellant_user_id) DO NOTHING RETURNING id,status,created_at",[decisionId,userId,explanation.trim()]);
