@@ -92,6 +92,18 @@ export class SupportSafetyService {
     return role;
   }
 
+  async staffCapabilities(staffId:string) {
+    const role=await this.requireStaff(staffId,["support_agent","moderator","owner"]);
+    return {
+      role,
+      canReplyToSupport:true,
+      canSendModerationNotices:true,
+      canReviewReports:role==="moderator"||role==="owner",
+      canReviewAppeals:role==="moderator"||role==="owner",
+      canManageStaff:role==="owner",
+    };
+  }
+
   async staffTicketQueue(staffId:string) {
     await this.requireStaff(staffId,["support_agent","moderator","owner"]);
     const result=await this.db.transaction(client=>client.query(
