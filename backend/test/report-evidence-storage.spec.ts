@@ -101,8 +101,8 @@ test("version deletion signs the exact object version and refuses unversioned de
     const scope=amzDate.slice(0,8)+"/us-east-1/s3/aws4_request";
     const payloadHash=sha256("");
     const signedNames=["host","x-amz-content-sha256","x-amz-date"];
-    const canonicalHeaders="host:objects.example.test\\n"+"x-amz-content-sha256:"+payloadHash+"\\n"+"x-amz-date:"+amzDate+"\\n";
-    const canonicalRequest="DELETE\\n"+url.pathname+"\\nversionId="+encodeURIComponent("version/with+symbols")+"\\n"+canonicalHeaders+signedNames.join(";")+"\\n"+payloadHash;
+    const canonicalHeaders="host:objects.example.test\n"+"x-amz-content-sha256:"+payloadHash+"\n"+"x-amz-date:"+amzDate+"\n";
+    const canonicalRequest="DELETE\n"+url.pathname+"\nversionId="+encodeURIComponent("version/with+symbols")+"\n"+canonicalHeaders+signedNames.join(";")+"\n"+payloadHash;
     const expected=expectedSigV4("test-secret",amzDate.slice(0,8),"us-east-1",amzDate,scope,canonicalRequest);
     assert.equal(headers.Authorization,"AWS4-HMAC-SHA256 Credential=test-access/"+scope+", SignedHeaders="+signedNames.join(";")+", Signature="+expected);
   } finally {
