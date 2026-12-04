@@ -274,21 +274,32 @@ export class SupportSafetyService {
     });
   }
 
+  private parseTicketCursor(after?:string):{createdAt:string|null;id:string|null} {
+    if(!after) return {createdAt:null,id:null};
+    const parts=after.split("|");
+    if(parts.length!==2 || Number.isNaN(Date.parse(parts[0])) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parts[1])) {
+      throw new BadRequestException({code:"INVALID_STREAM_CURSOR"});
+    }
+    return {createdAt:parts[0],id:parts[1]};
+  }
+
   async ticketUpdates(userId:string,ticketId:string,after?:string) {
+    const cursor=this.parseTicketCursor(after);
     return this.db.transaction(async client=>{
       const ticket=await client.query("SELECT id FROM support_tickets WHERE id=$1 AND user_id=$2",[ticketId,userId]);
       if(!ticket.rowCount) throw new NotFoundException({code:"TICKET_NOT_FOUND"});
-      const result=await client.query("SELECT id,author_role,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 AND created_at>=COALESCE($2::timestamptz,'epoch'::timestamptz) ORDER BY created_at,id LIMIT 100",[ticketId,after??null]);
+      const result=await client.query("SELECT id,author_role,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 AND ($2::timestamptz IS NULL OR (created_at,id)>($2::timestamptz,$3::uuid)) ORDER BY created_at,id LIMIT 100",[ticketId,cursor.createdAt,cursor.id]);
       return result.rows;
     });
   }
 
   async staffTicketUpdates(staffId:string,ticketId:string,after?:string) {
     await this.requireStaff(staffId,["support_agent","moderator","owner"]);
+    const cursor=this.parseTicketCursor(after);
     return this.db.transaction(async client=>{
       const ticket=await client.query("SELECT id FROM support_tickets WHERE id=$1",[ticketId]);
       if(!ticket.rowCount) throw new NotFoundException({code:"TICKET_NOT_FOUND"});
-      const result=await client.query("SELECT id,author_role,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 AND created_at>=COALESCE($2::timestamptz,'epoch'::timestamptz) ORDER BY created_at,id LIMIT 100",[ticketId,after??null]);
+      const result=await client.query("SELECT id,author_role,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 AND ($2::timestamptz IS NULL OR (created_at,id)>($2::timestamptz,$3::uuid)) ORDER BY created_at,id LIMIT 100",[ticketId,cursor.createdAt,cursor.id]);
       return result.rows;
     });
   }
