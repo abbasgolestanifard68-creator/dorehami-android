@@ -74,16 +74,20 @@ export class SupportSafetyService {
   async createEvidenceUpload(userId:string,reportId:string,input:{contentType:string;sizeBytes:number}) {
     const allowed=["image/jpeg","image/png","image/webp","application/pdf"];
     if(!allowed.includes(input.contentType) || !Number.isInteger(input.sizeBytes) || input.sizeBytes<1 || input.sizeBytes>10*1024*1024) throw new BadRequestException({code:"INVALID_EVIDENCE_FILE"});
-    const report=await this.db.transaction(client=>client.query("SELECT id FROM user_reports WHERE id=$1 AND reporter_user_id=$2",[reportId,userId]));
-    if(!report.rowCount) throw new NotFoundException({code:"REPORT_NOT_FOUND"});
-    const evidenceId=randomUUID();
-    const objectKey="quarantine/"+userId+"/"+evidenceId;
-    const upload=this.evidenceStorage.createUploadUrl(objectKey,input.contentType,input.sizeBytes);
-    await this.db.transaction(client=>client.query(
-      "INSERT INTO report_evidence(id,report_id,uploader_user_id,object_key,content_type,expected_size_bytes,status,expires_at) VALUES($1,$2,$3,$4,$5,$6,'upload_pending',now()+interval '10 minutes')",
-      [evidenceId,reportId,userId,objectKey,input.contentType,input.sizeBytes],
-    ));
-    return {evidenceId,method:"PUT",uploadUrl:upload.url,headers:upload.headers,expiresInSeconds:upload.expiresInSeconds,warning:"The file remains private and quarantined until malware scanning is completed."};
+    return this.db.transaction(async client=>{
+      const report=await client.query("SELECT id FROM user_reports WHERE id=$1 AND reporter_user_id=$2 FOR UPDATE",[reportId,userId]);
+      if(!report.rowCount) throw new NotFoundException({code:"REPORT_NOT_FOUND"});
+      const count=await client.query("SELECT count(*)::int AS count FROM report_evidence WHERE report_id=$1 AND created_at>now()-interval '24 hours'",[reportId]);
+      if(count.rows[0].count>=5) throw new BadRequestException({code:"EVIDENCE_UPLOAD_LIMIT_REACHED",message:"حداکثر ۵ مدرک در ۲۴ ساعت برای هر گزارش مجاز است."});
+      const evidenceId=randomUUID();
+      const objectKey="quarantine/"+userId+"/"+evidenceId;
+      const upload=this.evidenceStorage.createUploadUrl(objectKey,input.contentType,input.sizeBytes);
+      await client.query(
+        "INSERT INTO report_evidence(id,report_id,uploader_user_id,object_key,content_type,expected_size_bytes,status,expires_at) VALUES($1,$2,$3,$4,$5,$6,'upload_pending',now()+interval '10 minutes')",
+        [evidenceId,reportId,userId,objectKey,input.contentType,input.sizeBytes],
+      );
+      return {evidenceId,method:"PUT",uploadUrl:upload.url,headers:upload.headers,expiresInSeconds:upload.expiresInSeconds,warning:"The file remains private and quarantined until malware scanning is completed."};
+    });
   }
 
   async completeEvidenceUpload(userId:string,reportId:string,evidenceId:string) {
