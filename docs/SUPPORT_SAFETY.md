@@ -89,7 +89,7 @@ ON CONFLICT (user_id) DO UPDATE SET role='owner', active=true;
 ## مدارک گزارش تخلف — آپلود خصوصی در قرنطینه
 - Migration `012_report_evidence.sql` جدول metadata مدارک را ایجاد می‌کند؛ فایل‌ها در دیتابیس ذخیره نمی‌شوند.
 - APIهای `POST /v1/safety/reports/:id/evidence/upload-url` و `POST /v1/safety/reports/:id/evidence/:evidenceId/complete` فقط برای ثبت‌کننده همان گزارش قابل استفاده‌اند.
-- فایل‌های مجاز: JPEG، PNG، WebP و PDF؛ حداکثر ۱۰ MiB. URL امضاشده PUT پنج دقیقه اعتبار دارد و نوع محتوا و Content-Length در امضا تثبیت می‌شوند.
+- فایل‌های مجاز: JPEG، PNG، WebP و PDF؛ حداکثر ۱۰ MiB و حداکثر ۵ مدرک برای هر گزارش در ۲۴ ساعت. URL امضاشده PUT پنج دقیقه اعتبار دارد و نوع محتوا و Content-Length در امضا تثبیت می‌شوند.
 - هنگام تکمیل، سرور با HEAD اندازه و MIME واقعی شیء را بررسی می‌کند. فایل معتبر فقط به وضعیت `pending_scan` می‌رود.
 - کلید شیء در مسیر quarantine خصوصی قرار می‌گیرد. تا زمانی که اسکنر بدافزار مستقل نتیجه `clean` را ثبت نکرده باشد، هیچ endpoint دانلودی وجود ندارد و مدرک برای staff قابل دریافت نیست.
 - مرجع دلخواه ارسالی از کلاینت دیگر پذیرفته نمی‌شود؛ گزارش جدید با `evidence_reference=NULL` ایجاد می‌شود. مدارک قدیمی صرفاً به‌عنوان متن legacy نمایش داده می‌شوند.
