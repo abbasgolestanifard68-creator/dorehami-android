@@ -32,5 +32,5 @@ test("evidence upload URL is short-lived and signs exact content type and size",
 
 test("evidence upload signing fails closed without private storage credentials",()=>{
   const signer=storage({NODE_ENV:"test"});
-  assert.throws(()=>signer.createUploadUrl("quarantine/u/e","image/png",10),/EVIDENCE_STORAGE_NOT_CONFIGURED/);
+  assert.throws(()=>signer.createUploadUrl("quarantine/u/e","image/png",10),(error:unknown)=>typeof error==="object"&&error!==null&&"response" in error&&(error as {response?:{code?:string}}).response?.code==="EVIDENCE_STORAGE_NOT_CONFIGURED");
 });
