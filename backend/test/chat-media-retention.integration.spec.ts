@@ -41,18 +41,23 @@ test("chat attachment delivery starts direct retention only after complete recip
     assert.equal(directAttachment.rows[0].first_delivered_at, null);
     assert.equal(directAttachment.rows[0].expires_at, null);
 
-    await assert.rejects(
-      client.query("SELECT * FROM record_chat_attachment_delivery($1,$2,$3)", [attachmentId, recipient.id, 11]),
-      /content delivery is incomplete/,
-    );
-    await assert.rejects(
-      client.query("SELECT * FROM record_chat_attachment_delivery($1,$2,$3)", [attachmentId, sender.id, 12]),
-      /sender cannot trigger recipient delivery retention/,
-    );
-    await assert.rejects(
-      client.query("SELECT * FROM record_chat_attachment_delivery($1,$2,$3)", [attachmentId, outsider.id, 12]),
-      /attachment unavailable/,
-    );
+    const expectDeliveryRejected = async (recipientId: string, bytes: number, message: RegExp) => {
+      await client.query("SAVEPOINT expected_delivery_rejection");
+      try {
+        await assert.rejects(
+          client.query("SELECT * FROM record_chat_attachment_delivery($1,$2,$3)", [attachmentId, recipientId, bytes]),
+          message,
+        );
+      } finally {
+        // PostgreSQL marks the current transaction failed after a statement error.
+        // Roll back only the expected failure so the remaining assertions can continue.
+        await client.query("ROLLBACK TO SAVEPOINT expected_delivery_rejection");
+        await client.query("RELEASE SAVEPOINT expected_delivery_rejection");
+      }
+    };
+    await expectDeliveryRejected(recipient.id, 11, /content delivery is incomplete/);
+    await expectDeliveryRejected(sender.id, 12, /sender cannot trigger recipient delivery retention/);
+    await expectDeliveryRejected(outsider.id, 12, /attachment unavailable/);
     const first = await client.query(
       "SELECT * FROM record_chat_attachment_delivery($1,$2,$3)",
       [attachmentId, recipient.id, 12],
