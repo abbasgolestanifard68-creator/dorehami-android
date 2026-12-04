@@ -212,6 +212,7 @@ export class AuthService {
     if (session.status !== 'created') return { status: session.status };
     return {
       status: 'authenticated' as const,
+      username,
       sessionId: session.sessionId,
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
