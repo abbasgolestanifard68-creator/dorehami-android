@@ -289,3 +289,16 @@ Base path: `/v1` و همه مسیرها نیازمند Bearer access token مع�
 - محدودیت پیام‌رسانی با advisory lock مشترک با تصمیم moderation در همان تراکنش بررسی می‌شود؛ آزمون رقابتی و end-to-end پیش از ادعای آمادگی production الزامی است.
 - گفت‌وگوی زنده پشتیبانی از SSE در مسیرهای `GET /support/tickets/:id/stream` و `GET /staff/support/tickets/:id/stream` استفاده می‌کند. نسخه آزمایشی هر ۲ ثانیه PostgreSQL را poll می‌کند؛ برای بار بالا باید به pub/sub منتقل شود.
 - مدارک گزارش هنوز Object Storage ندارند. فیلد `evidenceReference` فعلی صرفاً یک مرجع متنی است و نباید به‌عنوان آپلود امن یا ذخیره‌سازی قابل اتکا معرفی شود.
+
+
+## 10) پیوست امن مدارک گزارش تخلف (quarantine)
+- `POST /safety/reports/:id/evidence/upload-url`
+  ```json
+  {"contentType":"image/jpeg","sizeBytes":245760}
+  ```
+  فقط ثبت‌کننده گزارش می‌تواند درخواست کند. نوع‌های مجاز `image/jpeg`, `image/png`, `image/webp`, `application/pdf` و سقف فایل ۱۰ MiB است. پاسخ شامل `evidenceId`, `uploadUrl`, `method=PUT`, headerهای دقیق `content-type` و `content-length` و انقضای ۳۰۰ ثانیه‌ای است.
+- کلاینت فایل را مستقیماً با PUT به URL امضاشده می‌فرستد و باید headerهای برگشتی را عیناً استفاده کند.
+- `POST /safety/reports/:id/evidence/:evidenceId/complete` — مالکیت گزارش/مدرک بررسی می‌شود؛ سرور با HEAD اندازه و MIME ذخیره‌شده را با انتظار تطبیق می‌دهد و مدرک را فقط به `pending_scan` می‌برد.
+- Storage settings: `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY`; اختیاری `OBJECT_STORAGE_REGION` و `OBJECT_STORAGE_SESSION_TOKEN`.
+- بدون تنظیم کامل storage، endpoint با 503 fail-closed است. در Production، endpoint باید HTTPS باشد.
+- **مهم:** اسکن بدافزار/آنتی‌ویروس و worker پاکسازی هنوز پیاده نشده‌اند؛ بنابراین هیچ مسیر دانلودی برای مدرک ایجاد نشده و حتی پس از آپلود، مدرک فقط در قرنطینه می‌ماند. این API برای pilot توسعه‌ای است، نه Production.
