@@ -8,6 +8,7 @@ import { RequestOtpDto } from './dto/request-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { PasswordLoginDto } from './dto/password-login.dto';
 import { UsernameRegistrationDto } from './dto/username-registration.dto';
+import { UsernameLoginDto } from './dto/username-login.dto';
 import { PasswordSetupDto } from './dto/password-setup.dto';
 import { PasswordHasherService } from './password-hasher.service';
 import { PasswordLockoutService } from './password-lockout.service';
@@ -170,6 +171,56 @@ export class AuthService {
     };
   }
 
+  async loginWithUsername(
+    input: UsernameLoginDto,
+    context: { ipAddress: string | null; userAgent: string | null },
+  ) {
+    const username = input.username.toLowerCase();
+    const userId = await this.database.transaction(async (client) => {
+      const result = await client.query<{ id: string }>(
+        "SELECT id FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL",
+        [username],
+      );
+      return result.rows[0]?.id ?? null;
+    });
+
+    if (!userId) {
+      await this.passwordHasher.verify(DUMMY_PASSWORD_HASH, input.password);
+      return { status: 'invalid_credentials' as const };
+    }
+
+    const verification = await this.passwordLockout.verifyAttempt(userId, input.password);
+    if (verification.status === 'locked') {
+      return { status: 'locked' as const, lockedUntil: verification.lockedUntil };
+    }
+    if (verification.status !== 'password_verified') {
+      if (verification.status === 'password_not_set' || verification.status === 'account_unavailable') {
+        await this.passwordHasher.verify(DUMMY_PASSWORD_HASH, input.password);
+      }
+      return { status: 'invalid_credentials' as const };
+    }
+
+    const session = await this.sessions.create(
+      userId,
+      input.installationId,
+      context.ipAddress,
+      context.userAgent,
+    );
+    if (session.status === 'account_locked') {
+      return { status: 'locked' as const, lockedUntil: session.lockedUntil };
+    }
+    if (session.status !== 'created') return { status: session.status };
+    return {
+      status: 'authenticated' as const,
+      sessionId: session.sessionId,
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+      tokenType: 'Bearer' as const,
+      accessExpiresAt: session.accessExpiresAt,
+      refreshExpiresAt: session.refreshExpiresAt,
+    };
+  }
+
   async createDeviceRegistrationChallenge(userId: string, sessionId: string, installationId: string) {
     return this.deviceCredentials.createRegistrationChallenge(userId, sessionId, installationId);
   }
@@ -179,7 +230,7 @@ export class AuthService {
   }
 
   async createDeviceLoginChallenge(input: DeviceLoginChallengeDto) {
-    return this.deviceCredentials.createLoginChallenge(input.phone, input.installationId);
+    return this.deviceCredentials.createLoginChallenge(input.username, input.installationId);
   }
 
   async revokeDeviceCredential(userId: string, sessionId: string, installationId: string) {
