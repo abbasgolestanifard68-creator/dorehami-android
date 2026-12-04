@@ -91,10 +91,11 @@ ON CONFLICT (user_id) DO UPDATE SET role='owner', active=true;
 - APIهای `POST /v1/safety/reports/:id/evidence/upload-url` و `POST /v1/safety/reports/:id/evidence/:evidenceId/complete` فقط برای ثبت‌کننده همان گزارش قابل استفاده‌اند.
 - فایل‌های مجاز: JPEG، PNG، WebP و PDF؛ حداکثر ۱۰ MiB و حداکثر ۵ مدرک برای هر گزارش در ۲۴ ساعت. URL امضاشده PUT پنج دقیقه اعتبار دارد و نوع محتوا و Content-Length در امضا تثبیت می‌شوند.
 - هنگام تکمیل، سرور با HEAD اندازه و MIME واقعی شیء را بررسی می‌کند. فایل معتبر فقط به وضعیت `pending_scan` می‌رود.
-- کلید شیء در مسیر quarantine خصوصی قرار می‌گیرد. تا زمانی که اسکنر بدافزار مستقل نتیجه `clean` را ثبت نکرده باشد، هیچ endpoint دانلودی وجود ندارد و مدرک برای staff قابل دریافت نیست.
+- کلید شیء در مسیر quarantine خصوصی قرار می‌گیرد. migration `013_report_evidence_scanning.sql` چرخه `pending_scan/scanning/clean/rejected` و retry را اضافه می‌کند. Worker پس‌زمینه با پروتکل ClamAV INSTREAM فایل را اسکن می‌کند؛ رکوردهای در حال اسکن stale پس از ۱۰ دقیقه دوباره قابل دریافت‌اند و خطاها با فاصله ۵ دقیقه retry می‌شوند.
+- فقط moderator/owner پس از وضعیت `clean` می‌توانند URL دانلود امضاشده ۶۰ ثانیه‌ای دریافت کنند؛ support_agent دسترسی به محتوای فایل ندارد. فایل آلوده در حالت `rejected` باقی می‌ماند و دانلود نمی‌شود.
 - مرجع دلخواه ارسالی از کلاینت دیگر پذیرفته نمی‌شود؛ گزارش جدید با `evidence_reference=NULL` ایجاد می‌شود. مدارک قدیمی صرفاً به‌عنوان متن legacy نمایش داده می‌شوند.
-- متغیرهای محیطی لازم: `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY`; اختیاری: `OBJECT_STORAGE_REGION` (پیش‌فرض us-east-1) و `OBJECT_STORAGE_SESSION_TOKEN`. باید همه چهار مقدار اصلی با هم تنظیم شوند؛ در Production endpoint فقط HTTPS است.
-- تا قبل از تهیه bucket خصوصی، کلیدهای دسترسی و worker اسکن بدافزار، endpoint آپلود با خطای 503 بسته می‌ماند. این بخش هنوز Production-ready نیست.
+- متغیرهای محیطی لازم: `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY`; اختیاری: `OBJECT_STORAGE_REGION` (پیش‌فرض us-east-1) و `OBJECT_STORAGE_SESSION_TOKEN`. برای Production همراه storage، `CLAMAV_HOST` الزامی است؛ `CLAMAV_PORT` پیش‌فرض 3310 و `EVIDENCE_SCAN_INTERVAL_MS` پیش‌فرض 10000 است. باید همه چهار مقدار اصلی storage با هم تنظیم شوند؛ در Production endpoint فقط HTTPS است.
+- تا قبل از تهیه bucket خصوصی، کلیدهای دسترسی و سرویس ClamAV در شبکه خصوصی، endpoint آپلود با خطای 503 بسته می‌ماند. پاکسازی زمان‌دار اشیای منقضی/ردشده و سیاست retention هنوز باقی است؛ این بخش تا تست عملیاتی storage و scanner در محیط واقعی Production-ready نیست.
 
 - جریان SSE تیکت از cursor مرکب `created_at|id` استفاده می‌کند تا در صورت یکسان بودن timestamp چند پیام، پیام‌های بعد از صفحه ۱۰۰ از قلم نیفتند.
 - API ساخت گفتگو اکنون نام کاربری اعضا را در سطح DTO با الگوی مجاز و حداکثر ۳۲ نویسه اعتبارسنجی می‌کند؛ تشخیص لینک در پیام نیز دامنه‌های عمومی، IP و ایمیل را پوشش می‌دهد.
