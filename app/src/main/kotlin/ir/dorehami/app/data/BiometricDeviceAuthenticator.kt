@@ -26,7 +26,7 @@ class BiometricDeviceAuthenticator(
 
         val manager = BiometricManager.from(activity)
         if (manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) != BiometricManager.BIOMETRIC_SUCCESS) {
-            onFailure("حسگر اثر انگشت یا احراز هویت بیومتریک قوی در دسترس نیست.")
+            onFailure("روش زیست‌سنجی قوی در این دستگاه در دسترس نیست.")
             return
         }
 
@@ -57,7 +57,7 @@ class BiometricDeviceAuthenticator(
             )
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
                 .setTitle("تأیید هویت دورهمی")
-                .setSubtitle("برای امضای درخواست ورود، اثر انگشت خود را تأیید کنید.")
+                .setSubtitle("برای امضای امن درخواست ورود، هویت خود را با روش زیست‌سنجی دستگاه تأیید کنید.")
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .setNegativeButtonText("انصراف")
                 .build()
