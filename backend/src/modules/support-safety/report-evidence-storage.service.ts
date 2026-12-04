@@ -117,10 +117,11 @@ export class ReportEvidenceStorageService {
     const scope=date+"/"+s.region+"/s3/aws4_request";
     const path=this.objectPath(s,key);
     const payloadHash=sha256("");
-    const headers:Record<string,string>={"host":s.endpoint.host,"x-amz-content-sha256":payloadHash,"x-amz-date":amzDate};
+    const headers:Record<string,string>={"x-amz-content-sha256":payloadHash,"x-amz-date":amzDate};
     if(s.sessionToken) headers["x-amz-security-token"]=s.sessionToken;
-    const signedHeaders=Object.keys(headers).sort().join(";");
-    const canonicalHeaders=Object.keys(headers).sort().map(k=>k+":"+headers[k].trim()+"\n").join("");
+    const signedNames=[...Object.keys(headers),"host"].sort();
+    const signedHeaders=signedNames.join(";");
+    const canonicalHeaders=signedNames.map(k=>k==="host"?"host:"+s.endpoint.host+"\n":k+":"+headers[k].trim()+"\n").join("");
     const canonicalRequest="HEAD\n"+path+"\n\n"+canonicalHeaders+"\n"+signedHeaders+"\n"+payloadHash;
     const stringToSign="AWS4-HMAC-SHA256\n"+amzDate+"\n"+scope+"\n"+sha256(canonicalRequest);
     const kDate=hmac("AWS4"+s.secretKey,date);
