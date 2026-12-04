@@ -61,7 +61,7 @@ export class ReportEvidenceStorageService {
     if(s.sessionToken) params["X-Amz-Security-Token"]=s.sessionToken;
     const canonicalQuery=Object.entries(params).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>enc(k)+"="+enc(v)).join("&");
     const canonicalHeaders="content-length:"+sizeBytes+"\ncontent-type:"+contentType+"\nhost:"+s.endpoint.host+"\n";
-    const canonicalRequest="PUT\n"+path+"\n"+canonicalQuery+"\n"+canonicalHeaders+"\n"+signedHeaders+"\nUNSIGNED-PAYLOAD";
+    const canonicalRequest="PUT\n"+path+"\n"+canonicalQuery+"\n"+canonicalHeaders+signedHeaders+"\nUNSIGNED-PAYLOAD";
     const signature=this.signature(s,amzDate,scope,canonicalRequest);
     const query=canonicalQuery+"&X-Amz-Signature="+signature;
     return {url:s.endpoint.origin+path+"?"+query,headers:{"content-type":contentType,"content-length":String(sizeBytes)},expiresInSeconds:300};
@@ -115,7 +115,7 @@ export class ReportEvidenceStorageService {
     const signedNames=[...Object.keys(headers),"host"].sort();
     const signedHeaders=signedNames.join(";");
     const canonicalHeaders=signedNames.map(k=>k==="host"?"host:"+s.endpoint.host+"\n":k+":"+headers[k].trim()+"\n").join("");
-    const canonicalRequest="HEAD\n"+path+"\n\n"+canonicalHeaders+"\n"+signedHeaders+"\n"+payloadHash;
+    const canonicalRequest="HEAD\n"+path+"\n\n"+canonicalHeaders+signedHeaders+"\n"+payloadHash;
     const stringToSign="AWS4-HMAC-SHA256\n"+amzDate+"\n"+scope+"\n"+sha256(canonicalRequest);
     const kDate=hmac("AWS4"+s.secretKey,date);
     const kRegion=hmac(kDate,s.region);
