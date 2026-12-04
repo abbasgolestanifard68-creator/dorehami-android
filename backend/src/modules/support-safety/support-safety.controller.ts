@@ -100,7 +100,7 @@ export class SupportSafetyController {
   completeEvidenceUpload(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Param("evidenceId") evidenceId:string){
     return this.service.completeEvidenceUpload(this.user(req),id,evidenceId);
   }
-\n
+
   @Get("safety/reports/mine") myReports(@Req() req:AuthenticatedRequest){return this.service.listMyReports(this.user(req));}
   @Get("safety/notices/mine") myNotices(@Req() req:AuthenticatedRequest){return this.service.listMyModerationNotices(this.user(req));}
   @Get("safety/decisions/mine") myDecisions(@Req() req:AuthenticatedRequest){return this.service.listMyDecisions(this.user(req));}
