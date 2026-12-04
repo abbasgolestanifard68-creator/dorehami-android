@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Get, Param, Patch, Post, Req, UseGuards, ValidationPipe,
+  Body, Controller, Get, Param, Patch, Post, Req, UseGuards, ValidationPipe, Sse, MessageEvent, Query,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
@@ -7,6 +7,8 @@ import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLeng
 import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { SupportSafetyService } from "./support-safety.service";
+import { Observable, interval, from } from "rxjs";
+import { concatMap, filter, map, startWith } from "rxjs/operators";
 
 class CreateTicketDto {
   @IsString() @MinLength(3) @MaxLength(120) subject!: string;
@@ -50,6 +52,29 @@ export class SupportSafetyController {
   @Get("support/tickets") listTickets(@Req() req:AuthenticatedRequest){return this.service.listMyTickets(this.user(req));}
   @Get("support/tickets/:id") getTicket(@Req() req:AuthenticatedRequest,@Param("id") id:string){return this.service.getMyTicket(this.user(req),id);}
   @Post("support/tickets/:id/messages") replyTicket(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:MessageDto){return this.service.replyToMyTicket(this.user(req),id,body.body);}
+
+
+  private streamUpdates(fetch: (after?:string)=>Promise<any[]>, initialAfter?:string): Observable<MessageEvent> {
+    let cursor=initialAfter;
+    return interval(2000).pipe(
+      startWith(0),
+      concatMap(()=>from(fetch(cursor))),
+      filter(rows=>rows.length>0),
+      map(rows=>{
+        const last=rows[rows.length-1];
+        cursor=new Date(last.created_at).toISOString();
+        return {data:{messages:rows.map(row=>({id:row.id,authorRole:row.author_role,body:row.body,createdAt:row.created_at}))}};
+      }),
+    );
+  }
+  @Sse("support/tickets/:id/stream")
+  streamMyTicket(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Query("after") after?:string) {
+    return this.streamUpdates(cursor=>this.service.ticketUpdates(this.user(req),id,cursor),after);
+  }
+  @Sse("staff/support/tickets/:id/stream")
+  streamStaffTicket(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Query("after") after?:string) {
+    return this.streamUpdates(cursor=>this.service.staffTicketUpdates(this.user(req),id,cursor),after);
+  }
 
   @Post("safety/reports")
   @Throttle({ default: { limit: 5, ttl: 3_600_000 } })
