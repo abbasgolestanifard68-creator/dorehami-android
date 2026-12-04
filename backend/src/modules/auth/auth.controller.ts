@@ -1,5 +1,5 @@
 import {
-  Body, ConflictException, Controller, HttpException, HttpStatus, Inject,
+  Body, ConflictException, Controller, ForbiddenException, HttpException, HttpStatus, Inject,
   Post, Req, UnauthorizedException, UseGuards, ValidationPipe,
 } from "@nestjs/common";
 import type { Request } from "express";
@@ -9,6 +9,7 @@ import { AuthService } from "./auth.service";
 import { RequestOtpDto } from "./dto/request-otp.dto";
 import { VerifyOtpDto } from "./dto/verify-otp.dto";
 import { PasswordLoginDto } from "./dto/password-login.dto";
+import { UsernameRegistrationDto } from "./dto/username-registration.dto";
 import { PasswordSetupDto } from "./dto/password-setup.dto";
 import { RefreshSessionDto } from "./dto/refresh-session.dto";
 import { AccessTokenGuard, AuthenticatedRequest } from "./access-token.guard";
@@ -21,6 +22,20 @@ import { VerifyDeviceLoginDto } from "./dto/verify-device-login.dto";
 @Controller("auth")
 export class AuthController {
   constructor(@Inject(AuthService) private readonly authService: AuthService) {}
+
+  @Post("register")
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @ApiOperation({ summary: "Register an 18+ account with a unique username and password; no phone verification" })
+  async registerWithUsername(
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: UsernameRegistrationDto })) body: UsernameRegistrationDto,
+  ) {
+    const result = await this.authService.registerWithUsername(body);
+    if (result.status === "registered") return result;
+    if (result.status === "username_taken") {
+      throw new ConflictException({ code: "USERNAME_UNAVAILABLE", message: "This username is unavailable." });
+    }
+    throw new ForbiddenException({ code: "AGE_REQUIREMENT_NOT_MET", message: "You must be at least 18 years old to create an account." });
+  }
 
   @Post("otp/request")
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
