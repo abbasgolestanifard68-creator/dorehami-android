@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS moderation_decisions (
 CREATE TABLE IF NOT EXISTS user_safety_restrictions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  source_report_id uuid REFERENCES user_reports(id) ON DELETE RESTRICT,
   restriction_type varchar(32) NOT NULL CHECK (restriction_type IN ('sending_messages')),
   reason varchar(500) NOT NULL,
   starts_at timestamptz NOT NULL DEFAULT now(),
