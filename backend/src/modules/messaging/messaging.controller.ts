@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards, ValidationPipe } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
-import { IsArray, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength, ArrayMaxSize, ArrayMinSize } from "class-validator";
+import { IsArray, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength, ArrayMaxSize, ArrayMinSize, Matches } from "class-validator";
 import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { MessagingService } from "./messaging.service";
@@ -9,7 +9,7 @@ import { MessagingService } from "./messaging.service";
 class CreateConversationDto {
   @IsIn(["direct","group"]) kind!:"direct"|"group";
   @IsOptional() @IsString() @MaxLength(120) title?:string;
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(99) @IsString({each:true}) usernames!:string[];
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(99) @IsString({each:true}) @MaxLength(32,{each:true}) @Matches(/^[a-zA-Z0-9_.-]+$/,{each:true}) usernames!:string[];
 }
 class SendMessageDto {
   @IsUUID() clientMessageId!:string;
