@@ -297,7 +297,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                         },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().height(50.dp),
-                    ) { Text(if (busy) "در حال بررسی…" else "ورود با اثر انگشت") }
+                    ) { Text(if (busy) "در حال بررسی…" else "ورود زیست‌سنجی") }
                 }
                 TextButton(onClick = onRegister, modifier = Modifier.fillMaxWidth()) { Text("ساخت حساب کاربری") }
             }
@@ -309,8 +309,8 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
     if (showEnrollmentOffer && pendingLogin != null) {
         AlertDialog(
             onDismissRequest = { if (!enrolling) finishPendingLogin() },
-            title = { Text("فعال‌سازی ورود با اثر انگشت") },
-            text = { Text("می‌خواهید این دستگاه را برای ورود سریع و امن با اثر انگشت ثبت کنید؟ رمز عبور همچنان روش جایگزین شما خواهد بود.") },
+            title = { Text("فعال‌سازی ورود زیست‌سنجی") },
+            text = { Text("می‌خواهید این دستگاه را برای ورود سریع و امن با اثر انگشت یا تشخیص چهره ثبت کنید؟ روش‌های قابل استفاده به قابلیت‌های امنیتی گوشی بستگی دارد. رمز عبور همچنان روش جایگزین شما خواهد بود.") },
             confirmButton = {
                 TextButton(enabled = !enrolling, onClick = startEnrollment) {
                     Text(if (enrolling) "در حال آماده‌سازی…" else "فعال‌سازی")
