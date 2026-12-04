@@ -308,6 +308,19 @@ export class SupportSafetyService {
     });
   }
 
+
+  async staffEvidenceDownloadUrl(staffId:string,reportId:string,evidenceId:string) {
+    await this.requireStaff(staffId,["moderator","owner"]);
+    const result=await this.db.transaction(client=>client.query(
+      "SELECT object_key,content_type,expected_size_bytes,status FROM report_evidence WHERE id=$1 AND report_id=$2",
+      [evidenceId,reportId],
+    ));
+    if(!result.rowCount) throw new NotFoundException({code:"EVIDENCE_NOT_FOUND"});
+    const evidence=result.rows[0];
+    if(evidence.status!=="clean") throw new ForbiddenException({code:"EVIDENCE_NOT_CLEARED_FOR_REVIEW"});
+    return {downloadUrl:this.evidenceStorage.createDownloadUrl(evidence.object_key,60),expiresInSeconds:60,contentType:evidence.content_type,sizeBytes:Number(evidence.expected_size_bytes)};
+  }
+
   async isSendingRestricted(userId:string) {
     const result=await this.db.transaction(client=>client.query(
       "SELECT EXISTS(SELECT 1 FROM user_safety_restrictions WHERE user_id=$1 AND restriction_type='sending_messages' AND starts_at<=now() AND ends_at>now()) AS restricted",[userId],
