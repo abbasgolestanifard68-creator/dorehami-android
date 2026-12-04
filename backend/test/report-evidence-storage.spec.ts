@@ -110,3 +110,20 @@ test("version deletion signs the exact object version and refuses unversioned de
   }
   await assert.rejects(()=>signer.deleteObjectVersion("chat/user-id/attachment-id","null"));
 });
+
+test("version deletion does not treat an unexpected 404 as confirmed erasure",async()=>{
+  const signer=storage({
+    OBJECT_STORAGE_ENDPOINT:"https://objects.example.test",
+    OBJECT_STORAGE_BUCKET:"dorehami-evidence",
+    OBJECT_STORAGE_ACCESS_KEY:"test-access",
+    OBJECT_STORAGE_SECRET_KEY:"test-secret",
+    NODE_ENV:"test",
+  });
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=(async()=>new Response(null,{status:404})) as typeof fetch;
+  try {
+    await assert.rejects(()=>signer.deleteObjectVersion("chat/u/a","version-1"));
+  } finally {
+    globalThis.fetch=originalFetch;
+  }
+});
