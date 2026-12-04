@@ -1,0 +1,66 @@
+import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { DatabaseService } from "../database/database.service";
+import { ReportEvidenceStorageService } from "./report-evidence-storage.service";
+import { ClamAvScannerService } from "./clamav-scanner.service";
+
+@Injectable()
+export class ReportEvidenceScanWorker implements OnModuleInit,OnModuleDestroy {
+  private timer?:NodeJS.Timeout;
+  private running=false;
+
+  constructor(
+    private readonly db:DatabaseService,
+    private readonly storage:ReportEvidenceStorageService,
+    private readonly scanner:ClamAvScannerService,
+    private readonly config:ConfigService,
+  ){}
+
+  onModuleInit(){
+    if(!this.config.get<string>("CLAMAV_HOST") || !this.db.isConfigured)return;
+    const intervalMs=this.config.get<number>("EVIDENCE_SCAN_INTERVAL_MS",10_000)!;
+    this.timer=setInterval(()=>{void this.processNext().catch(()=>undefined);},intervalMs);
+    this.timer.unref();
+    void this.processNext().catch(()=>undefined);
+  }
+
+  onModuleDestroy(){if(this.timer)clearInterval(this.timer);}
+
+  async processNext():Promise<void>{
+    if(this.running)return;
+    this.running=true;
+    try{
+      const claimed=await this.db.transaction(async client=>{
+        const result=await client.query(
+          "SELECT id,object_key,expected_size_bytes FROM report_evidence WHERE (status='pending_scan' AND next_scan_at<=now()) OR (status='scanning' AND scanning_started_at<now()-interval '10 minutes') ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
+        );
+        if(!result.rowCount)return null;
+        const row=result.rows[0];
+        await client.query("UPDATE report_evidence SET status='scanning',scanning_started_at=now() WHERE id=$1",[row.id]);
+        return row;
+      });
+      if(!claimed)return;
+      try{
+        const bytes=await this.storage.getObjectBytes(claimed.object_key);
+        if(bytes.length!==Number(claimed.expected_size_bytes)){
+          await this.db.transaction(client=>client.query(
+            "UPDATE report_evidence SET status='rejected',scanned_at=now(),scan_result='size_mismatch',scanning_started_at=NULL,last_scan_error='Uploaded object size changed after verification' WHERE id=$1 AND status='scanning'",
+            [claimed.id],
+          ));
+          return;
+        }
+        const result=await this.scanner.scan(bytes);
+        await this.db.transaction(client=>client.query(
+          "UPDATE report_evidence SET status=$2,scanned_at=now(),scan_result=$3,scanning_started_at=NULL,last_scan_error=NULL WHERE id=$1 AND status='scanning'",
+          [claimed.id,result==="clean"?"clean":"rejected",result],
+        ));
+      }catch(error){
+        const message=(error instanceof Error?error.message:"Evidence scan failed").slice(0,450);
+        await this.db.transaction(client=>client.query(
+          "UPDATE report_evidence SET status='pending_scan',scan_attempts=scan_attempts+1,next_scan_at=now()+interval '5 minutes',scanning_started_at=NULL,last_scan_error=$2 WHERE id=$1 AND status='scanning'",
+          [claimed.id,message],
+        ));
+      }
+    }finally{this.running=false;}
+  }
+}
