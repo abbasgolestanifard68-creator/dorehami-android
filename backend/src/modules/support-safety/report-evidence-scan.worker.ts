@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { Injectable, OnModuleDestroy, OnModuleInit, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { DatabaseService } from "../database/database.service";
 import { ReportEvidenceStorageService } from "./report-evidence-storage.service";
@@ -21,11 +21,11 @@ export class ReportEvidenceScanWorker implements OnModuleInit,OnModuleDestroy {
     private readonly db:DatabaseService,
     private readonly storage:ReportEvidenceStorageService,
     private readonly scanner:ClamAvScannerService,
-    private readonly config:ConfigService,
+    @Optional() private readonly config?:ConfigService,
   ){}
 
   onModuleInit(){
-    if(!this.config.get<string>("CLAMAV_HOST") || !this.config.get<string>("OBJECT_STORAGE_ENDPOINT") || !this.db.isConfigured)return;
+    if(!this.config || !this.config.get<string>("CLAMAV_HOST") || !this.config.get<string>("OBJECT_STORAGE_ENDPOINT") || !this.db.isConfigured)return;
     const intervalMs=this.config.get<number>("EVIDENCE_SCAN_INTERVAL_MS",10_000)!;
     this.timer=setInterval(()=>{void this.processNext().catch(()=>undefined);},intervalMs);
     this.timer.unref();
