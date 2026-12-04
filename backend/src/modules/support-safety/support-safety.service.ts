@@ -1,0 +1,184 @@
+import {
+  ForbiddenException, Injectable, NotFoundException, BadRequestException,
+} from "@nestjs/common";
+import { DatabaseService } from "../database/database.service";
+
+type TicketCategory = "account" | "technical" | "privacy" | "billing" | "safety" | "other";
+type ReportCategory = "harassment" | "threats" | "insults" | "impersonation" | "inappropriate_content" | "spam" | "other";
+type StaffRole = "support_agent" | "moderator" | "owner";
+
+@Injectable()
+export class SupportSafetyService {
+  constructor(private readonly db: DatabaseService) {}
+
+  async createTicket(userId: string, input: {subject:string;category:TicketCategory;body:string}) {
+    return this.db.transaction(async client => {
+      const ticket = await client.query(
+        "INSERT INTO support_tickets(user_id,subject,category) VALUES($1,$2,$3) RETURNING id,subject,category,status,priority,created_at,updated_at",
+        [userId,input.subject.trim(),input.category],
+      );
+      const row = ticket.rows[0];
+      const message = await client.query(
+        "INSERT INTO support_ticket_messages(ticket_id,author_user_id,author_role,body) VALUES($1,$2,'user',$3) RETURNING id,body,created_at",
+        [row.id,userId,input.body.trim()],
+      );
+      return {...row,messages:message.rows};
+    });
+  }
+
+  async listMyTickets(userId: string) {
+    const result = await this.db.transaction(client => client.query(
+      "SELECT id,subject,category,status,priority,created_at,updated_at FROM support_tickets WHERE user_id=$1 ORDER BY updated_at DESC LIMIT 100",
+      [userId],
+    ));
+    return result.rows;
+  }
+
+  async getMyTicket(userId: string, ticketId: string) {
+    const result = await this.db.transaction(client => client.query(
+      "SELECT t.id,t.subject,t.category,t.status,t.priority,t.created_at,t.updated_at,m.id AS message_id,m.author_role,m.body,m.created_at AS message_created_at FROM support_tickets t LEFT JOIN support_ticket_messages m ON m.ticket_id=t.id WHERE t.id=$1 AND t.user_id=$2 ORDER BY m.created_at",
+      [ticketId,userId],
+    ));
+    if (!result.rows.length) throw new NotFoundException({code:"TICKET_NOT_FOUND"});
+    const first=result.rows[0];
+    return {id:first.id,subject:first.subject,category:first.category,status:first.status,priority:first.priority,createdAt:first.created_at,updatedAt:first.updated_at,messages:result.rows.filter(r=>r.message_id).map(r=>({id:r.message_id,authorRole:r.author_role,body:r.body,createdAt:r.message_created_at}))};
+  }
+
+  async replyToMyTicket(userId: string, ticketId: string, body: string) {
+    return this.db.transaction(async client => {
+      const owned=await client.query("SELECT id,status FROM support_tickets WHERE id=$1 AND user_id=$2 FOR UPDATE",[ticketId,userId]);
+      if(!owned.rowCount) throw new NotFoundException({code:"TICKET_NOT_FOUND"});
+      if(["resolved","closed"].includes(owned.rows[0].status)) throw new BadRequestException({code:"TICKET_CLOSED"});
+      const message=await client.query("INSERT INTO support_ticket_messages(ticket_id,author_user_id,author_role,body) VALUES($1,$2,'user',$3) RETURNING id,body,created_at",[ticketId,userId,body.trim()]);
+      await client.query("UPDATE support_tickets SET status='open',updated_at=now() WHERE id=$1",[ticketId]);
+      return message.rows[0];
+    });
+  }
+
+  async createReport(reporterId:string,input:{reportedUserId:string;category:ReportCategory;description:string;evidenceReference?:string}) {
+    if(reporterId===input.reportedUserId) throw new BadRequestException({code:"SELF_REPORT_NOT_ALLOWED"});
+    return this.db.transaction(async client=>{
+      const target=await client.query("SELECT id FROM users WHERE id=$1 AND status='active'",[input.reportedUserId]);
+      if(!target.rowCount) throw new NotFoundException({code:"REPORTED_USER_NOT_FOUND"});
+      const result=await client.query(
+        "INSERT INTO user_reports(reporter_user_id,reported_user_id,category,description,evidence_reference) VALUES($1,$2,$3,$4,$5) RETURNING id,status,created_at",
+        [reporterId,input.reportedUserId,input.category,input.description.trim(),input.evidenceReference?.trim()||null],
+      );
+      return result.rows[0];
+    });
+  }
+
+  async listMyReports(userId:string) {
+    const result=await this.db.transaction(client=>client.query(
+      "SELECT id,category,status,created_at,reviewed_at FROM user_reports WHERE reporter_user_id=$1 ORDER BY created_at DESC LIMIT 100",[userId],
+    ));
+    return result.rows;
+  }
+
+  private async requireStaff(userId:string,roles:StaffRole[]) {
+    const result=await this.db.transaction(client=>client.query(
+      "SELECT role FROM support_staff WHERE user_id=$1 AND active=true",[userId],
+    ));
+    const role=result.rows[0]?.role as StaffRole|undefined;
+    if(!role || !roles.includes(role)) throw new ForbiddenException({code:"STAFF_ACCESS_REQUIRED"});
+    return role;
+  }
+
+  async staffTicketQueue(staffId:string) {
+    await this.requireStaff(staffId,["support_agent","moderator","owner"]);
+    const result=await this.db.transaction(client=>client.query(
+      "SELECT t.id,t.user_id,t.subject,t.category,t.status,t.priority,t.created_at,t.updated_at,(SELECT body FROM support_ticket_messages m WHERE m.ticket_id=t.id ORDER BY created_at DESC LIMIT 1) AS last_message FROM support_tickets t WHERE t.status NOT IN ('closed','resolved') ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,t.updated_at ASC LIMIT 200",
+    ));
+    return result.rows;
+  }
+
+  async staffReply(staffId:string,ticketId:string,body:string,status?:"open"|"in_progress"|"waiting_user"|"resolved"|"closed") {
+    await this.requireStaff(staffId,["support_agent","moderator","owner"]);
+    return this.db.transaction(async client=>{
+      const ticket=await client.query("SELECT id FROM support_tickets WHERE id=$1 FOR UPDATE",[ticketId]);
+      if(!ticket.rowCount) throw new NotFoundException({code:"TICKET_NOT_FOUND"});
+      const message=await client.query("INSERT INTO support_ticket_messages(ticket_id,author_user_id,author_role,body) VALUES($1,$2,'staff',$3) RETURNING id,body,created_at",[ticketId,staffId,body.trim()]);
+      await client.query("UPDATE support_tickets SET status=COALESCE($2,status),updated_at=now() WHERE id=$1",[ticketId,status??null]);
+      return message.rows[0];
+    });
+  }
+
+  async reportQueue(staffId:string) {
+    await this.requireStaff(staffId,["moderator","owner"]);
+    const result=await this.db.transaction(client=>client.query(
+      "SELECT r.id,r.reporter_user_id,r.reported_user_id,r.category,r.description,r.evidence_reference,r.status,r.created_at FROM user_reports r WHERE r.status IN ('pending','under_review') ORDER BY r.created_at ASC LIMIT 200",
+    ));
+    return result.rows;
+  }
+
+  async decideReport(staffId:string,reportId:string,input:{outcome:"confirmed"|"dismissed";reason:string;restrictionHours?:number}) {
+    await this.requireStaff(staffId,["moderator","owner"]);
+    return this.db.transaction(async client=>{
+      const report=await client.query("SELECT id,reported_user_id,status FROM user_reports WHERE id=$1 FOR UPDATE",[reportId]);
+      if(!report.rowCount) throw new NotFoundException({code:"REPORT_NOT_FOUND"});
+      if(report.rows[0].status==="confirmed"||report.rows[0].status==="dismissed") throw new BadRequestException({code:"REPORT_ALREADY_REVIEWED"});
+      let confirmedCount=0;
+      let restrictionUntil:string|null=null;
+      if(input.outcome==="confirmed") {
+        const count=await client.query("SELECT count(*)::int AS count FROM moderation_decisions d JOIN user_reports r ON r.id=d.report_id WHERE r.reported_user_id=$1 AND d.outcome='confirmed'",[report.rows[0].reported_user_id]);
+        confirmedCount=count.rows[0].count+1;
+        if(confirmedCount>=3) {
+          const hours=input.restrictionHours;
+          if(!hours || hours<1 || hours>720) throw new BadRequestException({code:"RESTRICTION_DURATION_REQUIRED",message:"For the third or later confirmed violation, choose a restriction duration between 1 and 720 hours."});
+          const restriction=await client.query(
+            "INSERT INTO user_safety_restrictions(user_id,restriction_type,reason,ends_at,imposed_by) VALUES($1,'sending_messages',$2,now()+($3::text||' hours')::interval,$4) RETURNING ends_at",
+            [report.rows[0].reported_user_id,input.reason,hours,staffId],
+          );
+          restrictionUntil=restriction.rows[0].ends_at;
+        }
+      }
+      await client.query("UPDATE user_reports SET status=$2,reviewed_at=now(),reviewed_by=$3 WHERE id=$1",[reportId,input.outcome,staffId]);
+      const decision=await client.query(
+        "INSERT INTO moderation_decisions(report_id,moderator_user_id,outcome,reason,confirmed_violation_count,restriction_until) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,outcome,confirmed_violation_count,restriction_until,created_at",
+        [reportId,staffId,input.outcome,input.reason.trim(),confirmedCount,restrictionUntil],
+      );
+      return decision.rows[0];
+    });
+  }
+
+  async appeal(userId:string,decisionId:string,explanation:string) {
+    return this.db.transaction(async client=>{
+      const decision=await client.query(
+        "SELECT d.id,r.reported_user_id FROM moderation_decisions d JOIN user_reports r ON r.id=d.report_id WHERE d.id=$1 AND d.outcome='confirmed'",[decisionId],
+      );
+      if(!decision.rowCount || decision.rows[0].reported_user_id!==userId) throw new NotFoundException({code:"DECISION_NOT_FOUND"});
+      const result=await client.query("INSERT INTO moderation_appeals(decision_id,appellant_user_id,explanation) VALUES($1,$2,$3) ON CONFLICT(decision_id,appellant_user_id) DO NOTHING RETURNING id,status,created_at",[decisionId,userId,explanation.trim()]);
+      if(!result.rowCount) throw new BadRequestException({code:"APPEAL_ALREADY_SUBMITTED"});
+      return result.rows[0];
+    });
+  }
+
+  async appealQueue(staffId:string) {
+    await this.requireStaff(staffId,["moderator","owner"]);
+    const result=await this.db.transaction(client=>client.query("SELECT a.id,a.decision_id,a.appellant_user_id,a.explanation,a.created_at FROM moderation_appeals a WHERE a.status='pending' ORDER BY a.created_at ASC LIMIT 200"));
+    return result.rows;
+  }
+
+  async decideAppeal(staffId:string,appealId:string,input:{outcome:"upheld"|"overturned";reason:string}) {
+    await this.requireStaff(staffId,["moderator","owner"]);
+    return this.db.transaction(async client=>{
+      const appeal=await client.query("SELECT a.id,a.decision_id,a.appellant_user_id,d.report_id,r.reported_user_id FROM moderation_appeals a JOIN moderation_decisions d ON d.id=a.decision_id JOIN user_reports r ON r.id=d.report_id WHERE a.id=$1 AND a.status='pending' FOR UPDATE",[appealId]);
+      if(!appeal.rowCount) throw new NotFoundException({code:"APPEAL_NOT_FOUND"});
+      await client.query("UPDATE moderation_appeals SET status=$2,reviewed_by=$3,review_reason=$4,reviewed_at=now() WHERE id=$1",[appealId,input.outcome,staffId,input.reason.trim()]);
+      if(input.outcome==="overturned") {
+        await client.query("UPDATE moderation_decisions SET outcome='dismissed' WHERE id=$1",[appeal.rows[0].decision_id]);
+        await client.query("UPDATE user_reports SET status='dismissed',reviewed_at=now(),reviewed_by=$2 WHERE id=$1",[appeal.rows[0].report_id,staffId]);
+        await client.query("UPDATE moderation_decisions SET confirmed_violation_count=GREATEST(confirmed_violation_count-1,0) WHERE id=$1",[appeal.rows[0].decision_id]);
+        await client.query("UPDATE user_safety_restrictions SET ends_at=now() WHERE user_id=$1 AND ends_at>now() AND reason=$2",[appeal.rows[0].reported_user_id,appeal.rows[0].review_reason??""]);
+      }
+      return {id:appealId,status:input.outcome};
+    });
+  }
+
+  async isSendingRestricted(userId:string) {
+    const result=await this.db.transaction(client=>client.query(
+      "SELECT EXISTS(SELECT 1 FROM user_safety_restrictions WHERE user_id=$1 AND restriction_type='sending_messages' AND starts_at<=now() AND ends_at>now()) AS restricted",[userId],
+    ));
+    return result.rows[0]?.restricted===true;
+  }
+}
