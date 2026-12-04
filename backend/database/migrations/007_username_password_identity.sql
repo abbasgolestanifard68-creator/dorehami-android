@@ -22,10 +22,6 @@ ALTER TABLE users
   ADD CONSTRAINT chk_users_username_format
   CHECK (username IS NULL OR username ~ '^[A-Za-z0-9_]{3,30}$');
 
-ALTER TABLE users
-  ADD CONSTRAINT chk_users_date_of_birth_not_future
-  CHECK (date_of_birth IS NULL OR date_of_birth <= CURRENT_DATE);
-
 COMMENT ON COLUMN users.username IS
   'Unique case-insensitive login identifier; nullable only for legacy accounts during migration.';
 COMMENT ON COLUMN users.date_of_birth IS
