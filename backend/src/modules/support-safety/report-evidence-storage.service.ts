@@ -97,7 +97,7 @@ export class ReportEvidenceStorageService {
     if(!versionId || versionId==="null") throw new ServiceUnavailableException({code:"OBJECT_VERSION_REQUIRED_FOR_DELETE"});
     const s=this.settings();
     const now=new Date();
-    const amzDate=now.toISOString().replace(/[:-]|\\.\\d{3}/g,"");
+    const amzDate=now.toISOString().replace(/[:-]|\.\d{3}/g,"");
     const date=amzDate.slice(0,8);
     const scope=date+"/"+s.region+"/s3/aws4_request";
     const path=this.objectPath(s,key);
@@ -108,9 +108,9 @@ export class ReportEvidenceStorageService {
     if(s.sessionToken) headers["x-amz-security-token"]=s.sessionToken;
     const signedNames=[...Object.keys(headers),"host"].sort();
     const signedHeaders=signedNames.join(";");
-    const canonicalHeaders=signedNames.map(k=>k==="host"?"host:"+s.endpoint.host+"\\n":k+":"+headers[k].trim()+"\\n").join("");
-    const canonicalRequest="DELETE\\n"+path+"\\n"+canonicalQuery+"\\n"+canonicalHeaders+signedHeaders+"\\n"+payloadHash;
-    const stringToSign="AWS4-HMAC-SHA256\\n"+amzDate+"\\n"+scope+"\\n"+sha256(canonicalRequest);
+    const canonicalHeaders=signedNames.map(k=>k==="host"?"host:"+s.endpoint.host+"\n":k+":"+headers[k].trim()+"\n").join("");
+    const canonicalRequest="DELETE\n"+path+"\n"+canonicalQuery+"\n"+canonicalHeaders+signedHeaders+"\n"+payloadHash;
+    const stringToSign="AWS4-HMAC-SHA256\n"+amzDate+"\n"+scope+"\n"+sha256(canonicalRequest);
     const signature=this.signature(s,amzDate,scope,canonicalRequest);
     const authorization="AWS4-HMAC-SHA256 Credential="+s.accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature;
     const response=await fetch(s.endpoint.origin+path+"?"+canonicalQuery,{method:"DELETE",headers:{...headers,Authorization:authorization},signal:AbortSignal.timeout(10_000),redirect:"error"});
