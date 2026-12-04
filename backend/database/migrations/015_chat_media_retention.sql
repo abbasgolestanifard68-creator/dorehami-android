@@ -1,5 +1,5 @@
 -- Chat attachment retention policy foundation.
--- Direct: 24 hours from the first successful recipient view.
+-- Direct: 24 hours from the first complete, server-confirmed recipient content delivery.
 -- Group: 6 hours from the message send timestamp, regardless of views.
 -- This migration is additive. It does not activate uploads or delete stored objects.
 
