@@ -114,7 +114,7 @@ export class SupportSafetyService {
   async reportQueue(staffId:string) {
     await this.requireStaff(staffId,["moderator","owner"]);
     const result=await this.db.transaction(client=>client.query(
-      "SELECT r.id,r.reporter_user_id,reporter.username AS reporter_username,r.reported_user_id,target.username AS reported_username,r.category,r.description,r.evidence_reference,r.status,r.created_at FROM user_reports r JOIN users reporter ON reporter.id=r.reporter_user_id JOIN users target ON target.id=r.reported_user_id WHERE r.status IN ('pending','under_review') ORDER BY r.created_at ASC LIMIT 200",
+      "SELECT r.id,r.reporter_user_id,reporter.username AS reporter_username,r.reported_user_id,target.username AS reported_username,r.category,r.description,r.evidence_reference,r.status,r.created_at,(SELECT count(*)::int FROM moderation_decisions d WHERE d.report_id<>r.id AND d.outcome='confirmed' AND EXISTS (SELECT 1 FROM user_reports oldr WHERE oldr.id=d.report_id AND oldr.reported_user_id=r.reported_user_id) AND NOT EXISTS (SELECT 1 FROM moderation_appeals a WHERE a.decision_id=d.id AND a.status='overturned')) AS prior_confirmed_violations FROM user_reports r JOIN users reporter ON reporter.id=r.reporter_user_id JOIN users target ON target.id=r.reported_user_id WHERE r.status IN ('pending','under_review') ORDER BY r.created_at ASC LIMIT 200",
     ));
     return result.rows;
   }
@@ -147,6 +147,43 @@ export class SupportSafetyService {
       );
       return decision.rows[0];
     });
+  }
+
+
+  async staffNoticeTemplates(staffId:string) {
+    await this.requireStaff(staffId,["support_agent","moderator","owner"]);
+    const result=await this.db.transaction(client=>client.query(
+      "SELECT code,title,body,severity FROM moderation_notice_templates WHERE active=true ORDER BY CASE severity WHEN 'reminder' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END,title",
+    ));
+    return result.rows;
+  }
+
+  async sendModerationNotice(staffId:string,reportId:string,templateCode:string) {
+    await this.requireStaff(staffId,["support_agent","moderator","owner"]);
+    return this.db.transaction(async client=>{
+      const report=await client.query(
+        "SELECT id,reported_user_id,status FROM user_reports WHERE id=$1 FOR UPDATE",[reportId],
+      );
+      if(!report.rowCount) throw new NotFoundException({code:"REPORT_NOT_FOUND"});
+      if(report.rows[0].status!=="confirmed") throw new BadRequestException({code:"NOTICE_REQUIRES_CONFIRMED_REPORT",message:"A warning can only be sent for a confirmed report."});
+      const template=await client.query(
+        "SELECT code,title,body FROM moderation_notice_templates WHERE code=$1 AND active=true",[templateCode],
+      );
+      if(!template.rowCount) throw new NotFoundException({code:"NOTICE_TEMPLATE_NOT_FOUND"});
+      const result=await client.query(
+        "INSERT INTO moderation_user_notices(user_id,report_id,template_code,title_snapshot,body_snapshot,sent_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,title_snapshot AS title,body_snapshot AS body,sent_at",
+        [report.rows[0].reported_user_id,reportId,templateCode,template.rows[0].title,template.rows[0].body,staffId],
+      );
+      return result.rows[0];
+    });
+  }
+
+  async listMyModerationNotices(userId:string) {
+    const result=await this.db.transaction(client=>client.query(
+      "SELECT id,report_id,title_snapshot AS title,body_snapshot AS body,sent_at,read_at FROM moderation_user_notices WHERE user_id=$1 ORDER BY sent_at DESC LIMIT 100",
+      [userId],
+    ));
+    return result.rows;
   }
 
   async appeal(userId:string,decisionId:string,explanation:string) {
