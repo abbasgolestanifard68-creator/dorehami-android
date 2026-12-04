@@ -2,6 +2,8 @@ import {
   ForbiddenException, Injectable, NotFoundException, BadRequestException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { ReportEvidenceStorageService } from "./report-evidence-storage.service";
+import { randomUUID } from "node:crypto";
 
 type TicketCategory = "account" | "technical" | "privacy" | "billing" | "safety" | "other";
 type ReportCategory = "harassment" | "threats" | "insults" | "impersonation" | "inappropriate_content" | "spam" | "other";
@@ -9,7 +11,7 @@ type StaffRole = "support_agent" | "moderator" | "owner";
 
 @Injectable()
 export class SupportSafetyService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(private readonly db: DatabaseService, private readonly evidenceStorage: ReportEvidenceStorageService) {}
 
   async createTicket(userId: string, input: {subject:string;category:TicketCategory;body:string}) {
     return this.db.transaction(async client => {
@@ -55,17 +57,54 @@ export class SupportSafetyService {
     });
   }
 
-  async createReport(reporterId:string,input:{reportedUsername:string;category:ReportCategory;description:string;evidenceReference?:string}) {
+  async createReport(reporterId:string,input:{reportedUsername:string;category:ReportCategory;description:string}) {
     return this.db.transaction(async client=>{
       const target=await client.query("SELECT id FROM users WHERE lower(username)=lower($1) AND status='active'",[input.reportedUsername.trim()]);
       if(!target.rowCount) throw new NotFoundException({code:"REPORTED_USER_NOT_FOUND"});
       if(reporterId===target.rows[0].id) throw new BadRequestException({code:"SELF_REPORT_NOT_ALLOWED"});
       const result=await client.query(
-        "INSERT INTO user_reports(reporter_user_id,reported_user_id,category,description,evidence_reference) VALUES($1,$2,$3,$4,$5) RETURNING id,status,created_at",
-        [reporterId,target.rows[0].id,input.category,input.description.trim(),input.evidenceReference?.trim()||null],
+        "INSERT INTO user_reports(reporter_user_id,reported_user_id,category,description,evidence_reference) VALUES($1,$2,$3,$4,NULL) RETURNING id,status,created_at",
+        [reporterId,target.rows[0].id,input.category,input.description.trim()],
       );
       return result.rows[0];
     });
+  }
+
+
+  async createEvidenceUpload(userId:string,reportId:string,input:{contentType:string;sizeBytes:number}) {
+    const allowed=["image/jpeg","image/png","image/webp","application/pdf"];
+    if(!allowed.includes(input.contentType) || !Number.isInteger(input.sizeBytes) || input.sizeBytes<1 || input.sizeBytes>10*1024*1024) throw new BadRequestException({code:"INVALID_EVIDENCE_FILE"});
+    const report=await this.db.transaction(client=>client.query("SELECT id FROM user_reports WHERE id=$1 AND reporter_user_id=$2",[reportId,userId]));
+    if(!report.rowCount) throw new NotFoundException({code:"REPORT_NOT_FOUND"});
+    const evidenceId=randomUUID();
+    const objectKey="quarantine/"+userId+"/"+evidenceId;
+    const upload=this.evidenceStorage.createUploadUrl(objectKey,input.contentType,input.sizeBytes);
+    await this.db.transaction(client=>client.query(
+      "INSERT INTO report_evidence(id,report_id,uploader_user_id,object_key,content_type,expected_size_bytes,status,expires_at) VALUES($1,$2,$3,$4,$5,$6,'upload_pending',now()+interval '10 minutes')",
+      [evidenceId,reportId,userId,objectKey,input.contentType,input.sizeBytes],
+    ));
+    return {evidenceId,method:"PUT",uploadUrl:upload.url,headers:upload.headers,expiresInSeconds:upload.expiresInSeconds,warning:"The file remains private and quarantined until malware scanning is completed."};
+  }
+
+  async completeEvidenceUpload(userId:string,reportId:string,evidenceId:string) {
+    const found=await this.db.transaction(client=>client.query(
+      "SELECT id,object_key,content_type,expected_size_bytes,status,expires_at FROM report_evidence WHERE id=$1 AND report_id=$2 AND uploader_user_id=$3",
+      [evidenceId,reportId,userId],
+    ));
+    if(!found.rowCount) throw new NotFoundException({code:"EVIDENCE_NOT_FOUND"});
+    const row=found.rows[0];
+    if(row.status!=="upload_pending" || new Date(row.expires_at).getTime()<=Date.now()) throw new BadRequestException({code:"EVIDENCE_UPLOAD_EXPIRED_OR_ALREADY_COMPLETED"});
+    const actual=await this.evidenceStorage.headObject(row.object_key);
+    if(actual.sizeBytes!==Number(row.expected_size_bytes) || actual.contentType!==row.content_type) {
+      await this.db.transaction(client=>client.query("UPDATE report_evidence SET status='rejected' WHERE id=$1 AND status='upload_pending'",[evidenceId]));
+      throw new BadRequestException({code:"EVIDENCE_FILE_MISMATCH"});
+    }
+    const updated=await this.db.transaction(client=>client.query(
+      "UPDATE report_evidence SET status='pending_scan',uploaded_at=now() WHERE id=$1 AND uploader_user_id=$2 AND status='upload_pending' AND expires_at>now() RETURNING id,status,uploaded_at",
+      [evidenceId,userId],
+    ));
+    if(!updated.rowCount) throw new BadRequestException({code:"EVIDENCE_UPLOAD_EXPIRED_OR_ALREADY_COMPLETED"});
+    return {...updated.rows[0],message:"مدرک دریافت شد و تا پایان بررسی امنیتی در قرنطینه باقی می‌ماند."};
   }
 
   async listMyReports(userId:string) {
