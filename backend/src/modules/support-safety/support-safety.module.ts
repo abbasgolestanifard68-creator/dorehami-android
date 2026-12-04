@@ -3,10 +3,12 @@ import { SupportSafetyController } from "./support-safety.controller";
 import { SupportSafetyService } from "./support-safety.service";
 import { AuthModule } from "../auth/auth.module";
 import { ReportEvidenceStorageService } from "./report-evidence-storage.service";
+import { ClamAvScannerService } from "./clamav-scanner.service";
+import { ReportEvidenceScanWorker } from "./report-evidence-scan.worker";
 
 @Module({
   imports: [AuthModule],
   controllers: [SupportSafetyController],
-  providers: [SupportSafetyService, ReportEvidenceStorageService],
+  providers: [SupportSafetyService, ReportEvidenceStorageService, ClamAvScannerService, ReportEvidenceScanWorker],
 })
 export class SupportSafetyModule {}
