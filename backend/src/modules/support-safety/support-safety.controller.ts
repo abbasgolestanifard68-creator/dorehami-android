@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Get, Param, Patch, Post, Req, UseGuards, ValidationPipe, Sse, MessageEvent, Query,
+  BadRequestException, Body, Controller, Get, Param, Patch, Post, Req, UseGuards, ValidationPipe, Sse, MessageEvent, Query,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
@@ -55,6 +55,7 @@ export class SupportSafetyController {
 
 
   private streamUpdates(fetch: (after?:string)=>Promise<any[]>, initialAfter?:string): Observable<MessageEvent> {
+    if(initialAfter && Number.isNaN(Date.parse(initialAfter))) throw new BadRequestException({code:"INVALID_STREAM_CURSOR"});
     let cursor=initialAfter;
     const seen=new Set<string>();
     return interval(2000).pipe(
@@ -71,10 +72,12 @@ export class SupportSafetyController {
     );
   }
   @Sse("support/tickets/:id/stream")
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   streamMyTicket(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Query("after") after?:string) {
     return this.streamUpdates(cursor=>this.service.ticketUpdates(this.user(req),id,cursor),after);
   }
   @Sse("staff/support/tickets/:id/stream")
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   streamStaffTicket(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Query("after") after?:string) {
     return this.streamUpdates(cursor=>this.service.staffTicketUpdates(this.user(req),id,cursor),after);
   }
