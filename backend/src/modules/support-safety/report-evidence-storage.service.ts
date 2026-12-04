@@ -75,7 +75,7 @@ export class ReportEvidenceStorageService {
   }
 
 
-  createDownloadUrl(key:string,expiresInSeconds=60):string{
+  createDownloadUrl(key:string,expiresInSeconds=60,versionId?:string):string{
     const s=this.settings();
     const expires=Math.min(Math.max(Math.trunc(expiresInSeconds),1),300);
     const now=new Date();
@@ -93,14 +93,15 @@ export class ReportEvidenceStorageService {
       "response-cache-control":"private, no-store",
     };
     if(s.sessionToken) params["X-Amz-Security-Token"]=s.sessionToken;
+    if(versionId) params["versionId"]=versionId;
     const canonicalQuery=Object.entries(params).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>enc(k)+"="+enc(v)).join("&");
     const canonicalRequest="GET\\n"+path+"\\n"+canonicalQuery+"\\nhost:"+s.endpoint.host+"\\n\\nhost\\nUNSIGNED-PAYLOAD";
     const signature=this.signature(s,amzDate,scope,canonicalRequest);
     return s.endpoint.origin+path+"?"+canonicalQuery+"&X-Amz-Signature="+signature;
   }
 
-  async getObjectBytes(key:string):Promise<Buffer>{
-    const url=this.createDownloadUrl(key,30);
+  async getObjectBytes(key:string,versionId:string):Promise<Buffer>{
+    const url=this.createDownloadUrl(key,30,versionId);
     const response=await fetch(url,{method:"GET",redirect:"error",signal:AbortSignal.timeout(10_000)});
     if(!response.ok) throw new ServiceUnavailableException({code:"EVIDENCE_OBJECT_READ_FAILED",storageStatus:response.status});
     const bytes=Buffer.from(await response.arrayBuffer());
@@ -108,7 +109,7 @@ export class ReportEvidenceStorageService {
     return bytes;
   }
 
-  async headObject(key:string):Promise<{sizeBytes:number;contentType:string}>{
+  async headObject(key:string):Promise<{sizeBytes:number;contentType:string;versionId:string}>{
     const s=this.settings();
     const now=new Date();
     const amzDate=now.toISOString().replace(/[:-]|\.\d{3}/g,"");
@@ -131,6 +132,8 @@ export class ReportEvidenceStorageService {
     const response=await fetch(s.endpoint.origin+path,{method:"HEAD",headers:{...headers,Authorization:authorization},signal:AbortSignal.timeout(7000)});
     if(response.status===404) throw new ServiceUnavailableException({code:"EVIDENCE_OBJECT_NOT_FOUND"});
     if(!response.ok) throw new ServiceUnavailableException({code:"EVIDENCE_STORAGE_VERIFY_FAILED",storageStatus:response.status});
-    return {sizeBytes:Number(response.headers.get("content-length")||0),contentType:(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase()};
+    const versionId=response.headers.get("x-amz-version-id");
+    if(!versionId||versionId==="null") throw new ServiceUnavailableException({code:"EVIDENCE_BUCKET_VERSIONING_REQUIRED"});
+    return {sizeBytes:Number(response.headers.get("content-length")||0),contentType:(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase(),versionId};
   }
 }
