@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - 'app/**'
+      - 'backend/**'
       - '.github/workflows/android.yml'
   pull_request:
     paths:
       - 'app/**'
+      - 'backend/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
@@ -22,9 +24,65 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
+      - name: Run Android unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: dorehami-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+  backend-verify:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: dorehami_test
+          POSTGRES_USER: dorehami
+          POSTGRES_PASSWORD: test-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dorehami -d dorehami_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://dorehami:test-only-password@localhost:5432/dorehami_test
+      NODE_ENV: test
+      REDIS_URL: redis://localhost:6379
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci --no-audit --no-fund
+      - name: Apply migrations twice to verify idempotency
+        working-directory: backend
+        run: |
+          npm run migrate
+          npm run migrate
+      - name: Typecheck backend
+        working-directory: backend
+        run: npm run typecheck
+      - name: Run backend unit and integration tests
+        working-directory: backend
+        run: npm test
+      - name: Build backend
+        working-directory: backend
+        run: npm run build

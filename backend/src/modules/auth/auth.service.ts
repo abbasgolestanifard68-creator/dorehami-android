@@ -7,6 +7,8 @@ import { DatabaseService } from '../database/database.service';
 import { RequestOtpDto } from './dto/request-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { PasswordLoginDto } from './dto/password-login.dto';
+import { UsernameRegistrationDto } from './dto/username-registration.dto';
+import { UsernameLoginDto } from './dto/username-login.dto';
 import { PasswordSetupDto } from './dto/password-setup.dto';
 import { PasswordHasherService } from './password-hasher.service';
 import { PasswordLockoutService } from './password-lockout.service';
@@ -25,6 +27,51 @@ export class AuthService {
     private readonly passwordHasher: PasswordHasherService,
     private readonly deviceCredentials: DeviceCredentialService,
   ) {}
+
+  async registerWithUsername(
+    input: UsernameRegistrationDto,
+    context: { ipAddress: string | null; userAgent: string | null },
+  ) {
+    const currentTermsVersion = "1.0";
+    if (input.termsAccepted !== true || input.termsVersion !== currentTermsVersion) {
+      return { status: "terms_not_accepted" as const };
+    }
+    const username = input.username.toLowerCase();
+    const eligibility = await this.database.transaction(async (client) => {
+      const result = await client.query<{ eligible: boolean }>(
+        "SELECT $1::date <= (CURRENT_DATE - INTERVAL '18 years')::date AS eligible",
+        [input.dateOfBirth],
+      );
+      return result.rows[0]?.eligible === true;
+    });
+    if (!eligibility) return { status: 'age_not_eligible' as const };
+
+    // Expensive password hashing is performed before the insert transaction.
+    const passwordHash = await this.passwordHasher.hash(input.password);
+    try {
+      return await this.database.transaction(async (client) => {
+        const created = await client.query<{ id: string }>(
+          "INSERT INTO users (username, date_of_birth, phone_e164, phone_verified_at, age_verified_at, age_policy_version, status, password_hash, password_changed_at) VALUES ($1, $2::date, NULL, NULL, now(), '18-plus-v1', 'active', $3, now()) RETURNING id",
+          [username, input.dateOfBirth, passwordHash],
+        );
+        const userId = created.rows[0].id;
+        await client.query(
+          "INSERT INTO user_terms_acceptances (user_id, terms_version, client_ip, user_agent) VALUES ($1::uuid, $2, $3, $4)",
+          [userId, currentTermsVersion, context.ipAddress, context.userAgent?.slice(0, 512) ?? null],
+        );
+        await client.query(
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1::uuid, 'auth.account.created', 'user', $1::text, jsonb_build_object('auth_method', 'username_password', 'terms_version', $2))",
+          [userId, currentTermsVersion],
+        );
+        return { status: 'registered' as const, userId };
+      });
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
+        return { status: 'username_taken' as const };
+      }
+      throw error;
+    }
+  }
 
   requestOtp(_input: RequestOtpDto): never {
     throw new ServiceUnavailableException({
@@ -135,6 +182,57 @@ export class AuthService {
     };
   }
 
+  async loginWithUsername(
+    input: UsernameLoginDto,
+    context: { ipAddress: string | null; userAgent: string | null },
+  ) {
+    const username = input.username.toLowerCase();
+    const userId = await this.database.transaction(async (client) => {
+      const result = await client.query<{ id: string }>(
+        "SELECT id FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL",
+        [username],
+      );
+      return result.rows[0]?.id ?? null;
+    });
+
+    if (!userId) {
+      await this.passwordHasher.verify(DUMMY_PASSWORD_HASH, input.password);
+      return { status: 'invalid_credentials' as const };
+    }
+
+    const verification = await this.passwordLockout.verifyAttempt(userId, input.password);
+    if (verification.status === 'locked') {
+      return { status: 'locked' as const, lockedUntil: verification.lockedUntil };
+    }
+    if (verification.status !== 'password_verified') {
+      if (verification.status === 'password_not_set' || verification.status === 'account_unavailable') {
+        await this.passwordHasher.verify(DUMMY_PASSWORD_HASH, input.password);
+      }
+      return { status: 'invalid_credentials' as const };
+    }
+
+    const session = await this.sessions.create(
+      userId,
+      input.installationId,
+      context.ipAddress,
+      context.userAgent,
+    );
+    if (session.status === 'account_locked') {
+      return { status: 'locked' as const, lockedUntil: session.lockedUntil };
+    }
+    if (session.status !== 'created') return { status: session.status };
+    return {
+      status: 'authenticated' as const,
+      username,
+      sessionId: session.sessionId,
+      accessToken: session.accessToken,
+      refreshToken: session.refreshToken,
+      tokenType: 'Bearer' as const,
+      accessExpiresAt: session.accessExpiresAt,
+      refreshExpiresAt: session.refreshExpiresAt,
+    };
+  }
+
   async createDeviceRegistrationChallenge(userId: string, sessionId: string, installationId: string) {
     return this.deviceCredentials.createRegistrationChallenge(userId, sessionId, installationId);
   }
@@ -144,7 +242,7 @@ export class AuthService {
   }
 
   async createDeviceLoginChallenge(input: DeviceLoginChallengeDto) {
-    return this.deviceCredentials.createLoginChallenge(input.phone, input.installationId);
+    return this.deviceCredentials.createLoginChallenge(input.username, input.installationId);
   }
 
   async revokeDeviceCredential(userId: string, sessionId: string, installationId: string) {

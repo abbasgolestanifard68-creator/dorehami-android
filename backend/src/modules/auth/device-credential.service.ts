@@ -77,7 +77,7 @@ export class DeviceCredentialService {
 
     return this.database.transaction(async (client) => {
       const user = await client.query(
-        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE",
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
         [userId],
       );
       if (!user.rowCount) return { status: "invalid_proof" as const };
@@ -122,18 +122,18 @@ export class DeviceCredentialService {
 
   /**
    * Always returns the same challenge response shape, including for unknown
-   * phones, unverified accounts, and installations without an active key.
+   * usernames, ineligible accounts, and installations without an active key.
    * Only eligible credentials receive a persisted challenge.
    */
-  async createLoginChallenge(phone: string, installationId: string) {
+  async createLoginChallenge(username: string, installationId: string) {
     const id = randomUUID();
     const challenge = randomBytes(32).toString("base64url");
     await this.database.transaction(async (client) => {
       // Serialize challenge issuance with credential revocation. Acquire locks
       // in the same global order used by device login/revocation: user -> credential.
       const user = await client.query<{ id: string }>(
-        "SELECT id FROM users WHERE phone_e164 = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE",
-        [phone],
+        "SELECT id FROM users WHERE lower(username) = lower($1) AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
+        [username],
       );
       const userId = user.rows[0]?.id;
       if (!userId) return;
@@ -176,7 +176,7 @@ export class DeviceCredentialService {
       if (!owner) return { status: "invalid_proof" as const };
 
       const user = await client.query(
-        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE",
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
         [owner.user_id],
       );
       if (!user.rowCount) return { status: "invalid_proof" as const };
@@ -225,7 +225,7 @@ export class DeviceCredentialService {
   async revokeCredential(userId: string, sessionId: string, installationId: string) {
     return this.database.transaction(async (client) => {
       const user = await client.query(
-        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE",
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
         [userId],
       );
       if (!user.rowCount) return { status: "not_found" as const };

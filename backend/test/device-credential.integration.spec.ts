@@ -20,19 +20,19 @@ after(async () => {
   await database?.onModuleDestroy();
 });
 
-async function withUser(work: (id: string, phone: string) => Promise<void>): Promise<void> {
+async function withUser(work: (id: string, username: string) => Promise<void>): Promise<void> {
   assert.ok(pool);
   const id = randomUUID();
-  const phone = "+989" + String(Math.floor(Math.random() * 1_000_000_000)).padStart(9, "0");
+  const username = "test_" + id.replace(/-/g, "").slice(0, 20);
   await pool.query(
-    "INSERT INTO users (id, phone_e164, phone_verified_at, age_verified_at, age_policy_version) VALUES ($1, $2, now(), now(), 'test-v1')",
-    [id, phone],
+    "INSERT INTO users (id, username, date_of_birth, age_verified_at, age_policy_version) VALUES ($1, $2, DATE '1990-01-01', now(), 'test-v1')",
+    [id, username],
   );
-  try { await work(id, phone); } finally { await pool.query("DELETE FROM users WHERE id = $1", [id]); }
+  try { await work(id, username); } finally { await pool.query("DELETE FROM users WHERE id = $1", [id]); }
 }
 
 test("device public-key registration requires a session-bound one-time P-256 proof", { skip: !credentials || !sessions }, async () => {
-  await withUser(async (userId, phone) => {
+  await withUser(async (userId, username) => {
     const installationId = "installation-device-test";
     const session = await sessions!.create(userId, installationId);
     assert.equal(session.status, "created");
@@ -60,7 +60,7 @@ test("device public-key registration requires a session-bound one-time P-256 pro
     assert.deepEqual(await credentials!.register(userId, session.sessionId, input), { status: "invalid_proof" });
 
     await sessions!.logout(userId, session.sessionId);
-    const loginChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const loginChallenge = await credentials!.createLoginChallenge(username, installationId);
     const loginSignature = sign("sha256", Buffer.from(loginChallenge.challenge, "base64url"), privateKey);
     const loginInput = {
       challengeId: loginChallenge.challengeId,
@@ -81,7 +81,7 @@ test("device public-key registration requires a session-bound one-time P-256 pro
     assert.deepEqual(await credentials!.verifyLoginProof(loginInput), { status: "invalid_proof" });
 
     await pool!.query("UPDATE auth_login_state SET locked_until = now() - interval '1 second' WHERE user_id = $1", [userId]);
-    const secondChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const secondChallenge = await credentials!.createLoginChallenge(username, installationId);
     const secondSignature = sign("sha256", Buffer.from(secondChallenge.challenge, "base64url"), privateKey);
     const secondInput = {
       challengeId: secondChallenge.challengeId,
@@ -100,7 +100,7 @@ test("device public-key registration requires a session-bound one-time P-256 pro
       assert.equal(persistedSession.rows[0].auth_method, "device_signature");
       assert.equal(persistedSession.rows[0].device_credential_id, secondProof.credentialId);
 
-      const outstandingChallenge = await credentials!.createLoginChallenge(phone, installationId);
+      const outstandingChallenge = await credentials!.createLoginChallenge(username, installationId);
       const outstandingSignature = sign("sha256", Buffer.from(outstandingChallenge.challenge, "base64url"), privateKey);
       const outstandingInput = {
         challengeId: outstandingChallenge.challengeId,
@@ -114,7 +114,7 @@ test("device public-key registration requires a session-bound one-time P-256 pro
         { status: "not_found" },
       );
       const [racingChallenge, revokeResult] = await Promise.all([
-        credentials!.createLoginChallenge(phone, installationId),
+        credentials!.createLoginChallenge(username, installationId),
         credentials!.revokeCredential(userId, deviceSession.sessionId, installationId),
       ]);
       assert.deepEqual(revokeResult, { status: "revoked" });
@@ -131,7 +131,7 @@ test("device public-key registration requires a session-bound one-time P-256 pro
       );
       assert.equal(remainingChallenges.rows[0].count, 0);
 
-      const afterRevokeChallenge = await credentials!.createLoginChallenge(phone, installationId);
+      const afterRevokeChallenge = await credentials!.createLoginChallenge(username, installationId);
       const afterRevokeSignature = sign("sha256", Buffer.from(afterRevokeChallenge.challenge, "base64url"), privateKey);
       assert.deepEqual(
         await credentials!.verifyLoginProof({
@@ -172,7 +172,7 @@ test("device registration challenge cannot be issued for a different installatio
 
 
 test("device login challenges are generic, installation-bound, expiring and atomically single-use", { skip: !credentials || !sessions }, async () => {
-  await withUser(async (userId, phone) => {
+  await withUser(async (userId, username) => {
     const installationId = "installation-challenge-test";
     const session = await sessions!.create(userId, installationId);
     assert.equal(session.status, "created");
@@ -191,13 +191,13 @@ test("device login challenges are generic, installation-bound, expiring and atom
     }), { status: "registered" });
     await sessions!.logout(userId, session.sessionId);
 
-    const unknownPhoneChallenge = await credentials!.createLoginChallenge("+989000000000", installationId);
-    const knownPhoneChallenge = await credentials!.createLoginChallenge(phone, installationId);
-    assert.deepEqual(Object.keys(unknownPhoneChallenge).sort(), Object.keys(knownPhoneChallenge).sort());
-    assert.equal(unknownPhoneChallenge.challenge.length, knownPhoneChallenge.challenge.length);
-    assert.equal(unknownPhoneChallenge.expiresInSeconds, knownPhoneChallenge.expiresInSeconds);
+    const unknownUsernameChallenge = await credentials!.createLoginChallenge("unknown_test_user", installationId);
+    const knownUsernameChallenge = await credentials!.createLoginChallenge(username, installationId);
+    assert.deepEqual(Object.keys(unknownUsernameChallenge).sort(), Object.keys(knownUsernameChallenge).sort());
+    assert.equal(unknownUsernameChallenge.challenge.length, knownUsernameChallenge.challenge.length);
+    assert.equal(unknownUsernameChallenge.expiresInSeconds, knownUsernameChallenge.expiresInSeconds);
 
-    const wrongInstallChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const wrongInstallChallenge = await credentials!.createLoginChallenge(username, installationId);
     const wrongInstallSignature = sign("sha256", Buffer.from(wrongInstallChallenge.challenge, "base64url"), privateKey);
     const wrongInstallInput = {
       challengeId: wrongInstallChallenge.challengeId,
@@ -207,7 +207,7 @@ test("device login challenges are generic, installation-bound, expiring and atom
     };
     assert.deepEqual(await credentials!.verifyLoginProof(wrongInstallInput), { status: "invalid_proof" });
 
-    const concurrentChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const concurrentChallenge = await credentials!.createLoginChallenge(username, installationId);
     const concurrentSignature = sign("sha256", Buffer.from(concurrentChallenge.challenge, "base64url"), privateKey);
     const concurrentInput = {
       challengeId: concurrentChallenge.challengeId,
@@ -222,7 +222,7 @@ test("device login challenges are generic, installation-bound, expiring and atom
     assert.equal(concurrentResults.filter((result) => result.status === "verified").length, 1);
     assert.equal(concurrentResults.filter((result) => result.status === "invalid_proof").length, 1);
 
-    const badProofChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const badProofChallenge = await credentials!.createLoginChallenge(username, installationId);
     const badProofSignature = sign("sha256", Buffer.from(badProofChallenge.challenge, "base64url"), privateKey);
     const badProofInput = {
       challengeId: badProofChallenge.challengeId,
@@ -236,7 +236,7 @@ test("device login challenges are generic, installation-bound, expiring and atom
       signatureBase64: badProofSignature.toString("base64"),
     }), { status: "invalid_proof" });
 
-    const expiredChallenge = await credentials!.createLoginChallenge(phone, installationId);
+    const expiredChallenge = await credentials!.createLoginChallenge(username, installationId);
     const expiredSignature = sign("sha256", Buffer.from(expiredChallenge.challenge, "base64url"), privateKey);
     await pool!.query("UPDATE auth_device_challenges SET created_at = now() - interval '10 minutes', expires_at = now() - interval '1 second' WHERE id = $1", [expiredChallenge.challengeId]);
     assert.deepEqual(await credentials!.verifyLoginProof({
@@ -250,7 +250,7 @@ test("device login challenges are generic, installation-bound, expiring and atom
 
 
 test("device login challenge issuance is capped per account across installations", { skip: !credentials || !sessions }, async () => {
-  await withUser(async (userId, phone) => {
+  await withUser(async (userId, username) => {
     const installationId = "installation-hourly-cap";
     const session = await sessions!.create(userId, installationId);
     assert.equal(session.status, "created");
@@ -270,7 +270,7 @@ test("device login challenge issuance is capped per account across installations
 
     const issued = [];
     for (let index = 0; index < 12; index += 1) {
-      issued.push(await credentials!.createLoginChallenge(phone, installationId));
+      issued.push(await credentials!.createLoginChallenge(username, installationId));
     }
     const persisted = await pool!.query(
       "SELECT count(*)::int AS count FROM auth_device_challenges WHERE user_id = $1 AND purpose = 'device_login' AND created_at > now() - interval '1 hour'",

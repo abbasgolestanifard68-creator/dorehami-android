@@ -2,13 +2,14 @@ package ir.dorehami.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ir.dorehami.app.chat.ChatRepository
@@ -124,6 +125,12 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "پیام‌ها و ارتباط‌های شما، یک‌جا و مرتب",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     ChatListScreen(repo, refresh) { open = it }
                 }
@@ -164,10 +171,20 @@ private fun ProfileContent(
     onLogout: () -> Unit,
 ) {
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 24.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(24.dp))
+        Text(
+            "پروفایل من",
+            modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(22.dp))
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.primaryContainer,
@@ -183,55 +200,85 @@ private fun ProfileContent(
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
-        Text("حساب کاربری", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(28.dp))
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(18.dp)) {
-                Text("امنیت حساب", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(12.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("اثر انگشت این دستگاه", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            "مدیریت اطلاعات و امنیت حساب",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.height(26.dp))
+
+        ProfileSectionCard(title = "امنیت حساب") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("ورود با اثر انگشت", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(3.dp))
                     Text(
-                        if (hasBiometricCredential) "فعال" else "فعال نیست",
+                        "کلید امن این دستگاه",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (hasBiometricCredential) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                ) {
+                    Text(
+                        if (hasBiometricCredential) "فعال" else "غیرفعال",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         color = if (hasBiometricCredential) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
-                if (hasBiometricCredential) {
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedButton(onClick = onRemoveBiometric, modifier = Modifier.fillMaxWidth()) {
-                        Text("حذف ورود با اثر انگشت این دستگاه")
-                    }
+            }
+            if (hasBiometricCredential) {
+                Spacer(Modifier.height(14.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onRemoveBiometric,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text("حذف ورود با اثر انگشت این دستگاه")
                 }
             }
         }
+
         Spacer(Modifier.height(14.dp))
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(18.dp)) {
-                Text("تنظیمات حساب", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "تنظیمات حریم خصوصی و اطلاعات پروفایل در مراحل بعدی به این بخش اضافه می‌شوند.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        ProfileSectionCard(title = "حریم خصوصی و اطلاعات") {
+            Text(
+                "تنظیمات نمایش وضعیت آنلاین، اطلاعات پروفایل و ارتباط‌ها در مرحله بعدی به این بخش اضافه می‌شوند. تا زمان اتصال تنظیمات به سرور، گزینه نمایشی یا ذخیره‌نشونده‌ای فعال نشده است.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        Spacer(Modifier.weight(1f))
+
+        Spacer(Modifier.height(24.dp))
         OutlinedButton(
             onClick = onLogout,
             modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        ) { Text("خروج از حساب") }
+        ) { Text("خروج از حساب", fontWeight = FontWeight.Bold) }
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun ProfileSectionCard(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(18.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(14.dp))
+            content()
+        }
     }
 }
