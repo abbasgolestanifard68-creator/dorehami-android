@@ -60,6 +60,7 @@ export class SupportSafetyController {
   @Get("safety/decisions/mine") myDecisions(@Req() req:AuthenticatedRequest){return this.service.listMyDecisions(this.user(req));}
   @Post("safety/decisions/:id/appeals") appeal(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:AppealDto){return this.service.appeal(this.user(req),id,body.explanation);}
 
+  @Get("staff/safety/capabilities") staffCapabilities(@Req() req:AuthenticatedRequest){return this.service.staffCapabilities(this.user(req));}
   @Get("staff/support/tickets") staffTickets(@Req() req:AuthenticatedRequest){return this.service.staffTicketQueue(this.user(req));}
   @Post("staff/support/tickets/:id/messages") staffReply(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:StaffReplyDto){return this.service.staffReply(this.user(req),id,body.body,body.status);}
   @Get("staff/safety/notice-templates") noticeTemplates(@Req() req:AuthenticatedRequest){return this.service.staffNoticeTemplates(this.user(req));}
