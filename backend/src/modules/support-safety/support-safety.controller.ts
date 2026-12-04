@@ -2,7 +2,8 @@ import {
   Body, Controller, Get, Param, Patch, Post, Req, UseGuards, ValidationPipe,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from "class-validator";
+import { Throttle } from "@nestjs/throttler";
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength, Matches } from "class-validator";
 import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { SupportSafetyService } from "./support-safety.service";
@@ -14,7 +15,7 @@ class CreateTicketDto {
 }
 class MessageDto { @IsString() @MinLength(1) @MaxLength(5000) body!: string; }
 class CreateReportDto {
-  @IsUUID() reportedUserId!: string;
+  @IsString() @MinLength(3) @MaxLength(32) @Matches(/^[a-zA-Z0-9_.-]+$/) reportedUsername!: string;
   @IsIn(["harassment","threats","insults","impersonation","inappropriate_content","spam","other"]) category!: "harassment"|"threats"|"insults"|"impersonation"|"inappropriate_content"|"spam"|"other";
   @IsString() @MinLength(10) @MaxLength(3000) description!: string;
   @IsOptional() @IsString() @MaxLength(500) evidenceReference?: string;
@@ -42,6 +43,7 @@ export class SupportSafetyController {
   private user(req:AuthenticatedRequest){return req.auth!.userId;}
 
   @Post("support/tickets")
+  @Throttle({ default: { limit: 5, ttl: 900_000 } })
   @ApiOperation({summary:"Create a support ticket and its first message"})
   createTicket(@Req() req:AuthenticatedRequest,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:CreateTicketDto){return this.service.createTicket(this.user(req),body);}
   @Get("support/tickets") listTickets(@Req() req:AuthenticatedRequest){return this.service.listMyTickets(this.user(req));}
@@ -49,6 +51,7 @@ export class SupportSafetyController {
   @Post("support/tickets/:id/messages") replyTicket(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:MessageDto){return this.service.replyToMyTicket(this.user(req),id,body.body);}
 
   @Post("safety/reports")
+  @Throttle({ default: { limit: 5, ttl: 3_600_000 } })
   @ApiOperation({summary:"Report another user; submission alone never causes punishment"})
   createReport(@Req() req:AuthenticatedRequest,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:CreateReportDto){return this.service.createReport(this.user(req),body);}
   @Get("safety/reports/mine") myReports(@Req() req:AuthenticatedRequest){return this.service.listMyReports(this.user(req));}
