@@ -70,3 +70,21 @@ test("object storage configuration is all-or-nothing and production requires HTT
   assert.equal(configured.OBJECT_STORAGE_ENDPOINT, "https://objects.example.test");
   assert.equal(configured.OBJECT_STORAGE_REGION, "us-east-1");
 });
+
+test("production private evidence storage requires a configured ClamAV scanner", () => {
+  const base = {
+    NODE_ENV: "production",
+    DATABASE_URL: "postgresql://test",
+    REDIS_URL: "redis://localhost:6379",
+    OBJECT_STORAGE_ENDPOINT: "https://objects.example.test",
+    OBJECT_STORAGE_BUCKET: "dorehami-evidence",
+    OBJECT_STORAGE_ACCESS_KEY: "test-access",
+    OBJECT_STORAGE_SECRET_KEY: "test-secret",
+  };
+  assert.throws(() => validateEnvironment(base), /CLAMAV_HOST is required/);
+  const config = validateEnvironment({ ...base, CLAMAV_HOST: "clamav", CLAMAV_PORT: "3310" });
+  assert.equal(config.CLAMAV_HOST, "clamav");
+  assert.equal(config.CLAMAV_PORT, 3310);
+  assert.equal(config.EVIDENCE_SCAN_INTERVAL_MS, 10_000);
+  assert.throws(() => validateEnvironment({ ...base, CLAMAV_HOST: "https://clamav" }), /internal hostname/);
+});
