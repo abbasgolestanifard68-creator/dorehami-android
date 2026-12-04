@@ -29,6 +29,7 @@ export class AuthController {
   @ApiOperation({ summary: "Register an 18+ account with a unique username and password; no phone verification" })
   async registerWithUsername(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: UsernameRegistrationDto })) body: UsernameRegistrationDto,
+    @Req() request: Request,
   ) {
     const result = await this.authService.registerWithUsername(body, {
       ipAddress: request.ip ?? null,
