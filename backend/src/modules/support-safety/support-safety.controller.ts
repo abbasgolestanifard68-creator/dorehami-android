@@ -63,7 +63,9 @@ export class SupportSafetyController {
   @Get("staff/support/tickets") staffTickets(@Req() req:AuthenticatedRequest){return this.service.staffTicketQueue(this.user(req));}
   @Post("staff/support/tickets/:id/messages") staffReply(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:StaffReplyDto){return this.service.staffReply(this.user(req),id,body.body,body.status);}
   @Get("staff/safety/notice-templates") noticeTemplates(@Req() req:AuthenticatedRequest){return this.service.staffNoticeTemplates(this.user(req));}
-  @Post("staff/safety/reports/:id/notices") sendNotice(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:SendModerationNoticeDto){return this.service.sendModerationNotice(this.user(req),id,body.templateCode);}
+  @Post("staff/safety/reports/:id/notices")
+  @Throttle({ default: { limit: 10, ttl: 3_600_000 } })
+  sendNotice(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:SendModerationNoticeDto){return this.service.sendModerationNotice(this.user(req),id,body.templateCode);}
   @Get("staff/safety/reports") reportQueue(@Req() req:AuthenticatedRequest){return this.service.reportQueue(this.user(req));}
   @Patch("staff/safety/reports/:id/decision") decideReport(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:DecideReportDto){return this.service.decideReport(this.user(req),id,body);}
   @Get("staff/safety/appeals") appealQueue(@Req() req:AuthenticatedRequest){return this.service.appealQueue(this.user(req));}
