@@ -79,7 +79,7 @@ export class ReportEvidenceStorageService {
     const s=this.settings();
     const expires=Math.min(Math.max(Math.trunc(expiresInSeconds),1),300);
     const now=new Date();
-    const amzDate=now.toISOString().replace(/[:-]|\\.\\d{3}/g,"");
+    const amzDate=now.toISOString().replace(/[:-]|\.\d{3}/g,"");
     const date=amzDate.slice(0,8);
     const scope=date+"/"+s.region+"/s3/aws4_request";
     const path=this.objectPath(s,key);
@@ -95,7 +95,7 @@ export class ReportEvidenceStorageService {
     if(s.sessionToken) params["X-Amz-Security-Token"]=s.sessionToken;
     if(versionId) params["versionId"]=versionId;
     const canonicalQuery=Object.entries(params).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>enc(k)+"="+enc(v)).join("&");
-    const canonicalRequest="GET\\n"+path+"\\n"+canonicalQuery+"\\nhost:"+s.endpoint.host+"\\n\\nhost\\nUNSIGNED-PAYLOAD";
+    const canonicalRequest="GET\n"+path+"\n"+canonicalQuery+"\nhost:"+s.endpoint.host+"\n\nhost\nUNSIGNED-PAYLOAD";
     const signature=this.signature(s,amzDate,scope,canonicalRequest);
     return s.endpoint.origin+path+"?"+canonicalQuery+"&X-Amz-Signature="+signature;
   }
