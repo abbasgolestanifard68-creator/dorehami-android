@@ -74,6 +74,38 @@ export class ReportEvidenceStorageService {
     return {url:s.endpoint.origin+path+"?"+query,headers:{"content-type":contentType,"content-length":String(sizeBytes)},expiresInSeconds:300};
   }
 
+
+  createDownloadUrl(key:string,expiresInSeconds=60):string{
+    const s=this.settings();
+    const expires=Math.min(Math.max(Math.trunc(expiresInSeconds),1),300);
+    const now=new Date();
+    const amzDate=now.toISOString().replace(/[:-]|\\.\\d{3}/g,"");
+    const date=amzDate.slice(0,8);
+    const scope=date+"/"+s.region+"/s3/aws4_request";
+    const path=this.objectPath(s,key);
+    const params:Record<string,string>={
+      "X-Amz-Algorithm":"AWS4-HMAC-SHA256",
+      "X-Amz-Credential":s.accessKey+"/"+scope,
+      "X-Amz-Date":amzDate,
+      "X-Amz-Expires":String(expires),
+      "X-Amz-SignedHeaders":"host",
+    };
+    if(s.sessionToken) params["X-Amz-Security-Token"]=s.sessionToken;
+    const canonicalQuery=Object.entries(params).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>enc(k)+"="+enc(v)).join("&");
+    const canonicalRequest="GET\\n"+path+"\\n"+canonicalQuery+"\\nhost:"+s.endpoint.host+"\\n\\nhost\\nUNSIGNED-PAYLOAD";
+    const signature=this.signature(s,amzDate,scope,canonicalRequest);
+    return s.endpoint.origin+path+"?"+canonicalQuery+"&X-Amz-Signature="+signature;
+  }
+
+  async getObjectBytes(key:string):Promise<Buffer>{
+    const url=this.createDownloadUrl(key,30);
+    const response=await fetch(url,{method:"GET",redirect:"error",signal:AbortSignal.timeout(10_000)});
+    if(!response.ok) throw new ServiceUnavailableException({code:"EVIDENCE_OBJECT_READ_FAILED",storageStatus:response.status});
+    const bytes=Buffer.from(await response.arrayBuffer());
+    if(bytes.length>10*1024*1024) throw new ServiceUnavailableException({code:"EVIDENCE_OBJECT_TOO_LARGE"});
+    return bytes;
+  }
+
   async headObject(key:string):Promise<{sizeBytes:number;contentType:string}>{
     const s=this.settings();
     const now=new Date();
