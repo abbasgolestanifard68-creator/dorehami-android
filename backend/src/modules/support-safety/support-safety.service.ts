@@ -104,8 +104,8 @@ export class SupportSafetyService {
       throw new BadRequestException({code:"EVIDENCE_FILE_MISMATCH"});
     }
     const updated=await this.db.transaction(client=>client.query(
-      "UPDATE report_evidence SET status='pending_scan',uploaded_at=now() WHERE id=$1 AND uploader_user_id=$2 AND status='upload_pending' AND expires_at>now() RETURNING id,status,uploaded_at",
-      [evidenceId,userId],
+      "UPDATE report_evidence SET status='pending_scan',uploaded_at=now(),object_version_id=$3 WHERE id=$1 AND uploader_user_id=$2 AND status='upload_pending' AND expires_at>now() RETURNING id,status,uploaded_at",
+      [evidenceId,userId,actual.versionId],
     ));
     if(!updated.rowCount) throw new BadRequestException({code:"EVIDENCE_UPLOAD_EXPIRED_OR_ALREADY_COMPLETED"});
     return {...updated.rows[0],message:"مدرک دریافت شد و تا پایان بررسی امنیتی در قرنطینه باقی می‌ماند."};
@@ -312,13 +312,14 @@ export class SupportSafetyService {
   async staffEvidenceDownloadUrl(staffId:string,reportId:string,evidenceId:string) {
     await this.requireStaff(staffId,["moderator","owner"]);
     const result=await this.db.transaction(client=>client.query(
-      "SELECT object_key,content_type,expected_size_bytes,status FROM report_evidence WHERE id=$1 AND report_id=$2",
+      "SELECT object_key,object_version_id,content_type,expected_size_bytes,status FROM report_evidence WHERE id=$1 AND report_id=$2",
       [evidenceId,reportId],
     ));
     if(!result.rowCount) throw new NotFoundException({code:"EVIDENCE_NOT_FOUND"});
     const evidence=result.rows[0];
     if(evidence.status!=="clean") throw new ForbiddenException({code:"EVIDENCE_NOT_CLEARED_FOR_REVIEW"});
-    return {downloadUrl:this.evidenceStorage.createDownloadUrl(evidence.object_key,60),expiresInSeconds:60,contentType:evidence.content_type,sizeBytes:Number(evidence.expected_size_bytes)};
+    if(!evidence.object_version_id) throw new ForbiddenException({code:"EVIDENCE_VERSION_NOT_PINNED"});
+    return {downloadUrl:this.evidenceStorage.createDownloadUrl(evidence.object_key,60,evidence.object_version_id),expiresInSeconds:60,contentType:evidence.content_type,sizeBytes:Number(evidence.expected_size_bytes)};
   }
 
   async isSendingRestricted(userId:string) {
