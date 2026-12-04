@@ -34,3 +34,18 @@ test("evidence upload signing fails closed without private storage credentials",
   const signer=storage({NODE_ENV:"test"});
   assert.throws(()=>signer.createUploadUrl("quarantine/u/e","image/png",10),(error:unknown)=>typeof error==="object"&&error!==null&&"response" in error&&(error as {response?:{code?:string}}).response?.code==="EVIDENCE_STORAGE_NOT_CONFIGURED");
 });
+
+test("clean evidence download links are short-lived and signed",()=>{
+  const signer=storage({
+    OBJECT_STORAGE_ENDPOINT:"https://objects.example.test",
+    OBJECT_STORAGE_BUCKET:"dorehami-evidence",
+    OBJECT_STORAGE_ACCESS_KEY:"test-access",
+    OBJECT_STORAGE_SECRET_KEY:"test-secret",
+    OBJECT_STORAGE_REGION:"us-east-1",
+    NODE_ENV:"test",
+  });
+  const url=new URL(signer.createDownloadUrl("quarantine/user-id/evidence-id",60));
+  assert.equal(url.searchParams.get("X-Amz-Expires"),"60");
+  assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),"host");
+  assert.ok(url.searchParams.get("X-Amz-Signature"));
+});
