@@ -91,10 +91,10 @@ test("version deletion signs the exact object version and refuses unversioned de
     return new Response(null,{status:204});
   }) as typeof fetch;
   try {
-    await signer.deleteObjectVersion("chat/user-id/attachment-id","version/with+symbols");
+    await signer.deleteObjectVersion("chat/user-id/attachment-id","version/with+!'()*symbols");
     const url=new URL(requestUrl);
     assert.equal(url.pathname,"/dorehami-evidence/chat/user-id/attachment-id");
-    assert.equal(url.searchParams.get("versionId"),"version/with+symbols");
+    assert.equal(url.searchParams.get("versionId"),"version/with+!'()*symbols");
     assert.equal(requestInit?.method,"DELETE");
     const headers=requestInit?.headers as Record<string,string>;
     const amzDate=headers["x-amz-date"];
@@ -102,7 +102,8 @@ test("version deletion signs the exact object version and refuses unversioned de
     const payloadHash=sha256("");
     const signedNames=["host","x-amz-content-sha256","x-amz-date"];
     const canonicalHeaders="host:objects.example.test\n"+"x-amz-content-sha256:"+payloadHash+"\n"+"x-amz-date:"+amzDate+"\n";
-    const canonicalRequest="DELETE\n"+url.pathname+"\nversionId="+encodeURIComponent("version/with+symbols")+"\n"+canonicalHeaders+signedNames.join(";")+"\n"+payloadHash;
+    const canonicalVersionId=encodeURIComponent("version/with+!'()*symbols").replace(/[!\'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());
+    const canonicalRequest="DELETE\n"+url.pathname+"\nversionId="+canonicalVersionId+"\n"+canonicalHeaders+signedNames.join(";")+"\n"+payloadHash;
     const expected=expectedSigV4("test-secret",amzDate.slice(0,8),"us-east-1",amzDate,scope,canonicalRequest);
     assert.equal(headers.Authorization,"AWS4-HMAC-SHA256 Credential=test-access/"+scope+", SignedHeaders="+signedNames.join(";")+", Signature="+expected);
   } finally {
