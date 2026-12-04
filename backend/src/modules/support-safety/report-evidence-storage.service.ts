@@ -93,6 +93,31 @@ export class ReportEvidenceStorageService {
     return s.endpoint.origin+path+"?"+canonicalQuery+"&X-Amz-Signature="+signature;
   }
 
+  async deleteObjectVersion(key:string,versionId:string):Promise<void>{
+    if(!versionId || versionId==="null") throw new ServiceUnavailableException({code:"OBJECT_VERSION_REQUIRED_FOR_DELETE"});
+    const s=this.settings();
+    const now=new Date();
+    const amzDate=now.toISOString().replace(/[:-]|\\.\\d{3}/g,"");
+    const date=amzDate.slice(0,8);
+    const scope=date+"/"+s.region+"/s3/aws4_request";
+    const path=this.objectPath(s,key);
+    const params={"versionId":versionId};
+    const canonicalQuery=Object.entries(params).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>enc(k)+"="+enc(v)).join("&");
+    const payloadHash=sha256("");
+    const headers:Record<string,string>={"x-amz-content-sha256":payloadHash,"x-amz-date":amzDate};
+    if(s.sessionToken) headers["x-amz-security-token"]=s.sessionToken;
+    const signedNames=[...Object.keys(headers),"host"].sort();
+    const signedHeaders=signedNames.join(";");
+    const canonicalHeaders=signedNames.map(k=>k==="host"?"host:"+s.endpoint.host+"\\n":k+":"+headers[k].trim()+"\\n").join("");
+    const canonicalRequest="DELETE\\n"+path+"\\n"+canonicalQuery+"\\n"+canonicalHeaders+signedHeaders+"\\n"+payloadHash;
+    const stringToSign="AWS4-HMAC-SHA256\\n"+amzDate+"\\n"+scope+"\\n"+sha256(canonicalRequest);
+    const signature=this.signature(s,amzDate,scope,canonicalRequest);
+    const authorization="AWS4-HMAC-SHA256 Credential="+s.accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature;
+    const response=await fetch(s.endpoint.origin+path+"?"+canonicalQuery,{method:"DELETE",headers:{...headers,Authorization:authorization},signal:AbortSignal.timeout(10_000),redirect:"error"});
+    if(response.status===404) return;
+    if(!response.ok) throw new ServiceUnavailableException({code:"OBJECT_VERSION_DELETE_FAILED",storageStatus:response.status});
+  }
+
   async getObjectBytes(key:string,versionId:string):Promise<Buffer>{
     const url=this.createDownloadUrl(key,30,versionId);
     const response=await fetch(url,{method:"GET",redirect:"error",signal:AbortSignal.timeout(10_000)});
