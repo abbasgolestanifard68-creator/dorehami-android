@@ -52,6 +52,7 @@ class MainActivity : FragmentActivity() {
                                     HomeScreen(
                                         name = store.displayName ?: "",
                                         repo = chatRepo,
+                                        store = store,
                                         hasBiometricCredential = biometricCredentialEnabled,
                                         onRemoveBiometric = {
                                             scope.launch {
