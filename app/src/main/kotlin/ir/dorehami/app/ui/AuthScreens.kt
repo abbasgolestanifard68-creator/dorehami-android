@@ -2,6 +2,7 @@ package ir.dorehami.app.ui
 
 import android.util.Base64
 import androidx.biometric.BiometricManager
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
