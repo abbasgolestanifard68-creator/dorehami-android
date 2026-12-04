@@ -41,6 +41,7 @@ private fun errorText(f: ApiResult.Fail): String = when (f.code) {
     "ACCOUNT_TEMPORARILY_LOCKED" -> "به دلیل سه تلاش ناموفق، ورود موقتاً قفل شده است."
     "SESSION_ALREADY_ACTIVE" -> "این حساب در دستگاه دیگری نشست فعال دارد. ابتدا از آن دستگاه خارج شوید."
     "RATE_LIMITED" -> "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
+    "TERMS_ACCEPTANCE_REQUIRED" -> "برای ساخت حساب، پذیرش قوانین و مقررات نسخه جاری الزامی است."
     "OTP_PROVIDER_NOT_CONFIGURED" -> "ثبت‌نام تا فعال‌شدن روش امن تأیید شماره تلفن موقتاً غیرفعال است."
     else -> f.message
 }
