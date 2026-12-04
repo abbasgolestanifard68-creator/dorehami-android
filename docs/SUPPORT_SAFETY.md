@@ -84,3 +84,14 @@ ON CONFLICT (user_id) DO UPDATE SET role='owner', active=true;
 - SSE پشتیبانی در حال حاضر با polling دیتابیس هر ۲ ثانیه پیاده‌سازی شده است؛ این راهکار برای pilot است، نه بار نهایی ۵۰۰هزار حساب.
 
 - فایل `ApiChatRepository.kt` و انتخاب repository در `MainActivity` اضافه شده‌اند؛ پرچم `Config.USE_FAKE_CHAT=true` عمداً روشن مانده است، چون API_BASE هنوز میزبان عملیاتی نیست. این کار از قطع‌شدن چت نمایشی/ورود کاربران در نبود سرور جلوگیری می‌کند.
+
+
+## مدارک گزارش تخلف — آپلود خصوصی در قرنطینه
+- Migration `012_report_evidence.sql` جدول metadata مدارک را ایجاد می‌کند؛ فایل‌ها در دیتابیس ذخیره نمی‌شوند.
+- APIهای `POST /v1/safety/reports/:id/evidence/upload-url` و `POST /v1/safety/reports/:id/evidence/:evidenceId/complete` فقط برای ثبت‌کننده همان گزارش قابل استفاده‌اند.
+- فایل‌های مجاز: JPEG، PNG، WebP و PDF؛ حداکثر ۱۰ MiB. URL امضاشده PUT پنج دقیقه اعتبار دارد و نوع محتوا و Content-Length در امضا تثبیت می‌شوند.
+- هنگام تکمیل، سرور با HEAD اندازه و MIME واقعی شیء را بررسی می‌کند. فایل معتبر فقط به وضعیت `pending_scan` می‌رود.
+- کلید شیء در مسیر quarantine خصوصی قرار می‌گیرد. تا زمانی که اسکنر بدافزار مستقل نتیجه `clean` را ثبت نکرده باشد، هیچ endpoint دانلودی وجود ندارد و مدرک برای staff قابل دریافت نیست.
+- مرجع دلخواه ارسالی از کلاینت دیگر پذیرفته نمی‌شود؛ گزارش جدید با `evidence_reference=NULL` ایجاد می‌شود. مدارک قدیمی صرفاً به‌عنوان متن legacy نمایش داده می‌شوند.
+- متغیرهای محیطی لازم: `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY`; اختیاری: `OBJECT_STORAGE_REGION` (پیش‌فرض us-east-1) و `OBJECT_STORAGE_SESSION_TOKEN`. باید همه چهار مقدار اصلی با هم تنظیم شوند؛ در Production endpoint فقط HTTPS است.
+- تا قبل از تهیه bucket خصوصی، کلیدهای دسترسی و worker اسکن بدافزار، endpoint آپلود با خطای 503 بسته می‌ماند. این بخش هنوز Production-ready نیست.
