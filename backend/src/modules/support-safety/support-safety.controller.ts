@@ -8,7 +8,7 @@ import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { SupportSafetyService } from "./support-safety.service";
 import { Observable, interval, from } from "rxjs";
-import { concatMap, filter, map, startWith } from "rxjs/operators";
+import { concatMap, map, startWith } from "rxjs/operators";
 
 class CreateTicketDto {
   @IsString() @MinLength(3) @MaxLength(120) subject!: string;
@@ -61,11 +61,11 @@ export class SupportSafetyController {
       startWith(0),
       concatMap(()=>from(fetch(cursor))),
       map(rows=>rows.filter(row=>!seen.has(row.id))),
-      filter(rows=>rows.length>0),
       map(rows=>{
         for(const row of rows) seen.add(row.id);
-        const last=rows[rows.length-1];
-        cursor=new Date(last.created_at).toISOString();
+        if(seen.size>2000) seen.clear();
+        if(rows.length) cursor=new Date(rows[rows.length-1].created_at).toISOString();
+        // Empty events keep idle connections alive through common reverse proxies.
         return {data:{messages:rows.map(row=>({id:row.id,authorRole:row.author_role,body:row.body,createdAt:row.created_at}))}};
       }),
     );
