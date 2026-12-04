@@ -89,6 +89,8 @@ export class ReportEvidenceStorageService {
       "X-Amz-Date":amzDate,
       "X-Amz-Expires":String(expires),
       "X-Amz-SignedHeaders":"host",
+      "response-content-disposition":"attachment",
+      "response-cache-control":"private, no-store",
     };
     if(s.sessionToken) params["X-Amz-Security-Token"]=s.sessionToken;
     const canonicalQuery=Object.entries(params).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>enc(k)+"="+enc(v)).join("&");
