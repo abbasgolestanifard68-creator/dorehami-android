@@ -14,11 +14,11 @@ CREATE TABLE IF NOT EXISTS chat_attachments (
   size_bytes bigint NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 52428800),
   scan_status varchar(16) NOT NULL DEFAULT 'pending_scan'
     CHECK (scan_status IN ('pending_scan','scanning','clean','rejected')),
-  first_viewed_at timestamptz,
+  first_delivered_at timestamptz,
   expires_at timestamptz,
   expired_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  CHECK (first_viewed_at IS NULL OR message_id IS NOT NULL),
+  CHECK (first_delivered_at IS NULL OR message_id IS NOT NULL),
   CHECK (expired_at IS NULL OR expires_at IS NOT NULL),
   CHECK (scan_status <> 'clean' OR object_version_id IS NOT NULL)
 );
@@ -79,24 +79,40 @@ ON chat_attachments
 FOR EACH ROW
 EXECUTE FUNCTION set_chat_attachment_group_expiry();
 
-CREATE OR REPLACE FUNCTION mark_chat_attachment_viewed(
+CREATE TABLE IF NOT EXISTS chat_attachment_deliveries (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  attachment_id uuid NOT NULL REFERENCES chat_attachments(id) ON DELETE RESTRICT,
+  recipient_user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  delivered_bytes bigint NOT NULL CHECK (delivered_bytes > 0),
+  delivered_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (attachment_id, recipient_user_id)
+);
+
+CREATE OR REPLACE FUNCTION record_chat_attachment_delivery(
   p_attachment_id uuid,
-  p_viewer_user_id uuid
+  p_recipient_user_id uuid,
+  p_delivered_bytes bigint
 )
-RETURNS TABLE(first_viewed_at timestamptz, expires_at timestamptz)
+RETURNS TABLE(first_delivered_at timestamptz, expires_at timestamptz)
 LANGUAGE plpgsql
 AS $$
 DECLARE
   v_kind varchar(12);
   v_sender uuid;
+  v_size bigint;
 BEGIN
-  SELECT cv.kind, a.sender_user_id
-    INTO v_kind, v_sender
+  IF p_delivered_bytes IS NULL OR p_delivered_bytes <= 0 THEN
+    RAISE EXCEPTION 'successful content delivery must include a positive byte count'
+      USING ERRCODE = '22023';
+  END IF;
+
+  SELECT cv.kind, a.sender_user_id, a.size_bytes
+    INTO v_kind, v_sender, v_size
   FROM chat_attachments a
   JOIN conversations cv ON cv.id = a.conversation_id
   JOIN conversation_members cm
     ON cm.conversation_id = a.conversation_id
-   AND cm.user_id = p_viewer_user_id
+   AND cm.user_id = p_recipient_user_id
   WHERE a.id = p_attachment_id
     AND a.scan_status = 'clean'
     AND a.message_id IS NOT NULL
@@ -109,24 +125,35 @@ BEGIN
       USING ERRCODE = 'P0002';
   END IF;
 
-  IF v_sender = p_viewer_user_id THEN
-    RAISE EXCEPTION 'sender cannot start recipient-view retention'
+  IF v_sender = p_recipient_user_id THEN
+    RAISE EXCEPTION 'sender cannot trigger recipient delivery retention'
       USING ERRCODE = '42501';
   END IF;
 
+  IF p_delivered_bytes <> v_size THEN
+    RAISE EXCEPTION 'content delivery is incomplete'
+      USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO chat_attachment_deliveries (
+    attachment_id, recipient_user_id, delivered_bytes
+  ) VALUES (
+    p_attachment_id, p_recipient_user_id, p_delivered_bytes
+  ) ON CONFLICT (attachment_id, recipient_user_id) DO NOTHING;
+
   IF v_kind = 'direct' THEN
     UPDATE chat_attachments a
-       SET first_viewed_at = COALESCE(a.first_viewed_at, now()),
+       SET first_delivered_at = COALESCE(a.first_delivered_at, now()),
            expires_at = COALESCE(a.expires_at, now() + interval '24 hours')
      WHERE a.id = p_attachment_id;
   END IF;
 
   RETURN QUERY
-  SELECT a.first_viewed_at, a.expires_at
+  SELECT a.first_delivered_at, a.expires_at
   FROM chat_attachments a
   WHERE a.id = p_attachment_id;
 END;
 $$;
 
 COMMENT ON TABLE chat_attachments IS
-  'Private chat attachment metadata. Direct retention: 24h after first recipient view; group retention: 6h from message send. Physical object deletion requires a version-aware storage worker.';
+  'Private chat attachment metadata. Direct retention: 24h after first complete recipient delivery; group retention: 6h from message send. Physical object deletion requires a version-aware storage worker.';
