@@ -9,6 +9,7 @@ on:
     branches:
       - 'codex/nestjs-backend-foundation-2026-11-30'
       - 'codex/password-lockout-session-foundation-2026-11-30'
+      - 'codex/ui-polish-foundation-2026-12-03'
     paths:
       - 'backend/**'
       - '.github/workflows/nestjs-backend.yml'
