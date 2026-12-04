@@ -24,7 +24,8 @@ class CreateReportDto {
 class CreateEvidenceUploadDto {
   @IsIn(["image/jpeg","image/png","image/webp","application/pdf"]) contentType!:string;
   @IsInt() @Min(1) @Max(10485760) sizeBytes!:number;
-}\nclass DecideReportDto {
+}
+class DecideReportDto {
   @IsIn(["confirmed","dismissed"]) outcome!: "confirmed"|"dismissed";
   @IsString() @MinLength(5) @MaxLength(2000) reason!: string;
   @IsOptional() @IsInt() @Min(1) @Max(720) restrictionHours?: number;
