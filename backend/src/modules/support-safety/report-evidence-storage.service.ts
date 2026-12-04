@@ -94,7 +94,7 @@ export class ReportEvidenceStorageService {
     const kSigning=hmac(hmac(kService,"aws4_request"),"");
     const signature=createHmac("sha256",kSigning).update(stringToSign).digest("hex");
     const authorization="AWS4-HMAC-SHA256 Credential="+s.accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature;
-    const response=await fetch(s.endpoint.origin+path,{method:"HEAD",headers:{...headers,Authorization:authorization}});
+    const response=await fetch(s.endpoint.origin+path,{method:"HEAD",headers:{...headers,Authorization:authorization},signal:AbortSignal.timeout(7000)});
     if(response.status===404) throw new ServiceUnavailableException({code:"EVIDENCE_OBJECT_NOT_FOUND"});
     if(!response.ok) throw new ServiceUnavailableException({code:"EVIDENCE_STORAGE_VERIFY_FAILED",storageStatus:response.status});
     return {sizeBytes:Number(response.headers.get("content-length")||0),contentType:(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase()};
