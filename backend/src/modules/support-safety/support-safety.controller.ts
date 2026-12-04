@@ -1,0 +1,63 @@
+import {
+  Body, Controller, Get, Param, Patch, Post, Req, UseGuards, ValidationPipe,
+} from "@nestjs/common";
+import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from "class-validator";
+import type { AuthenticatedRequest } from "../auth/access-token.guard";
+import { AccessTokenGuard } from "../auth/access-token.guard";
+import { SupportSafetyService } from "./support-safety.service";
+
+class CreateTicketDto {
+  @IsString() @MinLength(3) @MaxLength(120) subject!: string;
+  @IsIn(["account","technical","privacy","billing","safety","other"]) category!: "account"|"technical"|"privacy"|"billing"|"safety"|"other";
+  @IsString() @MinLength(1) @MaxLength(5000) body!: string;
+}
+class MessageDto { @IsString() @MinLength(1) @MaxLength(5000) body!: string; }
+class CreateReportDto {
+  @IsUUID() reportedUserId!: string;
+  @IsIn(["harassment","threats","insults","impersonation","inappropriate_content","spam","other"]) category!: "harassment"|"threats"|"insults"|"impersonation"|"inappropriate_content"|"spam"|"other";
+  @IsString() @MinLength(10) @MaxLength(3000) description!: string;
+  @IsOptional() @IsString() @MaxLength(500) evidenceReference?: string;
+}
+class DecideReportDto {
+  @IsIn(["confirmed","dismissed"]) outcome!: "confirmed"|"dismissed";
+  @IsString() @MinLength(5) @MaxLength(2000) reason!: string;
+  @IsOptional() @IsInt() @Min(1) @Max(720) restrictionHours?: number;
+}
+class AppealDto { @IsString() @MinLength(10) @MaxLength(3000) explanation!: string; }
+class DecideAppealDto {
+  @IsIn(["upheld","overturned"]) outcome!: "upheld"|"overturned";
+  @IsString() @MinLength(5) @MaxLength(2000) reason!: string;
+}
+class StaffReplyDto extends MessageDto {
+  @IsOptional() @IsIn(["open","in_progress","waiting_user","resolved","closed"]) status?:"open"|"in_progress"|"waiting_user"|"resolved"|"closed";
+}
+
+@ApiTags("Support and Safety")
+@ApiBearerAuth()
+@UseGuards(AccessTokenGuard)
+@Controller()
+export class SupportSafetyController {
+  constructor(private readonly service:SupportSafetyService) {}
+  private user(req:AuthenticatedRequest){return req.auth!.userId;}
+
+  @Post("support/tickets")
+  @ApiOperation({summary:"Create a support ticket and its first message"})
+  createTicket(@Req() req:AuthenticatedRequest,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:CreateTicketDto){return this.service.createTicket(this.user(req),body);}
+  @Get("support/tickets") listTickets(@Req() req:AuthenticatedRequest){return this.service.listMyTickets(this.user(req));}
+  @Get("support/tickets/:id") getTicket(@Req() req:AuthenticatedRequest,@Param("id") id:string){return this.service.getMyTicket(this.user(req),id);}
+  @Post("support/tickets/:id/messages") replyTicket(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:MessageDto){return this.service.replyToMyTicket(this.user(req),id,body.body);}
+
+  @Post("safety/reports")
+  @ApiOperation({summary:"Report another user; submission alone never causes punishment"})
+  createReport(@Req() req:AuthenticatedRequest,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:CreateReportDto){return this.service.createReport(this.user(req),body);}
+  @Get("safety/reports/mine") myReports(@Req() req:AuthenticatedRequest){return this.service.listMyReports(this.user(req));}
+  @Post("safety/decisions/:id/appeals") appeal(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:AppealDto){return this.service.appeal(this.user(req),id,body.explanation);}
+
+  @Get("staff/support/tickets") staffTickets(@Req() req:AuthenticatedRequest){return this.service.staffTicketQueue(this.user(req));}
+  @Post("staff/support/tickets/:id/messages") staffReply(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:StaffReplyDto){return this.service.staffReply(this.user(req),id,body.body,body.status);}
+  @Get("staff/safety/reports") reportQueue(@Req() req:AuthenticatedRequest){return this.service.reportQueue(this.user(req));}
+  @Patch("staff/safety/reports/:id/decision") decideReport(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:DecideReportDto){return this.service.decideReport(this.user(req),id,body);}
+  @Get("staff/safety/appeals") appealQueue(@Req() req:AuthenticatedRequest){return this.service.appealQueue(this.user(req));}
+  @Patch("staff/safety/appeals/:id/decision") decideAppeal(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:DecideAppealDto){return this.service.decideAppeal(this.user(req),id,body);}
+}
