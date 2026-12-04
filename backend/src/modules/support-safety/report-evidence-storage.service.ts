@@ -66,7 +66,7 @@ export class ReportEvidenceStorageService {
       "X-Amz-SignedHeaders":signedHeaders,
     };
     if(s.sessionToken) params["X-Amz-Security-Token"]=s.sessionToken;
-    const canonicalQuery=Object.entries(params).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>enc(k)+"="+enc(v)).join("&");
+    const canonicalQuery=Object.entries(params).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>enc(k)+"="+enc(v)).join("&");
     const canonicalHeaders="content-length:"+sizeBytes+"\ncontent-type:"+contentType+"\nhost:"+s.endpoint.host+"\n";
     const canonicalRequest="PUT\n"+path+"\n"+canonicalQuery+"\n"+canonicalHeaders+"\n"+signedHeaders+"\nUNSIGNED-PAYLOAD";
     const signature=this.signature(s,amzDate,scope,canonicalRequest);
@@ -94,7 +94,7 @@ export class ReportEvidenceStorageService {
     };
     if(s.sessionToken) params["X-Amz-Security-Token"]=s.sessionToken;
     if(versionId) params["versionId"]=versionId;
-    const canonicalQuery=Object.entries(params).sort(([a],[b])=>a.localeCompare(b)).map(([k,v])=>enc(k)+"="+enc(v)).join("&");
+    const canonicalQuery=Object.entries(params).sort(([a],[b])=>a<b?-1:a>b?1:0).map(([k,v])=>enc(k)+"="+enc(v)).join("&");
     const canonicalRequest="GET\n"+path+"\n"+canonicalQuery+"\nhost:"+s.endpoint.host+"\n\nhost\nUNSIGNED-PAYLOAD";
     const signature=this.signature(s,amzDate,scope,canonicalRequest);
     return s.endpoint.origin+path+"?"+canonicalQuery+"&X-Amz-Signature="+signature;
