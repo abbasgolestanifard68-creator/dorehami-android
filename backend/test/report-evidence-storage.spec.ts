@@ -112,7 +112,7 @@ test("version deletion signs the exact object version and refuses unversioned de
   await assert.rejects(()=>signer.deleteObjectVersion("chat/user-id/attachment-id","null"));
 });
 
-test("version deletion does not treat an unexpected 404 as confirmed erasure",async()=>{
+test("version deletion confirms the exact pinned version is absent after a DELETE 404",async()=>{
   const signer=storage({
     OBJECT_STORAGE_ENDPOINT:"https://objects.example.test",
     OBJECT_STORAGE_BUCKET:"dorehami-evidence",
@@ -121,9 +121,39 @@ test("version deletion does not treat an unexpected 404 as confirmed erasure",as
     NODE_ENV:"test",
   });
   const originalFetch=globalThis.fetch;
-  globalThis.fetch=(async()=>new Response(null,{status:404})) as typeof fetch;
+  const requests:{url:string;method:string|undefined}[]=[];
+  globalThis.fetch=(async(input:URL|string|Request,init?:RequestInit)=>{
+    requests.push({url:String(input),method:init?.method});
+    return new Response(null,{status:404});
+  }) as typeof fetch;
+  try {
+    await signer.deleteObjectVersion("chat/u/a","version-1");
+    assert.equal(requests.length,2);
+    assert.equal(requests[0].method,"DELETE");
+    assert.equal(requests[1].method,"HEAD");
+    assert.equal(new URL(requests[1].url).searchParams.get("versionId"),"version-1");
+  } finally {
+    globalThis.fetch=originalFetch;
+  }
+});
+
+test("version deletion does not claim erasure when exact-version HEAD still exists",async()=>{
+  const signer=storage({
+    OBJECT_STORAGE_ENDPOINT:"https://objects.example.test",
+    OBJECT_STORAGE_BUCKET:"dorehami-evidence",
+    OBJECT_STORAGE_ACCESS_KEY:"test-access",
+    OBJECT_STORAGE_SECRET_KEY:"test-secret",
+    NODE_ENV:"test",
+  });
+  const originalFetch=globalThis.fetch;
+  let call=0;
+  globalThis.fetch=(async()=>{
+    call++;
+    return new Response(null,{status:call===1?404:200});
+  }) as typeof fetch;
   try {
     await assert.rejects(()=>signer.deleteObjectVersion("chat/u/a","version-1"));
+    assert.equal(call,2);
   } finally {
     globalThis.fetch=originalFetch;
   }
