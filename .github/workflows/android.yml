@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - 'app/**'
+      - 'backend/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 
