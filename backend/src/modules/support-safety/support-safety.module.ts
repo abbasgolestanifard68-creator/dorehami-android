@@ -1,10 +1,11 @@
 import { Module } from "@nestjs/common";
 import { SupportSafetyController } from "./support-safety.controller";
 import { SupportSafetyService } from "./support-safety.service";
-import { AccessTokenGuard } from "../auth/access-token.guard";
+import { AuthModule } from "../auth/auth.module";
 
 @Module({
+  imports: [AuthModule],
   controllers: [SupportSafetyController],
-  providers: [SupportSafetyService, AccessTokenGuard],
+  providers: [SupportSafetyService],
 })
 export class SupportSafetyModule {}
