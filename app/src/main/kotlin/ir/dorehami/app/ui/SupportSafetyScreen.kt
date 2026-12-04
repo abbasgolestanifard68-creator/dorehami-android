@@ -28,6 +28,7 @@ fun SupportSafetyScreen(store: SessionStore) {
     var appealDecisionId by remember { mutableStateOf("") }
     var appealExplanation by remember { mutableStateOf("") }
     var reports by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var decisions by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var reportCategory by remember { mutableStateOf("harassment") }
     var reportDescription by remember { mutableStateOf("") }
     var tickets by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -36,6 +37,14 @@ fun SupportSafetyScreen(store: SessionStore) {
     var status by remember { mutableStateOf("در حال دریافت اطلاعات…") }
     var busy by remember { mutableStateOf(false) }
 
+    fun loadDecisions() {
+        scope.launch {
+            when (val result = Api.getAuthed("/safety/decisions/mine", store)) {
+                is ApiResult.Ok -> { val array = result.json.optJSONArray("items") ?: JSONArray(); decisions = (0 until array.length()).mapNotNull { array.optJSONObject(it) } }
+                is ApiResult.Fail -> status = result.message
+            }
+        }
+    }
     fun loadReports() {
         scope.launch {
             when (val result = Api.getAuthed("/safety/reports/mine", store)) {
@@ -56,7 +65,7 @@ fun SupportSafetyScreen(store: SessionStore) {
             }
         }
     }
-    LaunchedEffect(Unit) { loadTickets(); loadReports() }
+    LaunchedEffect(Unit) { loadTickets(); loadReports(); loadDecisions() }
 
     val chosen = selectedTicket
     if (chosen != null) {
@@ -138,9 +147,17 @@ fun SupportSafetyScreen(store: SessionStore) {
             Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                 Column(Modifier.padding(12.dp)) {
                     Text("گزارش: ${report.optString("category")} — ${report.optString("status")}")
-                    if (report.optString("decision_outcome") == "confirmed" && report.optString("decision_id").isNotBlank()) {
-                        Text("در صورت اعتراض، شناسه تصمیم را وارد کنید.", style = MaterialTheme.typography.bodySmall)
-                    }
+                     
+                }
+            }
+        }
+        Text("تصمیم‌های مربوط به حساب من", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        decisions.forEach { decision ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("تخلف تأییدشده — ${decision.optString("category")}")
+                    Text("شناسه تصمیم: ${decision.optString("decision_id")}", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { appealDecisionId = decision.optString("decision_id") }) { Text("انتخاب برای اعتراض") }
                 }
             }
         }
