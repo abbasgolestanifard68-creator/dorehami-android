@@ -25,7 +25,6 @@ import ir.dorehami.app.data.BiometricDeviceAuthenticator
 import ir.dorehami.app.data.DeviceKeyManager
 import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
-import ir.dorehami.app.util.Validators
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -37,7 +36,7 @@ private data class PendingLogin(
 
 private fun errorText(f: ApiResult.Fail): String = when (f.code) {
     "VALIDATION_ERROR" -> "اطلاعات واردشده را بررسی کنید."
-    "INVALID_CREDENTIALS", "UNAUTHORIZED" -> "شماره موبایل یا رمز عبور صحیح نیست."
+    "INVALID_CREDENTIALS", "UNAUTHORIZED" -> "نام کاربری یا رمز عبور صحیح نیست."
     "INVALID_DEVICE_PROOF" -> "ورود با اثر انگشت تأیید نشد؛ با رمز عبور وارد شوید."
     "ACCOUNT_TEMPORARILY_LOCKED" -> "به دلیل سه تلاش ناموفق، ورود موقتاً قفل شده است."
     "SESSION_ALREADY_ACTIVE" -> "این حساب در دستگاه دیگری نشست فعال دارد. ابتدا از آن دستگاه خارج شوید."
