@@ -2,6 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { DatabaseService } from "../database/database.service";
 
 const URL_PATTERN = /(?:https?:\/\/|ftp:\/\/|www\.)|(?:\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\b)|(?:\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b)|(?:\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b)/i;
+export function containsDisallowedLink(text:string):boolean { return URL_PATTERN.test(text); }
+
 @Injectable()
 export class MessagingService {
   constructor(private readonly db:DatabaseService) {}
@@ -46,7 +48,7 @@ export class MessagingService {
   async sendMessage(userId:string,conversationId:string,input:{clientMessageId:string;text:string}) {
     const text=input.text.trim();
     if(!text) throw new BadRequestException({code:"EMPTY_MESSAGE"});
-    if(URL_PATTERN.test(text)) throw new BadRequestException({code:"LINKS_NOT_ALLOWED"});
+    if(containsDisallowedLink(text)) throw new BadRequestException({code:"LINKS_NOT_ALLOWED"});
     return this.db.transaction(async c=>{
       // Share the moderation decision lock so a newly imposed restriction cannot race a send.
       await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))",[userId]);
