@@ -288,7 +288,7 @@ Base path: `/v1` و همه مسیرها نیازمند Bearer access token مع�
 - Repository اندروید برای API واقعی اضافه شده و در MainActivity پشت feature flag قرار دارد؛ مقدار `Config.USE_FAKE_CHAT` فعلاً `true` است تا سرور HTTPS و دیتابیس آماده و تست end-to-end انجام شود.
 - محدودیت پیام‌رسانی با advisory lock مشترک با تصمیم moderation در همان تراکنش بررسی می‌شود؛ آزمون رقابتی و end-to-end پیش از ادعای آمادگی production الزامی است.
 - گفت‌وگوی زنده پشتیبانی از SSE در مسیرهای `GET /support/tickets/:id/stream` و `GET /staff/support/tickets/:id/stream` استفاده می‌کند. نسخه آزمایشی هر ۲ ثانیه PostgreSQL را poll می‌کند؛ برای بار بالا باید به pub/sub منتقل شود.
-- مدارک گزارش از migrationهای `012_report_evidence.sql` و `013_report_evidence_scanning.sql` برای ذخیره metadata، قرنطینه، retry اسکن و وضعیت clean/rejected استفاده می‌کنند. Storage و ClamAV باید در محیط واقعی provision و آزمایش شوند.
+- مدارک گزارش از migrationهای `012_report_evidence.sql`، `013_report_evidence_scanning.sql` و `014_report_evidence_versioning.sql` برای ذخیره metadata، قرنطینه، retry اسکن و وضعیت clean/rejected استفاده می‌کنند. Storage و ClamAV باید در محیط واقعی provision و آزمایش شوند.
 
 
 ## 10) پیوست امن مدارک گزارش تخلف (quarantine)
@@ -310,3 +310,5 @@ Base path: `/v1` و همه مسیرها نیازمند Bearer access token مع�
 - cursor کانال SSE تیکت به‌صورت `ISO-8601|UUID` است و مقایسه مرتب‌سازی مرکب `(created_at,id)` برای جلوگیری از جاافتادن پیام‌ها به‌کار می‌رود.
 
 - برای دانلود، صف کارکنان فقط metadata بی‌خطر می‌دهد؛ object key و URL دائمی هرگز از API گزارش برگردانده نمی‌شوند. دانلود فقط از endpoint کوتاه‌عمر و پس از اسکن clean انجام می‌شود.
+
+- Bucket خصوصی باید object versioning را فعال داشته باشد. تکمیل آپلود بدون `x-amz-version-id` معتبر fail-closed می‌شود؛ worker و لینک دانلود هر دو فقط همان نسخه ثبت‌شده را می‌خوانند تا overwrite بعدی، نتیجه اسکن را بی‌اعتبار نکند.
