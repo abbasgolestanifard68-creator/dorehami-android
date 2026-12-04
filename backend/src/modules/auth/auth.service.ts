@@ -7,6 +7,7 @@ import { DatabaseService } from '../database/database.service';
 import { RequestOtpDto } from './dto/request-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { PasswordLoginDto } from './dto/password-login.dto';
+import { UsernameRegistrationDto } from './dto/username-registration.dto';
 import { PasswordSetupDto } from './dto/password-setup.dto';
 import { PasswordHasherService } from './password-hasher.service';
 import { PasswordLockoutService } from './password-lockout.service';
@@ -25,6 +26,40 @@ export class AuthService {
     private readonly passwordHasher: PasswordHasherService,
     private readonly deviceCredentials: DeviceCredentialService,
   ) {}
+
+  async registerWithUsername(input: UsernameRegistrationDto) {
+    const username = input.username.toLowerCase();
+    const eligibility = await this.database.transaction(async (client) => {
+      const result = await client.query<{ eligible: boolean }>(
+        "SELECT $1::date <= (CURRENT_DATE - INTERVAL '18 years')::date AS eligible",
+        [input.dateOfBirth],
+      );
+      return result.rows[0]?.eligible === true;
+    });
+    if (!eligibility) return { status: 'age_not_eligible' as const };
+
+    // Expensive password hashing is performed before the insert transaction.
+    const passwordHash = await this.passwordHasher.hash(input.password);
+    try {
+      return await this.database.transaction(async (client) => {
+        const created = await client.query<{ id: string }>(
+          "INSERT INTO users (username, date_of_birth, phone_e164, phone_verified_at, age_verified_at, age_policy_version, status, password_hash, password_changed_at) VALUES ($1, $2::date, NULL, NULL, now(), '18-plus-v1', 'active', $3, now()) RETURNING id",
+          [username, input.dateOfBirth, passwordHash],
+        );
+        const userId = created.rows[0].id;
+        await client.query(
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1::uuid, 'auth.account.created', 'user', $1::text, jsonb_build_object('auth_method', 'username_password'))",
+          [userId],
+        );
+        return { status: 'registered' as const, userId };
+      });
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
+        return { status: 'username_taken' as const };
+      }
+      throw error;
+    }
+  }
 
   requestOtp(_input: RequestOtpDto): never {
     throw new ServiceUnavailableException({
