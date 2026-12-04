@@ -318,6 +318,14 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var success by remember { mutableStateOf(false) }
+    var termsAccepted by remember { mutableStateOf(false) }
+    var showTerms by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val termsText = remember {
+        runCatching {
+            context.resources.openRawResource(R.raw.terms_of_service_fa).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrElse { "متن قوانین در حال حاضر در دسترس نیست. لطفاً بعداً دوباره تلاش کنید." }
+    }
     val scope = rememberCoroutineScope()
 
     Column(
@@ -393,13 +401,30 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = termsAccepted,
+                        onCheckedChange = { termsAccepted = it },
+                        enabled = !busy && !success,
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("قوانین و مقررات دورهمی را می‌پذیرم", style = MaterialTheme.typography.bodyMedium)
+                        TextButton(
+                            onClick = { showTerms = true },
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            Text("مطالعه قوانین و مقررات نسخه ۱.۰")
+                        }
+                    }
+                }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
                 if (success) {
                     Text("حساب ساخته شد. اکنون با نام کاربری و رمز عبور وارد شو.", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
                 }
                 Spacer(Modifier.height(18.dp))
                 Button(
-                    enabled = !busy && !success && username.isNotBlank() && password.length >= 12 && confirmPassword.isNotEmpty() && dateOfBirth.isNotBlank(),
+                    enabled = !busy && !success && username.isNotBlank() && password.length >= 12 && confirmPassword.isNotEmpty() && dateOfBirth.isNotBlank() && termsAccepted,
                     onClick = {
                         error = null
                         if (!username.matches(Regex("^[A-Za-z0-9_]{3,30}$"))) {
@@ -422,7 +447,9 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
                                     .put("username", username.trim())
                                     .put("password", password)
                                     .put("dateOfBirth", dateOfBirth.trim())
-                                    .put("installationId", installationId),
+                                    .put("installationId", installationId)
+                                    .put("termsAccepted", true)
+                                    .put("termsVersion", "1.0"),
                             )
                             when (result) {
                                 is ApiResult.Ok -> success = true
@@ -444,5 +471,25 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp)) {
             Text(if (success) "رفتن به صفحه ورود" else "بازگشت به ورود")
         }
+    }
+
+    if (showTerms) {
+        AlertDialog(
+            onDismissRequest = { showTerms = false },
+            title = { Text("قوانین و مقررات دورهمی — نسخه ۱.۰") },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(end = 4.dp),
+                ) {
+                    Text(termsText, style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTerms = false }) { Text("بستن") }
+            },
+        )
     }
 }
