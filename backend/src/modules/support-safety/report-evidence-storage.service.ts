@@ -7,13 +7,6 @@ type StorageSettings={endpoint:URL;bucket:string;region:string;accessKey:string;
 function sha256(value:string|Buffer):string{return createHash("sha256").update(value).digest("hex");}
 function hmac(key:Buffer|string,value:string):Buffer{return createHmac("sha256",key).update(value).digest();}
 function enc(value:string):string{return encodeURIComponent(value).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());}
-function signingKey(secret:string,date:string,region:string):Buffer{
-  const kDate=hmac("AWS4"+secret,date);
-  const kRegion=hmac(kDate,region);
-  const kService=hmac(kRegion,"s3");
-  return hmac(hmac(kService,"aws4_request"),"");
-}
-
 @Injectable()
 export class ReportEvidenceStorageService {
   constructor(private readonly config:ConfigService){}
@@ -45,7 +38,7 @@ export class ReportEvidenceStorageService {
     const kDate=hmac("AWS4"+settings.secretKey,date);
     const kRegion=hmac(kDate,settings.region);
     const kService=hmac(kRegion,"s3");
-    const kSigning=hmac(hmac(kService,"aws4_request"),"");
+    const kSigning=hmac(kService,"aws4_request");
     const stringToSign="AWS4-HMAC-SHA256\n"+amzDate+"\n"+scope+"\n"+sha256(canonicalRequest);
     return createHmac("sha256",kSigning).update(stringToSign).digest("hex");
   }
@@ -127,7 +120,7 @@ export class ReportEvidenceStorageService {
     const kDate=hmac("AWS4"+s.secretKey,date);
     const kRegion=hmac(kDate,s.region);
     const kService=hmac(kRegion,"s3");
-    const kSigning=hmac(hmac(kService,"aws4_request"),"");
+    const kSigning=hmac(kService,"aws4_request");
     const signature=createHmac("sha256",kSigning).update(stringToSign).digest("hex");
     const authorization="AWS4-HMAC-SHA256 Credential="+s.accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature;
     const response=await fetch(s.endpoint.origin+path,{method:"HEAD",headers:{...headers,Authorization:authorization},signal:AbortSignal.timeout(7000)});
