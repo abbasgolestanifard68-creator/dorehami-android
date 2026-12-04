@@ -62,7 +62,7 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
     if(!["https:","http:"].includes(parsed.protocol)||parsed.username||parsed.password||parsed.search||parsed.hash) throw new Error("OBJECT_STORAGE_ENDPOINT must be an HTTP(S) URL without credentials, query, or fragment");
     if(nodeEnv==="production"&&parsed.protocol!=="https:") throw new Error("Production object storage requires HTTPS");
     if(!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/i.test(storageValues[1])) throw new Error("OBJECT_STORAGE_BUCKET is invalid");
-    storageEndpoint=parsed.toString().replace(/\\/$/,"");
+    storageEndpoint=parsed.toString().replace(/\/$/,"");
   }
   const minimumVersion = assertVersion(input.MIN_SUPPORTED_APP_VERSION, "MIN_SUPPORTED_APP_VERSION");
   const latestVersion = assertVersion(input.LATEST_APP_VERSION, "LATEST_APP_VERSION");
