@@ -30,8 +30,14 @@ export class AuthController {
   async registerWithUsername(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: UsernameRegistrationDto })) body: UsernameRegistrationDto,
   ) {
-    const result = await this.authService.registerWithUsername(body);
+    const result = await this.authService.registerWithUsername(body, {
+      ipAddress: request.ip ?? null,
+      userAgent: request.get("user-agent") ?? null,
+    });
     if (result.status === "registered") return result;
+    if (result.status === "terms_not_accepted") {
+      throw new ForbiddenException({ code: "TERMS_ACCEPTANCE_REQUIRED", message: "You must accept the current terms before creating an account." });
+    }
     if (result.status === "username_taken") {
       throw new ConflictException({ code: "USERNAME_UNAVAILABLE", message: "This username is unavailable." });
     }
