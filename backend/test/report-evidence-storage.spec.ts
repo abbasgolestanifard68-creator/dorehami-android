@@ -44,7 +44,7 @@ test("clean evidence download links are short-lived and signed",()=>{
     OBJECT_STORAGE_REGION:"us-east-1",
     NODE_ENV:"test",
   });
-  const url=new URL(signer.createDownloadUrl("quarantine/user-id/evidence-id",60));
+  const url=new URL(signer.createDownloadUrl("quarantine/user-id/evidence-id",60,"version-abc123"));
   assert.equal(url.searchParams.get("X-Amz-Expires"),"60");
   assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),"host");
   assert.ok(url.searchParams.get("X-Amz-Signature"));
