@@ -95,7 +95,7 @@ export class ReportEvidenceStorageService {
 
   private async isExactObjectVersionAbsent(settings:StorageSettings,key:string,versionId:string):Promise<boolean>{
     const now=new Date();
-    const amzDate=now.toISOString().replace(/[:-]|\\.\\d{3}/g,"");
+    const amzDate=now.toISOString().replace(/[:-]|\.\d{3}/g,"");
     const date=amzDate.slice(0,8);
     const scope=date+"/"+settings.region+"/s3/aws4_request";
     const path=this.objectPath(settings,key);
@@ -105,8 +105,8 @@ export class ReportEvidenceStorageService {
     if(settings.sessionToken) headers["x-amz-security-token"]=settings.sessionToken;
     const signedNames=[...Object.keys(headers),"host"].sort();
     const signedHeaders=signedNames.join(";");
-    const canonicalHeaders=signedNames.map(k=>k==="host"?"host:"+settings.endpoint.host+"\\n":k+":"+headers[k].trim()+"\\n").join("");
-    const canonicalRequest="HEAD\\n"+path+"\\n"+canonicalQuery+"\\n"+canonicalHeaders+signedHeaders+"\\n"+payloadHash;
+    const canonicalHeaders=signedNames.map(k=>k==="host"?"host:"+settings.endpoint.host+"\n":k+":"+headers[k].trim()+"\n").join("");
+    const canonicalRequest="HEAD\n"+path+"\n"+canonicalQuery+"\n"+canonicalHeaders+signedHeaders+"\n"+payloadHash;
     const signature=this.signature(settings,amzDate,scope,canonicalRequest);
     const authorization="AWS4-HMAC-SHA256 Credential="+settings.accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature;
     const response=await fetch(settings.endpoint.origin+path+"?"+canonicalQuery,{method:"HEAD",headers:{...headers,Authorization:authorization},signal:AbortSignal.timeout(7000),redirect:"error"});
@@ -135,7 +135,12 @@ export class ReportEvidenceStorageService {
     const signature=this.signature(s,amzDate,scope,canonicalRequest);
     const authorization="AWS4-HMAC-SHA256 Credential="+s.accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature;
     const response=await fetch(s.endpoint.origin+path+"?"+canonicalQuery,{method:"DELETE",headers:{...headers,Authorization:authorization},signal:AbortSignal.timeout(10_000),redirect:"error"});
-    if(response.status===404){\n      // A DELETE 404 is ambiguous. Confirm absence of this exact version with a signed HEAD.\n      if(await this.isExactObjectVersionAbsent(s,key,versionId)) return;\n      throw new ServiceUnavailableException({code:"OBJECT_VERSION_DELETE_NOT_CONFIRMED",storageStatus:404});\n    }\n    if(!response.ok) throw new ServiceUnavailableException({code:"OBJECT_VERSION_DELETE_FAILED",storageStatus:response.status});
+    if(response.status===404){
+      // A DELETE 404 is ambiguous. Confirm absence of this exact version with a signed HEAD.
+      if(await this.isExactObjectVersionAbsent(s,key,versionId)) return;
+      throw new ServiceUnavailableException({code:"OBJECT_VERSION_DELETE_NOT_CONFIRMED",storageStatus:404});
+    }
+    if(!response.ok) throw new ServiceUnavailableException({code:"OBJECT_VERSION_DELETE_FAILED",storageStatus:response.status});
   }
 
   async getObjectBytes(key:string,versionId:string):Promise<Buffer>{
