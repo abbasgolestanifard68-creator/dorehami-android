@@ -36,6 +36,8 @@ fun SupportSafetyScreen(store: SessionStore) {
     var reply by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("در حال دریافت اطلاعات…") }
     var busy by remember { mutableStateOf(false) }
+    var ticketCategoryExpanded by remember { mutableStateOf(false) }
+    var reportCategoryExpanded by remember { mutableStateOf(false) }
 
     fun loadDecisions() {
         scope.launch {
@@ -112,7 +114,12 @@ fun SupportSafetyScreen(store: SessionStore) {
         Text("ثبت تیکت پشتیبانی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         OutlinedTextField(subject, { subject = it }, Modifier.fillMaxWidth(), label = { Text("موضوع") }, singleLine = true)
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(ticketCategory, { ticketCategory = it }, Modifier.fillMaxWidth(), label = { Text("دسته‌بندی: account / technical / privacy / billing / safety / other") }, singleLine = true)
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { ticketCategoryExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("دسته‌بندی: " + when(ticketCategory) { "account" -> "حساب کاربری"; "technical" -> "مشکل فنی"; "privacy" -> "حریم خصوصی"; "billing" -> "مالی"; "safety" -> "امنیت"; else -> "سایر" }) }
+            DropdownMenu(expanded = ticketCategoryExpanded, onDismissRequest = { ticketCategoryExpanded = false }) {
+                listOf("account" to "حساب کاربری","technical" to "مشکل فنی","privacy" to "حریم خصوصی","billing" to "مالی","safety" to "امنیت","other" to "سایر").forEach { (value,label) -> DropdownMenuItem(text = { Text(label) }, onClick = { ticketCategory = value; ticketCategoryExpanded = false }) }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(ticketBody, { ticketBody = it }, Modifier.fillMaxWidth(), label = { Text("شرح درخواست") }, minLines = 3)
         Button(
@@ -138,7 +145,12 @@ fun SupportSafetyScreen(store: SessionStore) {
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(reportTarget, { reportTarget = it }, Modifier.fillMaxWidth(), label = { Text("نام کاربری فرد موردنظر") }, singleLine = true)
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(reportCategory, { reportCategory = it }, Modifier.fillMaxWidth(), label = { Text("دسته: harassment / threats / insults / impersonation / inappropriate_content / spam / other") }, singleLine = true)
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { reportCategoryExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text("نوع تخلف: " + when(reportCategory) { "harassment" -> "مزاحمت"; "threats" -> "تهدید"; "insults" -> "توهین"; "impersonation" -> "جعل هویت"; "inappropriate_content" -> "محتوای نامناسب"; "spam" -> "هرزنامه"; else -> "سایر" }) }
+            DropdownMenu(expanded = reportCategoryExpanded, onDismissRequest = { reportCategoryExpanded = false }) {
+                listOf("harassment" to "مزاحمت","threats" to "تهدید","insults" to "توهین","impersonation" to "جعل هویت","inappropriate_content" to "محتوای نامناسب","spam" to "هرزنامه","other" to "سایر").forEach { (value,label) -> DropdownMenuItem(text = { Text(label) }, onClick = { reportCategory = value; reportCategoryExpanded = false }) }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(reportDescription, { reportDescription = it }, Modifier.fillMaxWidth(), label = { Text("شرح اتفاق و زمان تقریبی") }, minLines = 3)
         Spacer(Modifier.height(14.dp))
