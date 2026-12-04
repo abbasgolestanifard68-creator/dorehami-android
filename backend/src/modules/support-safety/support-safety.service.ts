@@ -55,14 +55,15 @@ export class SupportSafetyService {
     });
   }
 
-  async createReport(reporterId:string,input:{reportedUserId:string;category:ReportCategory;description:string;evidenceReference?:string}) {
-    if(reporterId===input.reportedUserId) throw new BadRequestException({code:"SELF_REPORT_NOT_ALLOWED"});
+  async createReport(reporterId:string,input:{reportedUsername:string;category:ReportCategory;description:string;evidenceReference?:string}) {
     return this.db.transaction(async client=>{
-      const target=await client.query("SELECT id FROM users WHERE id=$1 AND status='active'",[input.reportedUserId]);
+      const target=await client.query("SELECT id FROM users WHERE lower(username)=lower($1) AND status='active'",[input.reportedUsername.trim()]);
+      if(!target.rowCount) throw new NotFoundException({code:"REPORTED_USER_NOT_FOUND"});
+      if(reporterId===target.rows[0].id) throw new BadRequestException({code:"SELF_REPORT_NOT_ALLOWED"});
       if(!target.rowCount) throw new NotFoundException({code:"REPORTED_USER_NOT_FOUND"});
       const result=await client.query(
         "INSERT INTO user_reports(reporter_user_id,reported_user_id,category,description,evidence_reference) VALUES($1,$2,$3,$4,$5) RETURNING id,status,created_at",
-        [reporterId,input.reportedUserId,input.category,input.description.trim(),input.evidenceReference?.trim()||null],
+        [reporterId,target.rows[0].id,input.category,input.description.trim(),input.evidenceReference?.trim()||null],
       );
       return result.rows[0];
     });
@@ -70,7 +71,7 @@ export class SupportSafetyService {
 
   async listMyReports(userId:string) {
     const result=await this.db.transaction(client=>client.query(
-      "SELECT id,category,status,created_at,reviewed_at FROM user_reports WHERE reporter_user_id=$1 ORDER BY created_at DESC LIMIT 100",[userId],
+      "SELECT r.id,r.category,r.status,r.created_at,r.reviewed_at,d.id AS decision_id,d.outcome AS decision_outcome,d.reason AS decision_reason,d.restriction_until FROM user_reports r LEFT JOIN moderation_decisions d ON d.report_id=r.id WHERE r.reporter_user_id=$1 ORDER BY r.created_at DESC LIMIT 100",[userId],
     ));
     return result.rows;
   }
@@ -120,14 +121,14 @@ export class SupportSafetyService {
       let confirmedCount=0;
       let restrictionUntil:string|null=null;
       if(input.outcome==="confirmed") {
-        const count=await client.query("SELECT count(*)::int AS count FROM moderation_decisions d JOIN user_reports r ON r.id=d.report_id WHERE r.reported_user_id=$1 AND d.outcome='confirmed'",[report.rows[0].reported_user_id]);
+        const count=await client.query("SELECT count(*)::int AS count FROM moderation_decisions d JOIN user_reports r ON r.id=d.report_id WHERE r.reported_user_id=$1 AND d.outcome='confirmed' AND NOT EXISTS (SELECT 1 FROM moderation_appeals a WHERE a.decision_id=d.id AND a.status='overturned')",[report.rows[0].reported_user_id]);
         confirmedCount=count.rows[0].count+1;
         if(confirmedCount>=3) {
           const hours=input.restrictionHours;
           if(!hours || hours<1 || hours>720) throw new BadRequestException({code:"RESTRICTION_DURATION_REQUIRED",message:"For the third or later confirmed violation, choose a restriction duration between 1 and 720 hours."});
           const restriction=await client.query(
             "INSERT INTO user_safety_restrictions(user_id,source_report_id,restriction_type,reason,ends_at,imposed_by) VALUES($1,$5,'sending_messages',$2,now()+($3::text||' hours')::interval,$4) RETURNING ends_at",
-            [report.rows[0].reported_user_id,input.reason,hours,staffId,reportId],
+            [report.rows[0].reported_user_id,input.reason.trim().slice(0,500),hours,staffId,reportId],
           );
           restrictionUntil=restriction.rows[0].ends_at;
         }
@@ -166,9 +167,7 @@ export class SupportSafetyService {
       if(!appeal.rowCount) throw new NotFoundException({code:"APPEAL_NOT_FOUND"});
       await client.query("UPDATE moderation_appeals SET status=$2,reviewed_by=$3,review_reason=$4,reviewed_at=now() WHERE id=$1",[appealId,input.outcome,staffId,input.reason.trim()]);
       if(input.outcome==="overturned") {
-        await client.query("UPDATE moderation_decisions SET outcome='dismissed' WHERE id=$1",[appeal.rows[0].decision_id]);
         await client.query("UPDATE user_reports SET status='dismissed',reviewed_at=now(),reviewed_by=$2 WHERE id=$1",[appeal.rows[0].report_id,staffId]);
-        await client.query("UPDATE moderation_decisions SET confirmed_violation_count=GREATEST(confirmed_violation_count-1,0) WHERE id=$1",[appeal.rows[0].decision_id]);
         await client.query("UPDATE user_safety_restrictions SET ends_at=now() WHERE source_report_id=$1 AND ends_at>now()",[appeal.rows[0].report_id]);
       }
       return {id:appealId,status:input.outcome};
