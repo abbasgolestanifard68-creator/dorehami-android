@@ -72,3 +72,41 @@ test("clean evidence download links are short-lived and signed",()=>{
   assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),"host");
   assert.ok(url.searchParams.get("X-Amz-Signature"));
 });
+
+test("version deletion signs the exact object version and refuses unversioned deletion",async()=>{
+  const signer=storage({
+    OBJECT_STORAGE_ENDPOINT:"https://objects.example.test",
+    OBJECT_STORAGE_BUCKET:"dorehami-evidence",
+    OBJECT_STORAGE_ACCESS_KEY:"test-access",
+    OBJECT_STORAGE_SECRET_KEY:"test-secret",
+    OBJECT_STORAGE_REGION:"us-east-1",
+    NODE_ENV:"test",
+  });
+  const originalFetch=globalThis.fetch;
+  let requestUrl="";
+  let requestInit:RequestInit|undefined;
+  globalThis.fetch=(async(input:URL|string|Request,init?:RequestInit)=>{
+    requestUrl=String(input);
+    requestInit=init;
+    return new Response(null,{status:204});
+  }) as typeof fetch;
+  try {
+    await signer.deleteObjectVersion("chat/user-id/attachment-id","version/with+symbols");
+    const url=new URL(requestUrl);
+    assert.equal(url.pathname,"/dorehami-evidence/chat/user-id/attachment-id");
+    assert.equal(url.searchParams.get("versionId"),"version/with+symbols");
+    assert.equal(requestInit?.method,"DELETE");
+    const headers=requestInit?.headers as Record<string,string>;
+    const amzDate=headers["x-amz-date"];
+    const scope=amzDate.slice(0,8)+"/us-east-1/s3/aws4_request";
+    const payloadHash=sha256("");
+    const signedNames=["host","x-amz-content-sha256","x-amz-date"];
+    const canonicalHeaders="host:objects.example.test\\n"+"x-amz-content-sha256:"+payloadHash+"\\n"+"x-amz-date:"+amzDate+"\\n";
+    const canonicalRequest="DELETE\\n"+url.pathname+"\\nversionId="+encodeURIComponent("version/with+symbols")+"\\n"+canonicalHeaders+signedNames.join(";")+"\\n"+payloadHash;
+    const expected=expectedSigV4("test-secret",amzDate.slice(0,8),"us-east-1",amzDate,scope,canonicalRequest);
+    assert.equal(headers.Authorization,"AWS4-HMAC-SHA256 Credential=test-access/"+scope+", SignedHeaders="+signedNames.join(";")+", Signature="+expected);
+  } finally {
+    globalThis.fetch=originalFetch;
+  }
+  await assert.rejects(()=>signer.deleteObjectVersion("chat/user-id/attachment-id","null"));
+});
