@@ -114,7 +114,6 @@ export class ReportEvidenceStorageService {
     const signature=this.signature(s,amzDate,scope,canonicalRequest);
     const authorization="AWS4-HMAC-SHA256 Credential="+s.accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature;
     const response=await fetch(s.endpoint.origin+path+"?"+canonicalQuery,{method:"DELETE",headers:{...headers,Authorization:authorization},signal:AbortSignal.timeout(10_000),redirect:"error"});
-    if(response.status===404) return;
     if(!response.ok) throw new ServiceUnavailableException({code:"OBJECT_VERSION_DELETE_FAILED",storageStatus:response.status});
   }
 
