@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>دورهمی | پنل رسیدگی به گزارش‌ها</title>
+<style>
+:root{font-family:Tahoma,Arial,sans-serif;color:#172b4d;background:#f5f8f6}*{box-sizing:border-box}body{margin:0}header{background:#10213a;color:#fff;padding:22px max(18px,calc((100% - 1100px)/2))}h1{font-size:21px;margin:0 0 7px}header p{margin:0;color:#d9e7e2;font-size:13px}.wrap{max-width:1100px;margin:22px auto;padding:0 16px}.panel,.report{background:white;border:1px solid #dfe9e4;border-radius:16px;padding:17px;margin-bottom:14px;box-shadow:0 4px 16px #10213a0a}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:680px){.grid{grid-template-columns:1fr}}label{display:block;font-size:13px;margin:8px 0 6px}input,textarea,select{width:100%;border:1px solid #cbd8d1;border-radius:10px;padding:11px;font:inherit;background:#fff;color:#172b4d}textarea{min-height:75px;resize:vertical}button{border:0;border-radius:10px;padding:10px 15px;font:inherit;cursor:pointer;background:#168a63;color:#fff;margin:5px 3px 0 0}button.secondary{background:#e7f5ef;color:#116149}button.danger{background:#9e3434}button:disabled{opacity:.5;cursor:wait}.muted{color:#64766f;font-size:12px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.report h3{margin:0 0 10px;font-size:17px}.pill{display:inline-block;background:#e7f5ef;color:#116149;border-radius:99px;padding:4px 9px;font-size:12px}.error{color:#a52c2c}.success{color:#116149}.section{border-top:1px solid #e6eee9;margin-top:14px;padding-top:12px}.hidden{display:none}.notice{background:#fff8e9;border:1px solid #f1dfb8;border-radius:10px;padding:10px;margin-top:10px;font-size:13px}
+</style></head>
+<body>
+<header><h1>پنل مدیریت دورهمی — رسیدگی به گزارش تخلف</h1><p>بررسی مستند گزارش‌ها، ثبت تصمیم و ارسال پیام تذکر رسمی به کاربر</p></header>
+<main class="wrap">
+<section class="panel">
+<h2>اتصال امن به سرور</h2>
+<div class="grid">
+<div><label for="api">آدرس پایه API (بدون /v1)</label><input id="api" type="url" placeholder="https://api.example.com"></div>
+<div><label for="token">توکن دسترسی کارمند</label><input id="token" type="password" autocomplete="off" placeholder="Bearer access token"></div>
+</div>
+<div class="row"><button id="connect">اتصال و دریافت گزارش‌ها</button><button id="refresh" class="secondary">به‌روزرسانی صف</button><span id="status" class="muted">توکن فقط در حافظه همین صفحه نگهداری می‌شود و در مرورگر ذخیره نمی‌شود.</span></div>
+</section>
+<section class="panel">
+<div class="row"><h2 style="margin:0">صف گزارش‌های در انتظار بررسی</h2><span id="count" class="pill">۰ گزارش</span></div>
+<div id="reports"><p class="muted">برای مشاهده گزارش‌ها به سرور متصل شوید.</p></div>
+</section>
+</main>
+<script>
+let apiBase="",accessToken="",templates=[];
+const $=id=>document.getElementById(id);
+function node(tag,text,className){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(className)n.className=className;return n}
+function setStatus(text,kind="muted"){$("status").textContent=text;$("status").className=kind}
+async function request(path,method="GET",body){const response=await fetch(apiBase.replace(/\/$/,"")+"/v1"+path,{method,headers:{"Authorization":"Bearer "+accessToken,"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});let data={};try{data=await response.json()}catch{}if(!response.ok)throw new Error(data.message||data.error?.message||("خطای سرور: "+response.status));return data}
+async function connect(){apiBase=$("api").value.trim();accessToken=$("token").value.trim();if(!apiBase||!accessToken){setStatus("آدرس API و توکن لازم است.","error");return}try{templates=await request("/staff/safety/notice-templates");await loadReports();setStatus("اتصال برقرار شد. قالب‌های تذکر دریافت شدند.","success")}catch(e){setStatus(e.message,"error")}}
+async function loadReports(){if(!apiBase||!accessToken)return;try{const reports=await request("/staff/safety/reports");renderReports(reports);setStatus("صف گزارش‌ها به‌روز شد.","success")}catch(e){setStatus(e.message,"error")}}
+function renderReports(reports){$("reports").replaceChildren();$("count").textContent=reports.length+" گزارش";if(!reports.length){$("reports").append(node("p","گزارش در انتظار بررسی وجود ندارد.","muted"));return}for(const r of reports){const card=node("article",undefined,"report");const heading=node("h3","گزارش درباره @"+r.reported_username);card.append(heading);const meta=node("div",r.category+" • ثبت‌کننده: @"+r.reporter_username+" • تخلفات تأییدشده قبلی: "+(r.prior_confirmed_violations??0),"muted");card.append(meta);const desc=node("p",r.description);card.append(desc);if(r.evidence_reference)card.append(node("p","مرجع مدرک: "+r.evidence_reference,"muted"));card.append(node("span","در انتظار رسیدگی","pill"));
+const reasonLabel=node("label","دلیل تصمیم (برای تأیید یا رد الزامی است)");const reason=node("textarea");reason.placeholder="خلاصه بررسی شواهد و علت تصمیم را بنویسید…";card.append(reasonLabel,reason);
+const hoursLabel=node("label","مدت محدودیت ارسال پیام به ساعت (فقط از سومین تخلف تأییدشده به بعد)");const hours=node("input");hours.type="number";hours.min="1";hours.max="720";hours.placeholder="مثلاً 24";card.append(hoursLabel,hours);
+const actions=node("div",undefined,"row");const confirm=node("button","تأیید تخلف");const reject=node("button","رد گزارش","danger");actions.append(confirm,reject);card.append(actions);
+confirm.addEventListener("click",()=>decide(r.id,"confirmed",reason.value,hours.value,confirm));reject.addEventListener("click",()=>decide(r.id,"dismissed",reason.value,"",reject));
+const warningSection=node("div",undefined,"section");warningSection.append(node("strong","ارسال پیام تذکر"));const select=node("select");select.append(node("option","قالب پیام را انتخاب کنید"));for(const t of templates){const o=node("option",t.title);o.value=t.code;select.append(o)}const preview=node("div",undefined,"notice");preview.textContent="پس از انتخاب قالب، متن پیام برای بازبینی نمایش داده می‌شود.";select.addEventListener("change",()=>{const t=templates.find(x=>x.code===select.value);preview.textContent=t?t.body:"پس از انتخاب قالب، متن پیام برای بازبینی نمایش داده می‌شود."});const send=node("button","ارسال تذکر به کاربر","secondary");send.addEventListener("click",async()=>{if(!select.value||!templates.some(t=>t.code===select.value)){setStatus("ابتدا قالب تذکر را انتخاب کنید.","error");return}send.disabled=true;try{await request("/staff/safety/reports/"+r.id+"/notices","POST",{templateCode:select.value});setStatus("پیام تذکر در صندوق امنیتی کاربر ثبت و ارسال شد.","success")}catch(e){setStatus(e.message,"error")}finally{send.disabled=false}});warningSection.append(select,preview,send);card.append(warningSection);$("reports").append(card)}}
+async function decide(id,outcome,reason,hours,button){if(reason.trim().length<5){setStatus("برای تصمیم، دلیل حداقل ۵ نویسه‌ای وارد کنید.","error");return}const payload={outcome,reason:reason.trim()};if(outcome==="confirmed"&&hours.trim())payload.restrictionHours=Number(hours);button.disabled=true;try{await request("/staff/safety/reports/"+id+"/decision","PATCH",payload);setStatus(outcome==="confirmed"?"تخلف تأیید و تصمیم ثبت شد.":"گزارش رد و دلیل آن ثبت شد.","success");await loadReports()}catch(e){setStatus(e.message,"error")}finally{button.disabled=false}}
+$("connect").addEventListener("click",connect);$("refresh").addEventListener("click",loadReports);
+</script></body></html>
