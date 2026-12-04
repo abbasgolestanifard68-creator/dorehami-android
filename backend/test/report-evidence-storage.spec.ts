@@ -12,7 +12,7 @@ function expectedSigV4(secret:string,date:string,region:string,amzDate:string,sc
   const kRegion=hmac(kDate,region);
   const kService=hmac(kRegion,"s3");
   const kSigning=hmac(kService,"aws4_request");
-  const stringToSign="AWS4-HMAC-SHA256\\n"+amzDate+"\\n"+scope+"\\n"+sha256(canonicalRequest);
+  const stringToSign="AWS4-HMAC-SHA256\n"+amzDate+"\n"+scope+"\n"+sha256(canonicalRequest);
   return createHmac("sha256",kSigning).update(stringToSign).digest("hex");
 }
 
@@ -45,8 +45,8 @@ test("evidence upload URL is short-lived and signs exact content type and size",
   const params=[...url.searchParams.entries()].filter(([key])=>key!=="X-Amz-Signature").sort(([a],[b])=>a<b?-1:a>b?1:0);
   const enc=(value:string)=>encodeURIComponent(value).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());
   const canonicalQuery=params.map(([key,value])=>enc(key)+"="+enc(value)).join("&");
-  const canonicalHeaders="content-length:12345\\ncontent-type:image/jpeg\\nhost:objects.example.test\\n";
-  const canonicalRequest="PUT\\n"+url.pathname+"\\n"+canonicalQuery+"\\n"+canonicalHeaders+"content-length;content-type;host\\nUNSIGNED-PAYLOAD";
+  const canonicalHeaders="content-length:12345\ncontent-type:image/jpeg\nhost:objects.example.test\n";
+  const canonicalRequest="PUT\n"+url.pathname+"\n"+canonicalQuery+"\n"+canonicalHeaders+"content-length;content-type;host\nUNSIGNED-PAYLOAD";
   assert.equal(signature,expectedSigV4("test-secret",date,"us-east-1",amzDate,scope,canonicalRequest));
   assert.deepEqual(result.headers,{"content-type":"image/jpeg","content-length":"12345"});
   assert.equal(result.expiresInSeconds,300);
