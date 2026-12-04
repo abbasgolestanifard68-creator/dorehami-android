@@ -10,4 +10,4 @@ CREATE INDEX IF NOT EXISTS idx_chat_attachments_due_deletion
   WHERE expires_at IS NOT NULL AND expired_at IS NULL;
 
 COMMENT ON COLUMN chat_attachments.expired_at IS
-  'Set only after the exact object version has been deleted or confirmed absent from private object storage.';
+  'Set only after the exact object version has been deleted successfully by private object storage.';
