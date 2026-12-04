@@ -28,7 +28,14 @@ export class AuthService {
     private readonly deviceCredentials: DeviceCredentialService,
   ) {}
 
-  async registerWithUsername(input: UsernameRegistrationDto) {
+  async registerWithUsername(
+    input: UsernameRegistrationDto,
+    context: { ipAddress: string | null; userAgent: string | null },
+  ) {
+    const currentTermsVersion = "1.0";
+    if (input.termsAccepted !== true || input.termsVersion !== currentTermsVersion) {
+      return { status: "terms_not_accepted" as const };
+    }
     const username = input.username.toLowerCase();
     const eligibility = await this.database.transaction(async (client) => {
       const result = await client.query<{ eligible: boolean }>(
@@ -49,8 +56,12 @@ export class AuthService {
         );
         const userId = created.rows[0].id;
         await client.query(
-          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1::uuid, 'auth.account.created', 'user', $1::text, jsonb_build_object('auth_method', 'username_password'))",
-          [userId],
+          "INSERT INTO user_terms_acceptances (user_id, terms_version, client_ip, user_agent) VALUES ($1::uuid, $2, $3, $4)",
+          [userId, currentTermsVersion, context.ipAddress, context.userAgent?.slice(0, 512) ?? null],
+        );
+        await client.query(
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1::uuid, 'auth.account.created', 'user', $1::text, jsonb_build_object('auth_method', 'username_password', 'terms_version', $2))",
+          [userId, currentTermsVersion],
         );
         return { status: 'registered' as const, userId };
       });
