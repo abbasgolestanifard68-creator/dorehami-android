@@ -122,7 +122,7 @@ export class DeviceCredentialService {
 
   /**
    * Always returns the same challenge response shape, including for unknown
-   * phones, unverified accounts, and installations without an active key.
+   * usernames, ineligible accounts, and installations without an active key.
    * Only eligible credentials receive a persisted challenge.
    */
   async createLoginChallenge(username: string, installationId: string) {
@@ -133,7 +133,7 @@ export class DeviceCredentialService {
       // in the same global order used by device login/revocation: user -> credential.
       const user = await client.query<{ id: string }>(
         "SELECT id FROM users WHERE lower(username) = lower($1) AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
-        [phone],
+        [username],
       );
       const userId = user.rows[0]?.id;
       if (!userId) return;
