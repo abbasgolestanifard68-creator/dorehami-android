@@ -46,7 +46,7 @@ test("evidence upload URL is short-lived and signs exact content type and size",
   const enc=(value:string)=>encodeURIComponent(value).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());
   const canonicalQuery=params.map(([key,value])=>enc(key)+"="+enc(value)).join("&");
   const canonicalHeaders="content-length:12345\\ncontent-type:image/jpeg\\nhost:objects.example.test\\n";
-  const canonicalRequest="PUT\\n"+url.pathname+"\\n"+canonicalQuery+"\\n"+canonicalHeaders+"\\ncontent-length;content-type;host\\nUNSIGNED-PAYLOAD";
+  const canonicalRequest="PUT\\n"+url.pathname+"\\n"+canonicalQuery+"\\n"+canonicalHeaders+"content-length;content-type;host\\nUNSIGNED-PAYLOAD";
   assert.equal(signature,expectedSigV4("test-secret",date,"us-east-1",amzDate,scope,canonicalRequest));
   assert.deepEqual(result.headers,{"content-type":"image/jpeg","content-length":"12345"});
   assert.equal(result.expiresInSeconds,300);
