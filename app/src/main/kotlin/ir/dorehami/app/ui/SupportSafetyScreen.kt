@@ -29,6 +29,7 @@ fun SupportSafetyScreen(store: SessionStore) {
     var appealExplanation by remember { mutableStateOf("") }
     var reports by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var decisions by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var notices by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var reportCategory by remember { mutableStateOf("harassment") }
     var reportDescription by remember { mutableStateOf("") }
     var tickets by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
@@ -39,6 +40,14 @@ fun SupportSafetyScreen(store: SessionStore) {
     var ticketCategoryExpanded by remember { mutableStateOf(false) }
     var reportCategoryExpanded by remember { mutableStateOf(false) }
 
+    fun loadNotices() {
+        scope.launch {
+            when (val result = Api.getAuthed("/safety/notices/mine", store)) {
+                is ApiResult.Ok -> { val array = result.json.optJSONArray("items") ?: JSONArray(); notices = (0 until array.length()).mapNotNull { array.optJSONObject(it) } }
+                is ApiResult.Fail -> status = result.message
+            }
+        }
+    }
     fun loadDecisions() {
         scope.launch {
             when (val result = Api.getAuthed("/safety/decisions/mine", store)) {
@@ -67,7 +76,7 @@ fun SupportSafetyScreen(store: SessionStore) {
             }
         }
     }
-    LaunchedEffect(Unit) { loadTickets(); loadReports(); loadDecisions() }
+    LaunchedEffect(Unit) { loadTickets(); loadReports(); loadDecisions(); loadNotices() }
 
     val chosen = selectedTicket
     if (chosen != null) {
@@ -160,6 +169,17 @@ fun SupportSafetyScreen(store: SessionStore) {
                 Column(Modifier.padding(12.dp)) {
                     Text("گزارش: ${report.optString("category")} — ${report.optString("status")}")
                      
+                }
+            }
+        }
+        Text("پیام‌های تذکر و اطلاعیه‌های امنیتی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        if (notices.isEmpty()) Text("پیام تذکر ثبت‌شده‌ای ندارید.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        notices.forEach { notice ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Column(Modifier.padding(12.dp)) {
+                    Text(notice.optString("title"), fontWeight = FontWeight.Bold)
+                    Text(notice.optString("body"))
+                    Text("تاریخ ارسال: " + notice.optString("sent_at"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
