@@ -9,11 +9,11 @@
 
 ## Server-side enforcement
 - All timestamps use PostgreSQL/server time. Client clocks and client-supplied expiry values are never trusted.
-- Only a clean, attached file may be viewed. A successful recipient access calls the database function mark_chat_attachment_viewed atomically; the first timestamp wins.
+- Only a clean, attached file may be viewed. The first-view timestamp must represent a server-confirmed successful content delivery to a recipient, not merely opening a screen, requesting metadata, issuing a presigned URL, or receiving a client-side acknowledgement. A client-side acknowledgement alone is untrusted. The implementation must either stream the object through the API and mark the view only after the response body has been delivered successfully, or use a storage-side event/receipt that the server can independently verify. The verified event then calls mark_chat_attachment_viewed atomically; the first timestamp wins.
 - Every metadata lookup and signed-download request must reject expired_at IS NOT NULL or expires_at <= now().
 - Group expiry is derived from the associated message's created_at, not upload-intent creation or first view.
 - Direct expiry remains unset until the first recipient view. A sender view is rejected for timer purposes.
-- Signed object URLs must be short-lived and must not outlive the attachment's remaining retention window. The download handler must re-check expiry before issuing a URL.
+- Signed object URLs must be short-lived and must not outlive the attachment's remaining retention window. The download handler must re-check expiry before issuing a URL. A presigned URL by itself cannot establish that the recipient actually viewed or received the file; do not start the 24-hour timer at URL issuance.
 
 ## Deletion and backup safety
 - At expiry, revoke access immediately at the API layer.
@@ -23,4 +23,4 @@
 - No arbitrary retention duration is assigned to legal/audit evidence. This chat-media rule is separate from report evidence and its legal-hold policy.
 
 ## Current implementation boundary
-Migration 015_chat_media_retention.sql adds attachment metadata and database-enforced expiry primitives. The current messaging API is text-only; no media upload/download endpoint or object-storage worker is activated by this migration. Those require a private object-storage configuration, malware scanning, version-aware deletion, and integration tests. No production database has been migrated and no production deployment is authorized.
+Migration 015_chat_media_retention.sql adds attachment metadata and database-enforced expiry primitives; migration 016 adds retryable version-aware deletion. The expiry worker and storage deletion signer are implemented and covered by unit tests, but no media upload/download endpoint or end-to-end media delivery flow exists yet. The current messaging API is text-only. Before activating media, implement verified successful-delivery semantics for the private-chat first-view timer, authenticated download authorization, malware scanning, private object-storage configuration, and provider integration tests. No production database has been migrated and no production deployment is authorized.
