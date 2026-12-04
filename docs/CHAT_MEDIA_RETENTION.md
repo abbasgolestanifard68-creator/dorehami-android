@@ -17,7 +17,7 @@
 
 ## Deletion and backup safety
 - At expiry, revoke access immediately at the API layer.
-- A version-aware worker must delete the exact object version from private object storage, then mark the metadata row as expired/deleted. It must retry failures and alert on persistent failures.
+- `ChatAttachmentExpiryWorker` claims due rows with `FOR UPDATE SKIP LOCKED`, deletes the exact pinned object version through a SigV4-signed S3 DELETE request, and only then marks the metadata row expired. Failures are retried with exponential backoff (capped at six hours); missing version IDs fail closed.
 - Do not claim physical erasure merely because a database row was marked expired.
 - Object-store versioning, lifecycle rules, replicas, backups, and CDN caches must be included in the deletion design. Backups must not silently restore expired media to user-visible access.
 - No arbitrary retention duration is assigned to legal/audit evidence. This chat-media rule is separate from report evidence and its legal-hold policy.
