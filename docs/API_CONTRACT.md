@@ -285,10 +285,10 @@ Base path: `/v1` و همه مسیرها نیازمند Bearer access token مع�
 ### محدودیت‌ها و وضعیت ناتمام
 - Migration `011_messaging_core.sql` باید پس از migrations قبلی اجرا شود؛ هیچ migration در دیتابیس Production اجرا نشده است.
 - نسخه فعلی فقط پیام متنی دارد؛ رسانه، رسید تحویل/خواندن، WebSocket پیام‌رسانی، حذف/ویرایش و فیلتر واژگان گروهی در این مرحله عملیاتی نیستند.
-- کلاینت Android هنوز باید به API واقعی متصل شود و پس از آزمون‌های قرارداد/یکپارچه‌سازی، از داده نمونه خارج شود.
+- Repository اندروید برای API واقعی اضافه شده و در MainActivity پشت feature flag قرار دارد؛ مقدار `Config.USE_FAKE_CHAT` فعلاً `true` است تا سرور HTTPS و دیتابیس آماده و تست end-to-end انجام شود.
 - محدودیت پیام‌رسانی با advisory lock مشترک با تصمیم moderation در همان تراکنش بررسی می‌شود؛ آزمون رقابتی و end-to-end پیش از ادعای آمادگی production الزامی است.
 - گفت‌وگوی زنده پشتیبانی از SSE در مسیرهای `GET /support/tickets/:id/stream` و `GET /staff/support/tickets/:id/stream` استفاده می‌کند. نسخه آزمایشی هر ۲ ثانیه PostgreSQL را poll می‌کند؛ برای بار بالا باید به pub/sub منتقل شود.
-- مدارک گزارش هنوز Object Storage ندارند. فیلد `evidenceReference` فعلی صرفاً یک مرجع متنی است و نباید به‌عنوان آپلود امن یا ذخیره‌سازی قابل اتکا معرفی شود.
+- مدارک گزارش از migrationهای `012_report_evidence.sql` و `013_report_evidence_scanning.sql` برای ذخیره metadata، قرنطینه، retry اسکن و وضعیت clean/rejected استفاده می‌کنند. Storage و ClamAV باید در محیط واقعی provision و آزمایش شوند.
 
 
 ## 10) پیوست امن مدارک گزارش تخلف (quarantine)
@@ -301,8 +301,12 @@ Base path: `/v1` و همه مسیرها نیازمند Bearer access token مع�
 - `POST /safety/reports/:id/evidence/:evidenceId/complete` — مالکیت گزارش/مدرک بررسی می‌شود؛ سرور با HEAD اندازه و MIME ذخیره‌شده را با انتظار تطبیق می‌دهد و مدرک را فقط به `pending_scan` می‌برد.
 - Storage settings: `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY`; اختیاری `OBJECT_STORAGE_REGION` و `OBJECT_STORAGE_SESSION_TOKEN`.
 - بدون تنظیم کامل storage، endpoint با 503 fail-closed است. در Production، endpoint باید HTTPS باشد.
-- **مهم:** اسکن بدافزار/آنتی‌ویروس و worker پاکسازی هنوز پیاده نشده‌اند؛ بنابراین هیچ مسیر دانلودی برای مدرک ایجاد نشده و حتی پس از آپلود، مدرک فقط در قرنطینه می‌ماند. این API برای pilot توسعه‌ای است، نه Production.
+- Worker پس‌زمینه با ClamAV INSTREAM فایل‌ها را اسکن می‌کند. در Production، اگر Object Storage فعال باشد، `CLAMAV_HOST` نیز الزامی است؛ `CLAMAV_PORT` پیش‌فرض 3310 است. worker هر ۱۰ ثانیه به‌طور پیش‌فرض یک مدرک را claim می‌کند، خطاها را پس از ۵ دقیقه retry می‌کند و رکوردهای scanning مانده را پس از ۱۰ دقیقه بازیابی می‌کند.
+- `GET /staff/safety/reports/:reportId/evidence/:evidenceId/download-url` فقط برای moderator/owner و فقط وقتی وضعیت مدرک `clean` است URL امضاشده ۶۰ ثانیه‌ای صادر می‌کند. support_agent به محتوای فایل دسترسی ندارد.
+- پاکسازی زمان‌دار اشیای منقضی/ردشده و سیاست retention هنوز پیاده نشده‌اند؛ بدون bucket خصوصی و scanner واقعی، این API Production-ready نیست.
 
 - فیلد `evidenceReference` در ساخت گزارش جدید از ورودی کاربر حذف شده است؛ گزارش جدید فقط از مسیر upload-url مدرک دریافت می‌کند. مراجع قدیمی فقط برای سازگاری تاریخی خوانده می‌شوند.
 - صف گزارش کارکنان فهرست metadata مدارک (شناسه، وضعیت، نوع و اندازه) را برمی‌گرداند؛ object key یا URL ذخیره‌سازی هرگز به پنل ارسال نمی‌شود.
 - cursor کانال SSE تیکت به‌صورت `ISO-8601|UUID` است و مقایسه مرتب‌سازی مرکب `(created_at,id)` برای جلوگیری از جاافتادن پیام‌ها به‌کار می‌رود.
+
+- برای دانلود، صف کارکنان فقط metadata بی‌خطر می‌دهد؛ object key و URL دائمی هرگز از API گزارش برگردانده نمی‌شوند. دانلود فقط از endpoint کوتاه‌عمر و پس از اسکن clean انجام می‌شود.
