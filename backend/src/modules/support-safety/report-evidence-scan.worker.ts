@@ -4,7 +4,6 @@ import { DatabaseService } from "../database/database.service";
 import { ReportEvidenceStorageService } from "./report-evidence-storage.service";
 import { ClamAvScannerService } from "./clamav-scanner.service";
 
-@Injectable()
 export function evidenceMimeMatches(bytes:Buffer,contentType:string):boolean{
   if(contentType==="image/jpeg")return bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
   if(contentType==="image/png")return bytes.length>=8&&bytes.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
@@ -13,6 +12,7 @@ export function evidenceMimeMatches(bytes:Buffer,contentType:string):boolean{
   return false;
 }
 
+@Injectable()
 export class ReportEvidenceScanWorker implements OnModuleInit,OnModuleDestroy {
   private timer?:NodeJS.Timeout;
   private running=false;
