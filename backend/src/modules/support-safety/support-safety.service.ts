@@ -96,7 +96,7 @@ export class SupportSafetyService {
   async staffTicketQueue(staffId:string) {
     await this.requireStaff(staffId,["support_agent","moderator","owner"]);
     const result=await this.db.transaction(client=>client.query(
-      "SELECT t.id,t.user_id,t.subject,t.category,t.status,t.priority,t.created_at,t.updated_at,(SELECT body FROM support_ticket_messages m WHERE m.ticket_id=t.id ORDER BY created_at DESC LIMIT 1) AS last_message FROM support_tickets t WHERE t.status NOT IN ('closed','resolved') ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,t.updated_at ASC LIMIT 200",
+      "SELECT t.id,t.user_id,u.username,t.subject,t.category,t.status,t.priority,t.created_at,t.updated_at,(SELECT body FROM support_ticket_messages m WHERE m.ticket_id=t.id ORDER BY created_at DESC LIMIT 1) AS last_message FROM support_tickets t JOIN users u ON u.id=t.user_id WHERE t.status NOT IN ('closed','resolved') ORDER BY CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END,t.updated_at ASC LIMIT 200",
     ));
     return result.rows;
   }
@@ -115,7 +115,7 @@ export class SupportSafetyService {
   async reportQueue(staffId:string) {
     await this.requireStaff(staffId,["moderator","owner"]);
     const result=await this.db.transaction(client=>client.query(
-      "SELECT r.id,r.reporter_user_id,r.reported_user_id,r.category,r.description,r.evidence_reference,r.status,r.created_at FROM user_reports r WHERE r.status IN ('pending','under_review') ORDER BY r.created_at ASC LIMIT 200",
+      "SELECT r.id,r.reporter_user_id,reporter.username AS reporter_username,r.reported_user_id,target.username AS reported_username,r.category,r.description,r.evidence_reference,r.status,r.created_at FROM user_reports r JOIN users reporter ON reporter.id=r.reporter_user_id JOIN users target ON target.id=r.reported_user_id WHERE r.status IN ('pending','under_review') ORDER BY r.created_at ASC LIMIT 200",
     ));
     return result.rows;
   }
@@ -164,15 +164,16 @@ export class SupportSafetyService {
 
   async appealQueue(staffId:string) {
     await this.requireStaff(staffId,["moderator","owner"]);
-    const result=await this.db.transaction(client=>client.query("SELECT a.id,a.decision_id,a.appellant_user_id,a.explanation,a.created_at FROM moderation_appeals a WHERE a.status='pending' ORDER BY a.created_at ASC LIMIT 200"));
+    const result=await this.db.transaction(client=>client.query("SELECT a.id,a.decision_id,a.appellant_user_id,a.explanation,a.created_at,d.moderator_user_id FROM moderation_appeals a JOIN moderation_decisions d ON d.id=a.decision_id WHERE a.status='pending' ORDER BY a.created_at ASC LIMIT 200"));
     return result.rows;
   }
 
   async decideAppeal(staffId:string,appealId:string,input:{outcome:"upheld"|"overturned";reason:string}) {
     await this.requireStaff(staffId,["moderator","owner"]);
     return this.db.transaction(async client=>{
-      const appeal=await client.query("SELECT a.id,a.decision_id,a.appellant_user_id,d.report_id,r.reported_user_id FROM moderation_appeals a JOIN moderation_decisions d ON d.id=a.decision_id JOIN user_reports r ON r.id=d.report_id WHERE a.id=$1 AND a.status='pending' FOR UPDATE",[appealId]);
+      const appeal=await client.query("SELECT a.id,a.decision_id,a.appellant_user_id,d.report_id,d.moderator_user_id,r.reported_user_id FROM moderation_appeals a JOIN moderation_decisions d ON d.id=a.decision_id JOIN user_reports r ON r.id=d.report_id WHERE a.id=$1 AND a.status='pending' FOR UPDATE",[appealId]);
       if(!appeal.rowCount) throw new NotFoundException({code:"APPEAL_NOT_FOUND"});
+      if(appeal.rows[0].moderator_user_id===staffId) throw new ForbiddenException({code:"APPEAL_REVIEWER_MUST_DIFFER"});
       await client.query("UPDATE moderation_appeals SET status=$2,reviewed_by=$3,review_reason=$4,reviewed_at=now() WHERE id=$1",[appealId,input.outcome,staffId,input.reason.trim()]);
       if(input.outcome==="overturned") {
         await client.query("UPDATE user_reports SET status='dismissed',reviewed_at=now(),reviewed_by=$2 WHERE id=$1",[appeal.rows[0].report_id,staffId]);
