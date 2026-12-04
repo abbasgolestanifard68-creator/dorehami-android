@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { MessagingController } from "./messaging.controller";
 import { MessagingService } from "./messaging.service";
-import { AccessTokenGuard } from "../auth/access-token.guard";
-@Module({controllers:[MessagingController],providers:[MessagingService,AccessTokenGuard]})
+import { AuthModule } from "../auth/auth.module";
+@Module({imports:[AuthModule],controllers:[MessagingController],providers:[MessagingService]})
 export class MessagingModule {}
