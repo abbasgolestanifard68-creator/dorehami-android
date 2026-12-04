@@ -13,6 +13,12 @@ export interface AppEnvironment extends Record<string, unknown> {
   IOS_STORE_URL: string;
   RATE_LIMIT_STORAGE: "memory" | "redis";
   REDIS_URL?: string;
+  OBJECT_STORAGE_ENDPOINT?: string;
+  OBJECT_STORAGE_BUCKET?: string;
+  OBJECT_STORAGE_REGION?: string;
+  OBJECT_STORAGE_ACCESS_KEY?: string;
+  OBJECT_STORAGE_SECRET_KEY?: string;
+  OBJECT_STORAGE_SESSION_TOKEN?: string;
 }
 
 function parseInteger(value: unknown, fallback: number, name: string, min: number, max: number): number {
@@ -45,6 +51,19 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
   const redisUrl = typeof input.REDIS_URL === "string" && input.REDIS_URL.trim() ? input.REDIS_URL.trim() : undefined;
   if (rateLimitStorage === "redis" && !redisUrl) throw new Error("REDIS_URL is required when RATE_LIMIT_STORAGE=redis");
   if (nodeEnv === "production" && rateLimitStorage !== "redis") throw new Error("Production requires RATE_LIMIT_STORAGE=redis");
+  const storageKeys=["OBJECT_STORAGE_ENDPOINT","OBJECT_STORAGE_BUCKET","OBJECT_STORAGE_ACCESS_KEY","OBJECT_STORAGE_SECRET_KEY"];
+  const storageValues=storageKeys.map(key=>typeof input[key]==="string"?(input[key] as string).trim():"");
+  const storageConfigured=storageValues.some(Boolean);
+  if(storageConfigured && storageValues.some(value=>!value)) throw new Error("OBJECT_STORAGE_ENDPOINT, OBJECT_STORAGE_BUCKET, OBJECT_STORAGE_ACCESS_KEY and OBJECT_STORAGE_SECRET_KEY must be configured together");
+  let storageEndpoint:string|undefined;
+  if(storageConfigured){
+    let parsed:URL;
+    try{parsed=new URL(storageValues[0]);}catch{throw new Error("OBJECT_STORAGE_ENDPOINT must be a valid URL");}
+    if(!["https:","http:"].includes(parsed.protocol)||parsed.username||parsed.password||parsed.search||parsed.hash) throw new Error("OBJECT_STORAGE_ENDPOINT must be an HTTP(S) URL without credentials, query, or fragment");
+    if(nodeEnv==="production"&&parsed.protocol!=="https:") throw new Error("Production object storage requires HTTPS");
+    if(!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/i.test(storageValues[1])) throw new Error("OBJECT_STORAGE_BUCKET is invalid");
+    storageEndpoint=parsed.toString().replace(/\\/$/,"");
+  }
   const minimumVersion = assertVersion(input.MIN_SUPPORTED_APP_VERSION, "MIN_SUPPORTED_APP_VERSION");
   const latestVersion = assertVersion(input.LATEST_APP_VERSION, "LATEST_APP_VERSION");
   const minimumParts = minimumVersion.split(".").map(Number);
@@ -70,5 +89,11 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
     IOS_STORE_URL: typeof input.IOS_STORE_URL === "string" ? input.IOS_STORE_URL : "",
     RATE_LIMIT_STORAGE: rateLimitStorage as AppEnvironment["RATE_LIMIT_STORAGE"],
     REDIS_URL: redisUrl,
+    OBJECT_STORAGE_ENDPOINT: storageEndpoint,
+    OBJECT_STORAGE_BUCKET: storageConfigured?storageValues[1]:undefined,
+    OBJECT_STORAGE_REGION: typeof input.OBJECT_STORAGE_REGION==="string"&&input.OBJECT_STORAGE_REGION.trim()?input.OBJECT_STORAGE_REGION.trim():"us-east-1",
+    OBJECT_STORAGE_ACCESS_KEY: storageConfigured?storageValues[2]:undefined,
+    OBJECT_STORAGE_SECRET_KEY: storageConfigured?storageValues[3]:undefined,
+    OBJECT_STORAGE_SESSION_TOKEN: typeof input.OBJECT_STORAGE_SESSION_TOKEN==="string"?input.OBJECT_STORAGE_SESSION_TOKEN:undefined,
   };
 }
