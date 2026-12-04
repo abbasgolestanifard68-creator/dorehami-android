@@ -95,3 +95,6 @@ ON CONFLICT (user_id) DO UPDATE SET role='owner', active=true;
 - مرجع دلخواه ارسالی از کلاینت دیگر پذیرفته نمی‌شود؛ گزارش جدید با `evidence_reference=NULL` ایجاد می‌شود. مدارک قدیمی صرفاً به‌عنوان متن legacy نمایش داده می‌شوند.
 - متغیرهای محیطی لازم: `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY`; اختیاری: `OBJECT_STORAGE_REGION` (پیش‌فرض us-east-1) و `OBJECT_STORAGE_SESSION_TOKEN`. باید همه چهار مقدار اصلی با هم تنظیم شوند؛ در Production endpoint فقط HTTPS است.
 - تا قبل از تهیه bucket خصوصی، کلیدهای دسترسی و worker اسکن بدافزار، endpoint آپلود با خطای 503 بسته می‌ماند. این بخش هنوز Production-ready نیست.
+
+- جریان SSE تیکت از cursor مرکب `created_at|id` استفاده می‌کند تا در صورت یکسان بودن timestamp چند پیام، پیام‌های بعد از صفحه ۱۰۰ از قلم نیفتند.
+- API ساخت گفتگو اکنون نام کاربری اعضا را در سطح DTO با الگوی مجاز و حداکثر ۳۲ نویسه اعتبارسنجی می‌کند؛ تشخیص لینک در پیام نیز دامنه‌های عمومی، IP و ایمیل را پوشش می‌دهد.
