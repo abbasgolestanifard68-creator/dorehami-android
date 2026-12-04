@@ -36,5 +36,5 @@ if(isConfirmed){const warningSection=node("div",undefined,"section");warningSect
 $("reports").append(card)}}
 async function decide(id,outcome,reason,hours,button){if(reason.trim().length<5){setStatus("برای تصمیم، دلیل حداقل ۵ نویسه‌ای وارد کنید.","error");return}const payload={outcome,reason:reason.trim()};if(outcome==="confirmed"&&hours.trim())payload.restrictionHours=Number(hours);button.disabled=true;try{await request("/staff/safety/reports/"+id+"/decision","PATCH",payload);setStatus(outcome==="confirmed"?"تخلف تأیید و تصمیم ثبت شد.":"گزارش رد و دلیل آن ثبت شد.","success");await loadReports()}catch(e){setStatus(e.message,"error")}finally{button.disabled=false}}
 $("connect").addEventListener("click",connect);$("refresh").addEventListener("click",loadReports);
-</script></body></html>
 document.addEventListener("pagehide",()=>{accessToken="";templates=[];$("token").value="";});
+</script></body></html>
