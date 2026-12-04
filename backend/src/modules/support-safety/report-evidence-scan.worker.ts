@@ -5,6 +5,14 @@ import { ReportEvidenceStorageService } from "./report-evidence-storage.service"
 import { ClamAvScannerService } from "./clamav-scanner.service";
 
 @Injectable()
+export function evidenceMimeMatches(bytes:Buffer,contentType:string):boolean{
+  if(contentType==="image/jpeg")return bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+  if(contentType==="image/png")return bytes.length>=8&&bytes.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]));
+  if(contentType==="image/webp")return bytes.length>=12&&bytes.toString("ascii",0,4)==="RIFF"&&bytes.toString("ascii",8,12)==="WEBP";
+  if(contentType==="application/pdf")return bytes.length>=5&&bytes.toString("ascii",0,5)==="%PDF-";
+  return false;
+}
+
 export class ReportEvidenceScanWorker implements OnModuleInit,OnModuleDestroy {
   private timer?:NodeJS.Timeout;
   private running=false;
@@ -32,7 +40,7 @@ export class ReportEvidenceScanWorker implements OnModuleInit,OnModuleDestroy {
     try{
       const claimed=await this.db.transaction(async client=>{
         const result=await client.query(
-          "SELECT id,object_key,expected_size_bytes FROM report_evidence WHERE (status='pending_scan' AND next_scan_at<=now()) OR (status='scanning' AND scanning_started_at<now()-interval '10 minutes') ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
+          "SELECT id,object_key,content_type,expected_size_bytes FROM report_evidence WHERE (status='pending_scan' AND next_scan_at<=now()) OR (status='scanning' AND scanning_started_at<now()-interval '10 minutes') ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
         );
         if(!result.rowCount)return null;
         const row=result.rows[0];
@@ -45,6 +53,13 @@ export class ReportEvidenceScanWorker implements OnModuleInit,OnModuleDestroy {
         if(bytes.length!==Number(claimed.expected_size_bytes)){
           await this.db.transaction(client=>client.query(
             "UPDATE report_evidence SET status='rejected',scanned_at=now(),scan_result='size_mismatch',scanning_started_at=NULL,last_scan_error='Uploaded object size changed after verification' WHERE id=$1 AND status='scanning'",
+            [claimed.id],
+          ));
+          return;
+        }
+        if(!evidenceMimeMatches(bytes,claimed.content_type)){
+          await this.db.transaction(client=>client.query(
+            "UPDATE report_evidence SET status='rejected',scanned_at=now(),scan_result='type_mismatch',scanning_started_at=NULL,last_scan_error='File signature does not match declared MIME type' WHERE id=$1 AND status='scanning'",
             [claimed.id],
           ));
           return;
