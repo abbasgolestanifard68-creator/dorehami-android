@@ -10,6 +10,7 @@ import { RequestOtpDto } from "./dto/request-otp.dto";
 import { VerifyOtpDto } from "./dto/verify-otp.dto";
 import { PasswordLoginDto } from "./dto/password-login.dto";
 import { UsernameRegistrationDto } from "./dto/username-registration.dto";
+import { UsernameLoginDto } from "./dto/username-login.dto";
 import { PasswordSetupDto } from "./dto/password-setup.dto";
 import { RefreshSessionDto } from "./dto/refresh-session.dto";
 import { AccessTokenGuard, AuthenticatedRequest } from "./access-token.guard";
@@ -66,6 +67,34 @@ export class AuthController {
       throw new ConflictException({ code: "PASSWORD_ALREADY_SET", message: "A password is already configured for this account." });
     }
     throw new UnauthorizedException({ code: "INVALID_ONBOARDING_GRANT", message: "The phone-verification grant is invalid, expired, used, or belongs to another installation." });
+  }
+
+  @Post("username/login")
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOperation({ summary: "Sign in with username and password without phone verification" })
+  async usernameLogin(
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: UsernameLoginDto })) body: UsernameLoginDto,
+    @Req() request: Request,
+  ) {
+    const result = await this.authService.loginWithUsername(body, {
+      ipAddress: request.ip ?? null,
+      userAgent: request.get("user-agent") ?? null,
+    });
+    if (result.status === "authenticated") return result;
+    if (result.status === "locked") {
+      throw new HttpException({
+        code: "ACCOUNT_TEMPORARILY_LOCKED",
+        message: "Too many incorrect password attempts. Try again after the lock expires.",
+        lockedUntil: result.lockedUntil,
+      }, HttpStatus.LOCKED);
+    }
+    if (result.status === "session_active") {
+      throw new ConflictException({ code: "SESSION_ALREADY_ACTIVE", message: "This account already has an active session. Sign out from that session first." });
+    }
+    if (result.status === "phone_or_age_unverified") {
+      throw new UnauthorizedException({ code: "ACCOUNT_VERIFICATION_REQUIRED", message: "Account eligibility could not be verified." });
+    }
+    throw new UnauthorizedException({ code: "INVALID_CREDENTIALS", message: "Username or password is incorrect." });
   }
 
   @Post("password/login")
