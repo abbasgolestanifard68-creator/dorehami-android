@@ -10,7 +10,7 @@ function harness(row:{id:string;storage_key:string;object_version_id:string|null
     if(sql.startsWith("SELECT id,storage_key,object_version_id")) return {rowCount:row?1:0,rows:row?[row]:[]};
     return {rowCount:1,rows:[]};
   }};
-  const db={isConfigured:true,transaction:async(work:(client:typeof client)=>Promise<unknown>)=>work(client)};
+  const db={isConfigured:true,transaction:async(work:(value:{query:(sql:string,params?:unknown[])=>Promise<{rowCount:number;rows:unknown[]}>})=>Promise<unknown>)=>work(client)};
   const storage={deleteObjectVersion:async(key:string,versionId:string)=>{deleted={key,versionId};}};
   const config={get:(key:string,fallback?:number|string)=>key==="OBJECT_STORAGE_ENDPOINT"?"https://objects.example.test":fallback};
   const worker=new ChatAttachmentExpiryWorker(db as never,storage as never,config as never);
