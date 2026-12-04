@@ -1,0 +1,169 @@
+package ir.dorehami.app.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import ir.dorehami.app.data.SessionStore
+import ir.dorehami.app.net.Api
+import ir.dorehami.app.net.ApiResult
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+@Composable
+fun SupportSafetyScreen(store: SessionStore) {
+    val scope = rememberCoroutineScope()
+    var subject by remember { mutableStateOf("") }
+    var ticketBody by remember { mutableStateOf("") }
+    var ticketCategory by remember { mutableStateOf("other") }
+    var reportTarget by remember { mutableStateOf("") }
+    var reportCategory by remember { mutableStateOf("harassment") }
+    var reportDescription by remember { mutableStateOf("") }
+    var tickets by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var selectedTicket by remember { mutableStateOf<JSONObject?>(null) }
+    var reply by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("در حال دریافت اطلاعات…") }
+    var busy by remember { mutableStateOf(false) }
+
+    fun loadTickets() {
+        scope.launch {
+            when (val result = Api.getAuthed("/support/tickets", store)) {
+                is ApiResult.Ok -> {
+                    val array = result.json.optJSONArray("items") ?: JSONArray()
+                    tickets = (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+                    status = ""
+                }
+                is ApiResult.Fail -> status = result.message
+            }
+        }
+    }
+    LaunchedEffect(Unit) { loadTickets() }
+
+    val chosen = selectedTicket
+    if (chosen != null) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
+            TextButton(onClick = { selectedTicket = null; loadTickets() }) { Text("بازگشت به تیکت‌ها") }
+            Text(chosen.optString("subject"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(12.dp))
+            val messages = chosen.optJSONArray("messages") ?: JSONArray()
+            for (i in 0 until messages.length()) {
+                val m = messages.optJSONObject(i) ?: continue
+                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(if (m.optString("authorRole") == "staff") "پشتیبانی دورهمی" else "شما", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(m.optString("body"))
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(reply, { reply = it }, Modifier.fillMaxWidth(), label = { Text("پاسخ شما") }, minLines = 2)
+            Button(
+                enabled = reply.isNotBlank() && !busy,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        when (val result = Api.postAuthed("/support/tickets/${chosen.optString("id")}/messages", JSONObject().put("body", reply), store)) {
+                            is ApiResult.Ok -> { reply = ""; status = "پاسخ شما ثبت شد."; }
+                            is ApiResult.Fail -> status = result.message
+                        }
+                        busy = false
+                        val refreshed = Api.getAuthed("/support/tickets/${chosen.optString("id")}", store)
+                        if (refreshed is ApiResult.Ok) selectedTicket = refreshed.json
+                    }
+                },
+            ) { Text("ارسال پاسخ") }
+            if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.error)
+        }
+        return
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
+        Text("پشتیبانی و امنیت", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
+        Text("درخواستت را ثبت کن یا تخلفی را برای بررسی گزارش بده.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(18.dp))
+        Text("ثبت تیکت پشتیبانی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        OutlinedTextField(subject, { subject = it }, Modifier.fillMaxWidth(), label = { Text("موضوع") }, singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(ticketCategory, { ticketCategory = it }, Modifier.fillMaxWidth(), label = { Text("دسته‌بندی: account / technical / privacy / billing / safety / other") }, singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(ticketBody, { ticketBody = it }, Modifier.fillMaxWidth(), label = { Text("شرح درخواست") }, minLines = 3)
+        Button(
+            enabled = subject.isNotBlank() && ticketBody.isNotBlank() && !busy,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                busy = true
+                scope.launch {
+                    when (val result = Api.postAuthed("/support/tickets", JSONObject().put("subject", subject).put("category", ticketCategory).put("body", ticketBody), store)) {
+                        is ApiResult.Ok -> { subject = ""; ticketBody = ""; status = "تیکت با موفقیت ثبت شد."; loadTickets() }
+                        is ApiResult.Fail -> status = result.message
+                    }
+                    busy = false
+                }
+            },
+        ) { Text("ثبت تیکت") }
+
+        Spacer(Modifier.height(24.dp))
+        HorizontalDivider()
+        Spacer(Modifier.height(16.dp))
+        Text("گزارش مزاحمت یا تخلف", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("گزارش‌ها ابتدا بررسی می‌شوند و ثبت گزارش به‌تنهایی موجب جریمه نمی‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(reportTarget, { reportTarget = it }, Modifier.fillMaxWidth(), label = { Text("شناسه کاربر متخلف (UUID)") }, singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(reportCategory, { reportCategory = it }, Modifier.fillMaxWidth(), label = { Text("دسته: harassment / threats / insults / impersonation / inappropriate_content / spam / other") }, singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(reportDescription, { reportDescription = it }, Modifier.fillMaxWidth(), label = { Text("شرح اتفاق و زمان تقریبی") }, minLines = 3)
+        Button(
+            enabled = reportTarget.isNotBlank() && reportDescription.length >= 10 && !busy,
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                busy = true
+                scope.launch {
+                    when (val result = Api.postAuthed("/safety/reports", JSONObject().put("reportedUserId", reportTarget.trim()).put("category", reportCategory).put("description", reportDescription.trim()), store)) {
+                        is ApiResult.Ok -> { reportTarget = ""; reportDescription = ""; status = "گزارش برای بررسی ثبت شد." }
+                        is ApiResult.Fail -> status = result.message
+                    }
+                    busy = false
+                }
+            },
+        ) { Text("ثبت گزارش تخلف") }
+
+        Spacer(Modifier.height(24.dp))
+        HorizontalDivider()
+        Spacer(Modifier.height(14.dp))
+        Text("تیکت‌های من", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (tickets.isEmpty()) Text("هنوز تیکتی ثبت نکرده‌اید.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        tickets.forEach { ticket ->
+            Card(
+                onClick = {
+                    scope.launch {
+                        when (val result = Api.getAuthed("/support/tickets/${ticket.optString("id")}", store)) {
+                            is ApiResult.Ok -> selectedTicket = result.json
+                            is ApiResult.Fail -> status = result.message
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                shape = RoundedCornerShape(14.dp),
+            ) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(ticket.optString("subject"), fontWeight = FontWeight.Bold)
+                    Text("وضعیت: ${ticket.optString("status")}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        if (status.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(status, color = MaterialTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
