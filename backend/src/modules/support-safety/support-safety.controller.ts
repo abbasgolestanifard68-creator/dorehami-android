@@ -20,9 +20,11 @@ class CreateReportDto {
   @IsString() @MinLength(3) @MaxLength(32) @Matches(/^[a-zA-Z0-9_.-]+$/) reportedUsername!: string;
   @IsIn(["harassment","threats","insults","impersonation","inappropriate_content","spam","other"]) category!: "harassment"|"threats"|"insults"|"impersonation"|"inappropriate_content"|"spam"|"other";
   @IsString() @MinLength(10) @MaxLength(3000) description!: string;
-  @IsOptional() @IsString() @MaxLength(500) evidenceReference?: string;
 }
-class CreateEvidenceUploadDto {\n  @IsIn(["image/jpeg","image/png","image/webp","application/pdf"]) contentType!:string;\n  @IsInt() @Min(1) @Max(10485760) sizeBytes!:number;\n}\nclass DecideReportDto {
+class CreateEvidenceUploadDto {
+  @IsIn(["image/jpeg","image/png","image/webp","application/pdf"]) contentType!:string;
+  @IsInt() @Min(1) @Max(10485760) sizeBytes!:number;
+}\nclass DecideReportDto {
   @IsIn(["confirmed","dismissed"]) outcome!: "confirmed"|"dismissed";
   @IsString() @MinLength(5) @MaxLength(2000) reason!: string;
   @IsOptional() @IsInt() @Min(1) @Max(720) restrictionHours?: number;
@@ -87,6 +89,7 @@ export class SupportSafetyController {
   @ApiOperation({summary:"Report another user; submission alone never causes punishment"})
   createReport(@Req() req:AuthenticatedRequest,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:CreateReportDto){return this.service.createReport(this.user(req),body);}
 
+
   @Post("safety/reports/:id/evidence/upload-url")
   @Throttle({ default: { limit: 3, ttl: 600_000 } })
   createEvidenceUpload(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:CreateEvidenceUploadDto){
@@ -97,7 +100,8 @@ export class SupportSafetyController {
   completeEvidenceUpload(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Param("evidenceId") evidenceId:string){
     return this.service.completeEvidenceUpload(this.user(req),id,evidenceId);
   }
-\n  @Get("safety/reports/mine") myReports(@Req() req:AuthenticatedRequest){return this.service.listMyReports(this.user(req));}
+\n
+  @Get("safety/reports/mine") myReports(@Req() req:AuthenticatedRequest){return this.service.listMyReports(this.user(req));}
   @Get("safety/notices/mine") myNotices(@Req() req:AuthenticatedRequest){return this.service.listMyModerationNotices(this.user(req));}
   @Get("safety/decisions/mine") myDecisions(@Req() req:AuthenticatedRequest){return this.service.listMyDecisions(this.user(req));}
   @Post("safety/decisions/:id/appeals") appeal(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:AppealDto){return this.service.appeal(this.user(req),id,body.explanation);}
