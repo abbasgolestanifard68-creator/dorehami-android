@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 
-const URL_PATTERN = /(?:https?:\/\/|www\.)|(?:\b[\w-]+\.(?:com|net|org|ir|io|me|co)\b)/i;
+const URL_PATTERN = /(?:https?:\/\/|ftp:\/\/|www\.)|(?:\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\b)|(?:\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b)|(?:\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b)/i;
 @Injectable()
 export class MessagingService {
   constructor(private readonly db:DatabaseService) {}
