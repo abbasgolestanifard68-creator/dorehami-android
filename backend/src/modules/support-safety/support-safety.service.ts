@@ -239,7 +239,7 @@ export class SupportSafetyService {
     return this.db.transaction(async client=>{
       const ticket=await client.query("SELECT id FROM support_tickets WHERE id=$1 AND user_id=$2",[ticketId,userId]);
       if(!ticket.rowCount) throw new NotFoundException({code:"TICKET_NOT_FOUND"});
-      const result=await client.query("SELECT id,author_role,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 AND created_at>COALESCE($2::timestamptz,'epoch'::timestamptz) ORDER BY created_at,id LIMIT 100",[ticketId,after??null]);
+      const result=await client.query("SELECT id,author_role,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 AND created_at>=COALESCE($2::timestamptz,'epoch'::timestamptz) ORDER BY created_at,id LIMIT 100",[ticketId,after??null]);
       return result.rows;
     });
   }
@@ -249,7 +249,7 @@ export class SupportSafetyService {
     return this.db.transaction(async client=>{
       const ticket=await client.query("SELECT id FROM support_tickets WHERE id=$1",[ticketId]);
       if(!ticket.rowCount) throw new NotFoundException({code:"TICKET_NOT_FOUND"});
-      const result=await client.query("SELECT id,author_role,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 AND created_at>COALESCE($2::timestamptz,'epoch'::timestamptz) ORDER BY created_at,id LIMIT 100",[ticketId,after??null]);
+      const result=await client.query("SELECT id,author_role,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 AND created_at>=COALESCE($2::timestamptz,'epoch'::timestamptz) ORDER BY created_at,id LIMIT 100",[ticketId,after??null]);
       return result.rows;
     });
   }
