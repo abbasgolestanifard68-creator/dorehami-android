@@ -21,7 +21,8 @@ export interface AppEnvironment extends Record<string, unknown> {
   OBJECT_STORAGE_SESSION_TOKEN?: string;
   CLAMAV_HOST?: string;
   CLAMAV_PORT: number;
-  EVIDENCE_SCAN_INTERVAL_MS: number;\n  CHAT_MEDIA_CLEANUP_INTERVAL_MS: number;
+  EVIDENCE_SCAN_INTERVAL_MS: number;
+  CHAT_MEDIA_CLEANUP_INTERVAL_MS: number;
 }
 
 function parseInteger(value: unknown, fallback: number, name: string, min: number, max: number): number {
@@ -71,7 +72,8 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
   if(clamavHost&&!/^[a-zA-Z0-9.-]{1,253}$/.test(clamavHost)) throw new Error("CLAMAV_HOST must be an internal hostname or IPv4 address without a scheme");
   if(storageConfigured&&nodeEnv==="production"&&!clamavHost) throw new Error("CLAMAV_HOST is required when private evidence storage is enabled in production");
   const clamavPort=parseInteger(input.CLAMAV_PORT,3310,"CLAMAV_PORT",1,65535);
-  const evidenceScanInterval=parseInteger(input.EVIDENCE_SCAN_INTERVAL_MS,10_000,"EVIDENCE_SCAN_INTERVAL_MS",5_000,300_000);\n  const chatMediaCleanupInterval=parseInteger(input.CHAT_MEDIA_CLEANUP_INTERVAL_MS,30_000,"CHAT_MEDIA_CLEANUP_INTERVAL_MS",5_000,300_000);
+  const evidenceScanInterval=parseInteger(input.EVIDENCE_SCAN_INTERVAL_MS,10_000,"EVIDENCE_SCAN_INTERVAL_MS",5_000,300_000);
+  const chatMediaCleanupInterval=parseInteger(input.CHAT_MEDIA_CLEANUP_INTERVAL_MS,30_000,"CHAT_MEDIA_CLEANUP_INTERVAL_MS",5_000,300_000);
   const minimumVersion = assertVersion(input.MIN_SUPPORTED_APP_VERSION, "MIN_SUPPORTED_APP_VERSION");
   const latestVersion = assertVersion(input.LATEST_APP_VERSION, "LATEST_APP_VERSION");
   const minimumParts = minimumVersion.split(".").map(Number);
@@ -105,6 +107,7 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
     OBJECT_STORAGE_SESSION_TOKEN: typeof input.OBJECT_STORAGE_SESSION_TOKEN==="string"?input.OBJECT_STORAGE_SESSION_TOKEN:undefined,
     CLAMAV_HOST: clamavHost,
     CLAMAV_PORT: clamavPort,
-    EVIDENCE_SCAN_INTERVAL_MS: evidenceScanInterval,\n    CHAT_MEDIA_CLEANUP_INTERVAL_MS: chatMediaCleanupInterval,
+    EVIDENCE_SCAN_INTERVAL_MS: evidenceScanInterval,
+    CHAT_MEDIA_CLEANUP_INTERVAL_MS: chatMediaCleanupInterval,
   };
 }
