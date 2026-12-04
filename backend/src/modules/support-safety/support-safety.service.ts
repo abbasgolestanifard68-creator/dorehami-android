@@ -60,7 +60,6 @@ export class SupportSafetyService {
       const target=await client.query("SELECT id FROM users WHERE lower(username)=lower($1) AND status='active'",[input.reportedUsername.trim()]);
       if(!target.rowCount) throw new NotFoundException({code:"REPORTED_USER_NOT_FOUND"});
       if(reporterId===target.rows[0].id) throw new BadRequestException({code:"SELF_REPORT_NOT_ALLOWED"});
-      if(!target.rowCount) throw new NotFoundException({code:"REPORTED_USER_NOT_FOUND"});
       const result=await client.query(
         "INSERT INTO user_reports(reporter_user_id,reported_user_id,category,description,evidence_reference) VALUES($1,$2,$3,$4,$5) RETURNING id,status,created_at",
         [reporterId,target.rows[0].id,input.category,input.description.trim(),input.evidenceReference?.trim()||null],
