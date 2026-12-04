@@ -77,7 +77,7 @@ export class SupportSafetyService {
 
   async listMyDecisions(userId:string) {
     const result=await this.db.transaction(client=>client.query(
-      "SELECT d.id AS decision_id,d.outcome,d.reason,d.confirmed_violation_count,d.restriction_until,r.category,r.reviewed_at FROM moderation_decisions d JOIN user_reports r ON r.id=d.report_id WHERE r.reported_user_id=$1 AND d.outcome='confirmed' ORDER BY d.created_at DESC LIMIT 100",
+      "SELECT d.id AS decision_id,d.outcome,d.reason,d.confirmed_violation_count,d.restriction_until,r.category,r.reviewed_at FROM moderation_decisions d JOIN user_reports r ON r.id=d.report_id WHERE r.reported_user_id=$1 AND d.outcome='confirmed' AND NOT EXISTS (SELECT 1 FROM moderation_appeals a WHERE a.decision_id=d.id AND a.status='overturned') ORDER BY d.created_at DESC LIMIT 100",
       [userId],
     ));
     return result.rows;
