@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -30,7 +31,7 @@ object Api {
             c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val status = c.responseCode
             val text = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
-            val json = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
+            val json = parsePayload(text)
             if (status in 200..299) ApiResult.Ok(json)
             else {
                 val error = json.optJSONObject("error") ?: json
@@ -41,7 +42,7 @@ object Api {
         }
     }
 
-    /** درخواست با توکن؛ اگر 401 شد یک‌بار توکن را تمدید می‌کند و دوباره تلاش می‌کند. */
+    suspend fun get(path: String, token: String? = null): ApiResult = withContext(Dispatchers.IO) {\n        try {\n            val c = URL(Config.API_BASE + "/v1" + path).openConnection() as HttpURLConnection\n            c.requestMethod = "GET"\n            c.connectTimeout = 15000\n            c.readTimeout = 20000\n            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")\n            val status = c.responseCode\n            val text = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"\n            val json = parsePayload(text)\n            if (status in 200..299) ApiResult.Ok(json) else {\n                val error = json.optJSONObject("error") ?: json\n                ApiResult.Fail(error.optString("code", "error"), error.optString("message", "خطایی رخ داد."), status)\n            }\n        } catch (e: Exception) { ApiResult.Fail("network", "اتصال به سرور برقرار نشد.") }\n    }\n\n    private fun parsePayload(text: String): JSONObject = try {\n        if (text.trimStart().startsWith("[")) JSONObject().put("items", JSONArray(text)) else JSONObject(text)\n    } catch (e: Exception) { JSONObject() }\n\n    suspend fun getAuthed(path: String, store: SessionStore): ApiResult {\n        val first = get(path, store.accessToken)\n        if (first !is ApiResult.Fail || first.status != 401) return first\n        return if (refresh(store)) get(path, store.accessToken) else first\n    }\n\n    /** درخواست با توکن؛ اگر 401 شد یک‌بار توکن را تمدید می‌کند و دوباره تلاش می‌کند. */
     suspend fun postAuthed(path: String, body: JSONObject, store: SessionStore): ApiResult {
         val first = post(path, body, store.accessToken)
         if (first !is ApiResult.Fail || first.status != 401) return first
