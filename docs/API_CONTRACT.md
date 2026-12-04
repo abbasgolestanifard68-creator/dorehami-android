@@ -302,3 +302,7 @@ Base path: `/v1` و همه مسیرها نیازمند Bearer access token مع�
 - Storage settings: `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY`; اختیاری `OBJECT_STORAGE_REGION` و `OBJECT_STORAGE_SESSION_TOKEN`.
 - بدون تنظیم کامل storage، endpoint با 503 fail-closed است. در Production، endpoint باید HTTPS باشد.
 - **مهم:** اسکن بدافزار/آنتی‌ویروس و worker پاکسازی هنوز پیاده نشده‌اند؛ بنابراین هیچ مسیر دانلودی برای مدرک ایجاد نشده و حتی پس از آپلود، مدرک فقط در قرنطینه می‌ماند. این API برای pilot توسعه‌ای است، نه Production.
+
+- فیلد `evidenceReference` در ساخت گزارش جدید از ورودی کاربر حذف شده است؛ گزارش جدید فقط از مسیر upload-url مدرک دریافت می‌کند. مراجع قدیمی فقط برای سازگاری تاریخی خوانده می‌شوند.
+- صف گزارش کارکنان فهرست metadata مدارک (شناسه، وضعیت، نوع و اندازه) را برمی‌گرداند؛ object key یا URL ذخیره‌سازی هرگز به پنل ارسال نمی‌شود.
+- cursor کانال SSE تیکت به‌صورت `ISO-8601|UUID` است و مقایسه مرتب‌سازی مرکب `(created_at,id)` برای جلوگیری از جاافتادن پیام‌ها به‌کار می‌رود.
