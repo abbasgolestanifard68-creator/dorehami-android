@@ -126,8 +126,8 @@ export class SupportSafetyService {
           const hours=input.restrictionHours;
           if(!hours || hours<1 || hours>720) throw new BadRequestException({code:"RESTRICTION_DURATION_REQUIRED",message:"For the third or later confirmed violation, choose a restriction duration between 1 and 720 hours."});
           const restriction=await client.query(
-            "INSERT INTO user_safety_restrictions(user_id,restriction_type,reason,ends_at,imposed_by) VALUES($1,'sending_messages',$2,now()+($3::text||' hours')::interval,$4) RETURNING ends_at",
-            [report.rows[0].reported_user_id,input.reason,hours,staffId],
+            "INSERT INTO user_safety_restrictions(user_id,source_report_id,restriction_type,reason,ends_at,imposed_by) VALUES($1,$5,'sending_messages',$2,now()+($3::text||' hours')::interval,$4) RETURNING ends_at",
+            [report.rows[0].reported_user_id,input.reason,hours,staffId,reportId],
           );
           restrictionUntil=restriction.rows[0].ends_at;
         }
@@ -169,7 +169,7 @@ export class SupportSafetyService {
         await client.query("UPDATE moderation_decisions SET outcome='dismissed' WHERE id=$1",[appeal.rows[0].decision_id]);
         await client.query("UPDATE user_reports SET status='dismissed',reviewed_at=now(),reviewed_by=$2 WHERE id=$1",[appeal.rows[0].report_id,staffId]);
         await client.query("UPDATE moderation_decisions SET confirmed_violation_count=GREATEST(confirmed_violation_count-1,0) WHERE id=$1",[appeal.rows[0].decision_id]);
-        await client.query("UPDATE user_safety_restrictions SET ends_at=now() WHERE user_id=$1 AND ends_at>now() AND reason=$2",[appeal.rows[0].reported_user_id,appeal.rows[0].review_reason??""]);
+        await client.query("UPDATE user_safety_restrictions SET ends_at=now() WHERE source_report_id=$1 AND ends_at>now()",[appeal.rows[0].report_id]);
       }
       return {id:appealId,status:input.outcome};
     });
