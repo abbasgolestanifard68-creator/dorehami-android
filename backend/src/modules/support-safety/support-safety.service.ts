@@ -129,6 +129,9 @@ export class SupportSafetyService {
       let confirmedCount=0;
       let restrictionUntil:string|null=null;
       if(input.outcome==="confirmed") {
+        // Serialize confirmations per target account so concurrent reviews cannot both
+        // observe the same prior count and bypass the third-confirmed-violation threshold.
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))",[report.rows[0].reported_user_id]);
         const count=await client.query("SELECT count(*)::int AS count FROM moderation_decisions d JOIN user_reports r ON r.id=d.report_id WHERE r.reported_user_id=$1 AND d.outcome='confirmed' AND NOT EXISTS (SELECT 1 FROM moderation_appeals a WHERE a.decision_id=d.id AND a.status='overturned')",[report.rows[0].reported_user_id]);
         confirmedCount=count.rows[0].count+1;
         if(confirmedCount>=3) {
