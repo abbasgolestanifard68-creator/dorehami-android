@@ -10,6 +10,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import ir.dorehami.app.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -156,15 +159,12 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(82.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("د", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
-            }
-        }
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher_round),
+            contentDescription = "لوگوی دورهمی",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(104.dp),
+        )
         Spacer(Modifier.height(18.dp))
         Text("دورهمی", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
         Text("آدم‌ها، نزدیک‌تر از همیشه", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -332,15 +332,12 @@ fun RegisterScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(78.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("د", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
-            }
-        }
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher_round),
+            contentDescription = "لوگوی دورهمی",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(96.dp),
+        )
         Spacer(Modifier.height(18.dp))
         Text("به دورهمی خوش آمدی", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
