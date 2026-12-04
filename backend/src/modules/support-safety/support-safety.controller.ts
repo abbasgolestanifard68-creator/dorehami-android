@@ -56,11 +56,14 @@ export class SupportSafetyController {
 
   private streamUpdates(fetch: (after?:string)=>Promise<any[]>, initialAfter?:string): Observable<MessageEvent> {
     let cursor=initialAfter;
+    const seen=new Set<string>();
     return interval(2000).pipe(
       startWith(0),
       concatMap(()=>from(fetch(cursor))),
+      map(rows=>rows.filter(row=>!seen.has(row.id))),
       filter(rows=>rows.length>0),
       map(rows=>{
+        for(const row of rows) seen.add(row.id);
         const last=rows[rows.length-1];
         cursor=new Date(last.created_at).toISOString();
         return {data:{messages:rows.map(row=>({id:row.id,authorRole:row.author_role,body:row.body,createdAt:row.created_at}))}};
