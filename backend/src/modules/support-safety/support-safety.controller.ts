@@ -58,17 +58,16 @@ export class SupportSafetyController {
 
 
   private streamUpdates(fetch: (after?:string)=>Promise<any[]>, initialAfter?:string): Observable<MessageEvent> {
-    if(initialAfter && Number.isNaN(Date.parse(initialAfter))) throw new BadRequestException({code:"INVALID_STREAM_CURSOR"});
+    if(initialAfter) {
+      const parts=initialAfter.split("|");
+      if(parts.length!==2 || Number.isNaN(Date.parse(parts[0])) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parts[1])) throw new BadRequestException({code:"INVALID_STREAM_CURSOR"});
+    }
     let cursor=initialAfter;
-    const seen=new Set<string>();
     return interval(2000).pipe(
       startWith(0),
       concatMap(()=>from(fetch(cursor))),
-      map(rows=>rows.filter(row=>!seen.has(row.id))),
       map(rows=>{
-        for(const row of rows) seen.add(row.id);
-        if(seen.size>2000) seen.clear();
-        if(rows.length) cursor=new Date(rows[rows.length-1].created_at).toISOString();
+        if(rows.length) cursor=new Date(rows[rows.length-1].created_at).toISOString()+"|"+rows[rows.length-1].id;
         // Empty events keep idle connections alive through common reverse proxies.
         return {data:{messages:rows.map(row=>({id:row.id,authorRole:row.author_role,body:row.body,createdAt:row.created_at}))}};
       }),
