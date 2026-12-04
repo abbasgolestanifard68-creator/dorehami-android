@@ -1,7 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHmac, createHash } from "node:crypto";
 import type { ConfigService } from "@nestjs/config";
 import { ReportEvidenceStorageService } from "../src/modules/support-safety/report-evidence-storage.service";
+
+
+function hmac(key:Buffer|string,value:string):Buffer{return createHmac("sha256",key).update(value).digest();}
+function sha256(value:string):string{return createHash("sha256").update(value).digest("hex");}
+function expectedSigV4(secret:string,date:string,region:string,amzDate:string,scope:string,canonicalRequest:string):string{
+  const kDate=hmac("AWS4"+secret,date);
+  const kRegion=hmac(kDate,region);
+  const kService=hmac(kRegion,"s3");
+  const kSigning=hmac(kService,"aws4_request");
+  const stringToSign="AWS4-HMAC-SHA256\\n"+amzDate+"\\n"+scope+"\\n"+sha256(canonicalRequest);
+  return createHmac("sha256",kSigning).update(stringToSign).digest("hex");
+}
 
 function storage(config:Record<string,string>):ReportEvidenceStorageService {
   const service={get:(key:string,fallback?:string)=>config[key]??fallback} as unknown as ConfigService;
@@ -24,7 +37,17 @@ test("evidence upload URL is short-lived and signs exact content type and size",
   assert.equal(url.searchParams.get("X-Amz-Algorithm"),"AWS4-HMAC-SHA256");
   assert.equal(url.searchParams.get("X-Amz-Expires"),"300");
   assert.equal(url.searchParams.get("X-Amz-SignedHeaders"),"content-length;content-type;host");
-  assert.ok(url.searchParams.get("X-Amz-Signature"));
+  const signature=url.searchParams.get("X-Amz-Signature");
+  assert.ok(signature);
+  const amzDate=url.searchParams.get("X-Amz-Date")!;
+  const date=amzDate.slice(0,8);
+  const scope=date+"/us-east-1/s3/aws4_request";
+  const params=[...url.searchParams.entries()].filter(([key])=>key!=="X-Amz-Signature").sort(([a],[b])=>a<b?-1:a>b?1:0);
+  const enc=(value:string)=>encodeURIComponent(value).replace(/[!'()*]/g,c=>"%"+c.charCodeAt(0).toString(16).toUpperCase());
+  const canonicalQuery=params.map(([key,value])=>enc(key)+"="+enc(value)).join("&");
+  const canonicalHeaders="content-length:12345\\ncontent-type:image/jpeg\\nhost:objects.example.test\\n";
+  const canonicalRequest="PUT\\n"+url.pathname+"\\n"+canonicalQuery+"\\n"+canonicalHeaders+"\\ncontent-length;content-type;host\\nUNSIGNED-PAYLOAD";
+  assert.equal(signature,expectedSigV4("test-secret",date,"us-east-1",amzDate,scope,canonicalRequest));
   assert.deepEqual(result.headers,{"content-type":"image/jpeg","content-length":"12345"});
   assert.equal(result.expiresInSeconds,300);
   assert.equal(url.searchParams.has("test-secret"),false);
