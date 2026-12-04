@@ -1,11 +1,10 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
-import { SupportSafetyService } from "../support-safety/support-safety.service";
 
 const URL_PATTERN = /(?:https?:\/\/|www\.)|(?:\b[\w-]+\.(?:com|net|org|ir|io|me|co)\b)/i;
 @Injectable()
 export class MessagingService {
-  constructor(private readonly db:DatabaseService, private readonly safety:SupportSafetyService) {}
+  constructor(private readonly db:DatabaseService) {}
 
   async createConversation(userId:string,input:{kind:"direct"|"group";title?:string;usernames:string[]}) {
     const names=[...new Set(input.usernames.map(x=>x.trim().toLowerCase()))];
@@ -48,8 +47,11 @@ export class MessagingService {
     const text=input.text.trim();
     if(!text) throw new BadRequestException({code:"EMPTY_MESSAGE"});
     if(URL_PATTERN.test(text)) throw new BadRequestException({code:"LINKS_NOT_ALLOWED"});
-    if(await this.safety.isSendingRestricted(userId)) throw new ForbiddenException({code:"MESSAGE_SENDING_RESTRICTED"});
     return this.db.transaction(async c=>{
+      // Share the moderation decision lock so a newly imposed restriction cannot race a send.
+      await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))",[userId]);
+      const restricted=await c.query("SELECT EXISTS(SELECT 1 FROM user_safety_restrictions WHERE user_id=$1 AND restriction_type='sending_messages' AND starts_at<=now() AND ends_at>now()) AS restricted",[userId]);
+      if(restricted.rows[0]?.restricted===true) throw new ForbiddenException({code:"MESSAGE_SENDING_RESTRICTED"});
       const member=await c.query("SELECT cv.kind FROM conversations cv JOIN conversation_members cm ON cm.conversation_id=cv.id WHERE cv.id=$1 AND cm.user_id=$2",[conversationId,userId]);
       if(!member.rowCount) throw new NotFoundException({code:"CONVERSATION_NOT_FOUND"});
       const inserted=await c.query("INSERT INTO chat_messages(conversation_id,sender_user_id,client_message_id,body) VALUES($1,$2,$3,$4) ON CONFLICT(conversation_id,sender_user_id,client_message_id) DO UPDATE SET client_message_id=EXCLUDED.client_message_id RETURNING id,sender_user_id,body,created_at",[conversationId,userId,input.clientMessageId,text]);
