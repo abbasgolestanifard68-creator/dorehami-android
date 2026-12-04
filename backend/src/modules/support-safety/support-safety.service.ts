@@ -235,6 +235,25 @@ export class SupportSafetyService {
     });
   }
 
+  async ticketUpdates(userId:string,ticketId:string,after?:string) {
+    return this.db.transaction(async client=>{
+      const ticket=await client.query("SELECT id FROM support_tickets WHERE id=$1 AND user_id=$2",[ticketId,userId]);
+      if(!ticket.rowCount) throw new NotFoundException({code:"TICKET_NOT_FOUND"});
+      const result=await client.query("SELECT id,author_role,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 AND created_at>COALESCE($2::timestamptz,'epoch'::timestamptz) ORDER BY created_at,id LIMIT 100",[ticketId,after??null]);
+      return result.rows;
+    });
+  }
+
+  async staffTicketUpdates(staffId:string,ticketId:string,after?:string) {
+    await this.requireStaff(staffId,["support_agent","moderator","owner"]);
+    return this.db.transaction(async client=>{
+      const ticket=await client.query("SELECT id FROM support_tickets WHERE id=$1",[ticketId]);
+      if(!ticket.rowCount) throw new NotFoundException({code:"TICKET_NOT_FOUND"});
+      const result=await client.query("SELECT id,author_role,body,created_at FROM support_ticket_messages WHERE ticket_id=$1 AND created_at>COALESCE($2::timestamptz,'epoch'::timestamptz) ORDER BY created_at,id LIMIT 100",[ticketId,after??null]);
+      return result.rows;
+    });
+  }
+
   async isSendingRestricted(userId:string) {
     const result=await this.db.transaction(client=>client.query(
       "SELECT EXISTS(SELECT 1 FROM user_safety_restrictions WHERE user_id=$1 AND restriction_type='sending_messages' AND starts_at<=now() AND ends_at>now()) AS restricted",[userId],
