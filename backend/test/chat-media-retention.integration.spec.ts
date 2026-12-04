@@ -15,7 +15,7 @@ test("chat attachment delivery starts direct retention only after complete recip
       `INSERT INTO users (username, age_verified_at, age_policy_version)
        VALUES ($1, now(), 'test'), ($2, now(), 'test'), ($3, now(), 'test')
        RETURNING id, username`,
-      [`retention_sender_${suffix}`, `retention_recipient_${suffix}`, `retention_outsider_${suffix}`],
+      [`s_${suffix}`, `r_${suffix}`, `o_${suffix}`],
     );
     const [sender, recipient, outsider] = users.rows;
     const direct = await client.query(
