@@ -110,7 +110,6 @@ export class ReportEvidenceStorageService {
     const signedHeaders=signedNames.join(";");
     const canonicalHeaders=signedNames.map(k=>k==="host"?"host:"+s.endpoint.host+"\n":k+":"+headers[k].trim()+"\n").join("");
     const canonicalRequest="DELETE\n"+path+"\n"+canonicalQuery+"\n"+canonicalHeaders+signedHeaders+"\n"+payloadHash;
-    const stringToSign="AWS4-HMAC-SHA256\n"+amzDate+"\n"+scope+"\n"+sha256(canonicalRequest);
     const signature=this.signature(s,amzDate,scope,canonicalRequest);
     const authorization="AWS4-HMAC-SHA256 Credential="+s.accessKey+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature;
     const response=await fetch(s.endpoint.origin+path+"?"+canonicalQuery,{method:"DELETE",headers:{...headers,Authorization:authorization},signal:AbortSignal.timeout(10_000),redirect:"error"});
