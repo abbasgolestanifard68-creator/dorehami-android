@@ -112,9 +112,10 @@ export class SupportSafetyService {
   }
 
   async reportQueue(staffId:string) {
-    await this.requireStaff(staffId,["moderator","owner"]);
+    const role=await this.requireStaff(staffId,["support_agent","moderator","owner"]);
     const result=await this.db.transaction(client=>client.query(
-      "SELECT r.id,r.reporter_user_id,reporter.username AS reporter_username,r.reported_user_id,target.username AS reported_username,r.category,r.description,r.evidence_reference,r.status,r.created_at,(SELECT count(*)::int FROM moderation_decisions d WHERE d.report_id<>r.id AND d.outcome='confirmed' AND EXISTS (SELECT 1 FROM user_reports oldr WHERE oldr.id=d.report_id AND oldr.reported_user_id=r.reported_user_id) AND NOT EXISTS (SELECT 1 FROM moderation_appeals a WHERE a.decision_id=d.id AND a.status='overturned')) AS prior_confirmed_violations FROM user_reports r JOIN users reporter ON reporter.id=r.reporter_user_id JOIN users target ON target.id=r.reported_user_id WHERE r.status IN ('pending','under_review') OR (r.status='confirmed' AND r.reviewed_at>now()-interval '30 days') ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'under_review' THEN 1 ELSE 2 END,r.created_at ASC LIMIT 200",
+      "SELECT r.id,r.reporter_user_id,reporter.username AS reporter_username,r.reported_user_id,target.username AS reported_username,r.category,r.description,r.evidence_reference,r.status,r.created_at,(SELECT count(*)::int FROM moderation_decisions d WHERE d.report_id<>r.id AND d.outcome='confirmed' AND EXISTS (SELECT 1 FROM user_reports oldr WHERE oldr.id=d.report_id AND oldr.reported_user_id=r.reported_user_id) AND NOT EXISTS (SELECT 1 FROM moderation_appeals a WHERE a.decision_id=d.id AND a.status='overturned')) AS prior_confirmed_violations FROM user_reports r JOIN users reporter ON reporter.id=r.reporter_user_id JOIN users target ON target.id=r.reported_user_id WHERE (($1='support_agent' AND r.status='confirmed' AND r.reviewed_at>now()-interval '30 days') OR ($1 IN ('moderator','owner') AND (r.status IN ('pending','under_review') OR (r.status='confirmed' AND r.reviewed_at>now()-interval '30 days')))) ORDER BY CASE r.status WHEN 'pending' THEN 0 WHEN 'under_review' THEN 1 ELSE 2 END,r.created_at ASC LIMIT 200",
+      [role],
     ));
     return result.rows;
   }
