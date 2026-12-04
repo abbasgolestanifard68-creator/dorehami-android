@@ -113,7 +113,13 @@ export class SupportSafetyController {
   @Post("staff/safety/reports/:id/notices")
   @Throttle({ default: { limit: 10, ttl: 3_600_000 } })
   sendNotice(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:SendModerationNoticeDto){return this.service.sendModerationNotice(this.user(req),id,body.templateCode);}
-  @Get("staff/safety/reports") reportQueue(@Req() req:AuthenticatedRequest){return this.service.reportQueue(this.user(req));}
+
+  @Get("staff/safety/reports/:reportId/evidence/:evidenceId/download-url")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  staffEvidenceDownloadUrl(@Req() req:AuthenticatedRequest,@Param("reportId") reportId:string,@Param("evidenceId") evidenceId:string){
+    return this.service.staffEvidenceDownloadUrl(this.user(req),reportId,evidenceId);
+  }
+\n  @Get("staff/safety/reports") reportQueue(@Req() req:AuthenticatedRequest){return this.service.reportQueue(this.user(req));}
   @Patch("staff/safety/reports/:id/decision") decideReport(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:DecideReportDto){return this.service.decideReport(this.user(req),id,body);}
   @Get("staff/safety/appeals") appealQueue(@Req() req:AuthenticatedRequest){return this.service.appealQueue(this.user(req));}
   @Patch("staff/safety/appeals/:id/decision") decideAppeal(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:DecideAppealDto){return this.service.decideAppeal(this.user(req),id,body);}
