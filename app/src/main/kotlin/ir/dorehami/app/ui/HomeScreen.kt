@@ -1,6 +1,5 @@
 package ir.dorehami.app.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +20,13 @@ import kotlinx.coroutines.launch
 private enum class HomeSection(val title:String) {
     PRIVATE("چت خصوصی"), GROUPS("گروه‌ها"), TICKETS("تیک‌ها")
 }
+private enum class BottomSection(val title:String,val icon:String) {
+    MAP("نقشه","📍"),
+    FRIENDS("دوستان","👥"),
+    STORIES("استوری","⭕"),
+    CALLS("تماس‌ها","📞"),
+    MORE("بیشتر","☷")
+}
 
 @Composable
 fun HomeScreen(
@@ -37,12 +43,12 @@ fun HomeScreen(
     var confirmBiometricRemoval by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var utilityPage by remember { mutableStateOf<String?>(null) }
-    val drawerState= rememberDrawerState(DrawerValue.Closed)
-    val scope= rememberCoroutineScope()
+    val drawerState=rememberDrawerState(DrawerValue.Closed)
+    val scope=rememberCoroutineScope()
 
     val current=open
     if(current!=null) {
-        ChatScreen(repo,current) { open=null; refresh++ }
+        ChatScreen(repo,current) { open=null;refresh++ }
         return
     }
 
@@ -59,12 +65,6 @@ fun HomeScreen(
                     HorizontalDivider()
                     Spacer(Modifier.height(10.dp))
                     NavigationDrawerItem(
-                        label={Text("نقشه")},
-                        selected=utilityPage=="نقشه",
-                        onClick={utilityPage="نقشه";scope.launch { drawerState.close() }},
-                        icon={Text("📍")},
-                    )
-                    NavigationDrawerItem(
                         label={Text("پروفایل")},
                         selected=showProfile,
                         onClick={showProfile=true;utilityPage=null;scope.launch { drawerState.close() }},
@@ -73,20 +73,20 @@ fun HomeScreen(
                     NavigationDrawerItem(
                         label={Text("پشتیبانی")},
                         selected=utilityPage=="پشتیبانی",
-                        onClick={utilityPage="پشتیبانی";scope.launch { drawerState.close() }},
+                        onClick={utilityPage="پشتیبانی";showProfile=false;scope.launch { drawerState.close() }},
                         icon={Text("🎧")},
                     )
                     NavigationDrawerItem(
                         label={Text("تنظیمات")},
                         selected=utilityPage=="تنظیمات",
-                        onClick={utilityPage="تنظیمات";scope.launch { drawerState.close() }},
+                        onClick={utilityPage="تنظیمات";showProfile=false;scope.launch { drawerState.close() }},
                         icon={Text("⚙️")},
                     )
                     Spacer(Modifier.weight(1f))
                     HorizontalDivider()
                     Spacer(Modifier.height(10.dp))
                     Text("سایر امکانات",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("امکانات تکمیلی به‌تدریج در این بخش قرار می‌گیرند.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("گزینه‌های تکمیلی در همین منو قرار می‌گیرند.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(20.dp))
                 }
             }
@@ -95,28 +95,39 @@ fun HomeScreen(
         Scaffold(
             containerColor=MaterialTheme.colorScheme.background,
             topBar={
-                Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=1.dp) {
-                    Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=14.dp,vertical=8.dp),
-                        verticalAlignment=Alignment.CenterVertically,
-                    ) {
-                        Surface(
-                            onClick={showProfile=true;utilityPage=null},
-                            shape=CircleShape,
-                            color=MaterialTheme.colorScheme.primaryContainer,
-                            modifier=Modifier.size(42.dp),
+                Column {
+                    Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=1.dp) {
+                        Row(
+                            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=12.dp,vertical=7.dp),
+                            verticalAlignment=Alignment.CenterVertically,
                         ) {
-                            Box(contentAlignment=Alignment.Center) {
-                                Text("👤",style=MaterialTheme.typography.titleLarge)
+                            Surface(
+                                onClick={showProfile=true;utilityPage=null},
+                                shape=CircleShape,
+                                color=MaterialTheme.colorScheme.primaryContainer,
+                                modifier=Modifier.size(42.dp),
+                            ) {
+                                Box(contentAlignment=Alignment.Center) { Text("👤",style=MaterialTheme.typography.titleLarge) }
+                            }
+                            IconButton(onClick={scope.launch { drawerState.open() }}) {
+                                Text("☰",style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.primary)
+                            }
+                            Spacer(Modifier.weight(1f))
+                            Column(horizontalAlignment=Alignment.End) {
+                                Text("دورهمی",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold,color=MaterialTheme.colorScheme.primary)
+                                Text("آدم‌ها، نزدیک‌تر از همیشه",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        IconButton(onClick={scope.launch { drawerState.open() }}) {
-                            Text("☰",style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.primary)
-                        }
-                        Spacer(Modifier.weight(1f))
-                        Column(horizontalAlignment=Alignment.End) {
-                            Text("دورهمی",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.ExtraBold,color=MaterialTheme.colorScheme.primary)
-                            Text("آدم‌ها، نزدیک‌تر از همیشه",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if(!showProfile && utilityPage==null) {
+                        TabRow(selectedTabIndex=tab) {
+                            HomeSection.values().forEachIndexed { index,section ->
+                                Tab(
+                                    selected=tab==index,
+                                    onClick={tab=index},
+                                    text={Text(section.title,fontWeight=if(tab==index) FontWeight.Bold else FontWeight.Normal)},
+                                )
+                            }
                         }
                     }
                 }
@@ -127,24 +138,19 @@ fun HomeScreen(
                     contentColor=MaterialTheme.colorScheme.onSurface,
                     tonalElevation=8.dp,
                 ) {
-                    NavigationBarItem(
-                        selected=tab==0,
-                        onClick={tab=0;showProfile=false;utilityPage=null},
-                        icon={Text("💬")},
-                        label={Text(HomeSection.PRIVATE.title)},
-                    )
-                    NavigationBarItem(
-                        selected=tab==1,
-                        onClick={tab=1;showProfile=false;utilityPage=null},
-                        icon={Text("👥")},
-                        label={Text(HomeSection.GROUPS.title)},
-                    )
-                    NavigationBarItem(
-                        selected=tab==2,
-                        onClick={tab=2;showProfile=false;utilityPage=null},
-                        icon={Text("🎫")},
-                        label={Text(HomeSection.TICKETS.title)},
-                    )
+                    BottomSection.values().forEach { section ->
+                        NavigationBarItem(
+                            selected=utilityPage==section.title,
+                            onClick={
+                                when(section) {
+                                    BottomSection.MORE -> scope.launch { drawerState.open() }
+                                    else -> { utilityPage=section.title;showProfile=false }
+                                }
+                            },
+                            icon={Text(section.icon)},
+                            label={Text(section.title)},
+                        )
+                    }
                 }
             },
         ) { inner ->
@@ -156,13 +162,16 @@ fun HomeScreen(
                         onRemoveBiometric={confirmBiometricRemoval=true},
                         onLogout=onLogout,
                     )
-                    utilityPage=="نقشه" -> UtilityPlaceholder("نقشه","نقشه و مکان‌یابی پس از تکمیل مجوزها و اتصال سرویس نقشه فعال می‌شود.","📍")
-                    utilityPage=="تنظیمات" -> UtilityPlaceholder("تنظیمات","تنظیمات حساب، حریم خصوصی و اعلان‌ها در این بخش قرار می‌گیرند.","⚙️")
+                    utilityPage=="نقشه" -> UtilityPlaceholder("نقشه","بخش نقشه با مجوز صریح مکان‌یابی و فقط هنگام استفاده فعال خواهد شد.","📍")
+                    utilityPage=="دوستان" -> UtilityPlaceholder("دوستان","فهرست دوستان و مدیریت درخواست‌های دوستی در این بخش قرار می‌گیرد.","👥")
+                    utilityPage=="استوری" -> UtilityPlaceholder("استوری","استوری‌ها با محدودیت مخاطبان مصوب و انقضای ۲۴ ساعته در این بخش نمایش داده می‌شوند.","⭕")
+                    utilityPage=="تماس‌ها" -> UtilityPlaceholder("تماس‌ها","تماس صوتی و تصویری پس از تکمیل زیرساخت امن تماس فعال می‌شود.","📞")
                     utilityPage=="پشتیبانی" -> SupportSafetyScreen(store)
+                    utilityPage=="تنظیمات" -> UtilityPlaceholder("تنظیمات","تنظیمات حساب، حریم خصوصی و اعلان‌ها در این بخش قرار می‌گیرند.","⚙️")
                     tab==0 -> HomeTabHeader("چت خصوصی","گفتگوهای خصوصی شما") {
                         ChatListScreen(repo,refresh,ConversationKind.DIRECT) { open=it }
                     }
-                    tab==1 -> HomeTabHeader("گروه‌ها","گروه‌های شما؛ پیام‌های گروهی طبق سیاست جدید ۲۴ ساعت نگهداری می‌شوند") {
+                    tab==1 -> HomeTabHeader("گروه‌ها","پیام‌ها و محتوای گروهی پس از ۲۴ ساعت حذف می‌شوند") {
                         ChatListScreen(repo,refresh,ConversationKind.GROUP) { open=it }
                     }
                     else -> SupportSafetyScreen(store)
@@ -177,14 +186,9 @@ fun HomeScreen(
             title={Text("حذف ورود بیومتریک")},
             text={Text("کلید ورود با اثر انگشت این دستگاه از حساب شما حذف می‌شود. برای ورود بعدی می‌توانید از رمز عبور استفاده کنید.")},
             confirmButton={
-                TextButton(onClick={
-                    confirmBiometricRemoval=false
-                    onRemoveBiometric()
-                }) { Text("حذف") }
+                TextButton(onClick={confirmBiometricRemoval=false;onRemoveBiometric()}) { Text("حذف") }
             },
-            dismissButton={
-                TextButton(onClick={confirmBiometricRemoval=false}) { Text("انصراف") }
-            },
+            dismissButton={TextButton(onClick={confirmBiometricRemoval=false}) { Text("انصراف") }},
         )
     }
 }
@@ -243,12 +247,7 @@ private fun ProfileContent(
                     Text("کلید امن این دستگاه",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Surface(shape=RoundedCornerShape(50),color=if(hasBiometricCredential) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant) {
-                    Text(
-                        if(hasBiometricCredential) "فعال" else "غیرفعال",
-                        modifier=Modifier.padding(horizontal=12.dp,vertical=6.dp),
-                        color=if(hasBiometricCredential) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        style=MaterialTheme.typography.labelLarge,
-                    )
+                    Text(if(hasBiometricCredential) "فعال" else "غیرفعال",modifier=Modifier.padding(horizontal=12.dp,vertical=6.dp),color=if(hasBiometricCredential) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.labelLarge)
                 }
             }
             if(hasBiometricCredential) {
@@ -262,19 +261,12 @@ private fun ProfileContent(
         }
         Spacer(Modifier.height(14.dp))
         ProfileSectionCard(title="حریم خصوصی و اطلاعات") {
-            Text(
-                "تنظیمات نمایش وضعیت آنلاین، اطلاعات پروفایل و ارتباط‌ها در مرحله بعدی به این بخش اضافه می‌شوند. تا زمان اتصال تنظیمات به سرور، گزینه نمایشی یا ذخیره‌نشونده‌ای فعال نشده است.",
-                style=MaterialTheme.typography.bodyMedium,
-                color=MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Text("تنظیمات نمایش وضعیت آنلاین، اطلاعات پروفایل و ارتباط‌ها در مرحله بعدی به این بخش اضافه می‌شوند. تا زمان اتصال تنظیمات به سرور، گزینه نمایشی یا ذخیره‌نشونده‌ای فعال نشده است.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(24.dp))
-        OutlinedButton(
-            onClick=onLogout,
-            modifier=Modifier.fillMaxWidth().height(50.dp),
-            shape=RoundedCornerShape(14.dp),
-            colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error),
-        ) { Text("خروج از حساب",fontWeight=FontWeight.Bold) }
+        OutlinedButton(onClick=onLogout,modifier=Modifier.fillMaxWidth().height(50.dp),shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)) {
+            Text("خروج از حساب",fontWeight=FontWeight.Bold)
+        }
         Spacer(Modifier.height(12.dp))
     }
 }
