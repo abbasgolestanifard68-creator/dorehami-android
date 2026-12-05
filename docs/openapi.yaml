@@ -1,13 +1,16 @@
 openapi: 3.0.3
 info:
-  title: Dorehami API (draft)
-  version: 0.1.0-draft
+  title: Dorehami API
+  version: 0.2.0-draft
   description: |
-    Draft contract between the Android/iOS clients and the backend. NOT confirmed by any backend yet.
-    Items marked `x-status: proposed` need an owner decision (see docs/BACKLOG.md).
-    Rules for every endpoint: HTTPS only; tokens never logged; the server repeats every client-side validation.
+    This contract distinguishes implemented NestJS routes from planned APIs.
+    x-status: implemented means the route exists in the current main branch and is covered by CI; it does NOT mean a Staging or Production service is deployed.
+    x-status: proposed means the route is a target contract only and is not implemented in the current backend main.
+    Current authentication is username/password with server-side 18+ eligibility. Phone verification and OTP are not required for new accounts.
+    Tokens must never be logged. The server repeats all security-sensitive validation.
 servers:
   - url: https://api.dorehami405.ir/v1
+    description: Proposed API base URL; no verified Staging or Production deployment is currently available.
 components:
   securitySchemes:
     bearer:
@@ -24,18 +27,8 @@ components:
       type: object
       required: [accessToken, refreshToken]
       properties:
-        accessToken: { type: string, description: short-lived }
-        refreshToken: { type: string, description: rotating; revoked on logout }
-    AuthResult:
-      type: object
-      required: [user, tokens]
-      properties:
-        user:
-          type: object
-          properties:
-            firstName: { type: string }
-            lastName: { type: string }
-        tokens: { $ref: '#/components/schemas/Tokens' }
+        accessToken: { type: string, description: Opaque short-lived access token }
+        refreshToken: { type: string, description: Rotating refresh token }
     Conversation:
       type: object
       required: [id, title]
@@ -43,7 +36,7 @@ components:
         id: { type: string }
         title: { type: string }
         lastMessage: { type: string }
-        lastMessageAt: { type: integer, format: int64, description: epoch milliseconds }
+        lastMessageAt: { type: integer, format: int64, description: Epoch milliseconds }
         unread: { type: integer }
     Message:
       type: object
@@ -52,146 +45,430 @@ components:
         id: { type: string }
         text: { type: string }
         mine: { type: boolean }
-        createdAt: { type: integer, format: int64, description: epoch milliseconds }
+        createdAt: { type: integer, format: int64, description: Epoch milliseconds }
         status: { type: string, enum: [sending, sent, delivered, read, failed] }
   responses:
     Unauthorized:
-      description: Missing or expired access token (client should call /auth/refresh once)
-      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+      description: Missing or expired access token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
     RateLimited:
       description: Too many requests
-      headers: { Retry-After: { schema: { type: integer } } }
-      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
 paths:
+  /health/live:
+    get:
+      x-status: implemented
+      summary: Liveness probe
+      responses:
+        '200': { description: Process is alive }
+  /health/ready:
+    get:
+      x-status: implemented
+      summary: Readiness probe
+      responses:
+        '200': { description: Database is ready }
+        '503': { description: Dependency unavailable }
+  /app/version-policy:
+    get:
+      x-status: implemented
+      summary: Read minimum and latest supported app versions
+      parameters:
+        - { name: platform, in: query, required: true, schema: { type: string, enum: [android, ios] } }
+        - { name: version, in: query, required: true, schema: { type: string, example: '0.8.0' } }
+      responses:
+        '200': { description: Version policy }
   /auth/register:
     post:
-      summary: Create an account (password flow, as currently implemented in the Android app)
+      x-status: implemented
+      summary: Register an 18+ account with username and password; no phone/OTP required
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [firstName, lastName, username, phone, password, gender, birthDate, acceptTerms]
+              required: [firstName, lastName, username, password, dateOfBirth, installationId, termsAccepted, termsVersion]
               properties:
-                firstName: { type: string }
-                lastName: { type: string }
-                username: { type: string }
-                phone: { type: string, pattern: '^09[0-9]{9}$', example: '09123456789' }
-                password: { type: string, description: 'min 8 chars with lowercase, uppercase, digit and one ASCII symbol; enforced by the server too' }
+                firstName: { type: string, maxLength: 80 }
+                lastName: { type: string, maxLength: 80 }
+                username: { type: string, pattern: '^[A-Za-z0-9_]{3,30}$' }
+                password: { type: string, minLength: 12 }
+                dateOfBirth: { type: string, format: date, description: Gregorian YYYY-MM-DD converted from the Jalali client picker }
+                installationId: { type: string }
                 gender: { type: string, enum: [male, female] }
-                birthDate: { type: string, format: date, description: Gregorian YYYY-MM-DD; minimum age per owner policy }
-                acceptTerms: { type: boolean, enum: [true] }
-                instagramId: { type: string }
+                instagramId: { type: string, maxLength: 30, description: Optional unique handle; ownership is not verified }
+                termsAccepted: { type: boolean, enum: [true] }
+                termsVersion: { type: string, enum: ['1.0'] }
       responses:
-        '200': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
-        '400': { description: validation_error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
-        '409': { description: phone or username already used, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '201':
+          description: Account created; user signs in separately
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, userId]
+                properties:
+                  status: { type: string, enum: [registered] }
+                  userId: { type: string, format: uuid }
+        '400': { description: Invalid input }
+        '403': { description: Terms not accepted or user under 18 }
+        '409': { description: Username or Instagram ID unavailable }
         '429': { $ref: '#/components/responses/RateLimited' }
-  /auth/login:
+  /auth/username/login:
     post:
-      summary: Log in with phone or username + password
+      x-status: implemented
+      summary: Sign in with username and password
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [password]
+              required: [username, password, installationId]
               properties:
-                phone: { type: string }
                 username: { type: string }
                 password: { type: string }
+                installationId: { type: string }
       responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
-        '401': { description: invalid credentials (same message for unknown user and wrong password) }
+        '201': { description: Authenticated; includes session and token fields }
+        '401': { description: Invalid credentials or account eligibility unavailable }
+        '409': { description: Another active session exists }
+        '423': { description: Account lockout is active }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/device-credentials/challenge:
+    post:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      summary: Issue a session-bound challenge to register the current installation public key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [installationId]
+              properties:
+                installationId: { type: string }
+      responses:
+        '201': { description: Five-minute registration challenge }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/device-credentials/register:
+    post:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      summary: Register a P-256 public key after proof of private-key possession
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeId, challenge, publicKeyBase64, signatureBase64]
+              properties:
+                challengeId: { type: string, format: uuid }
+                challenge: { type: string }
+                publicKeyBase64: { type: string }
+                signatureBase64: { type: string }
+      responses:
+        '201': { description: Device credential registered }
+        '401': { description: Invalid, expired, reused or mismatched proof }
+  /auth/device-credentials/revoke:
+    post:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      summary: Revoke the current installation biometric credential
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [installationId]
+              properties:
+                installationId: { type: string }
+      responses:
+        '201': { description: Credential revoked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/device-login/challenge:
+    post:
+      x-status: implemented
+      summary: Issue a generic three-minute device-signature login challenge
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, installationId]
+              properties:
+                username: { type: string }
+                installationId: { type: string }
+      responses:
+        '201': { description: Opaque challenge response; at most 10 persisted challenges per account per rolling hour }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/device-login/verify:
+    post:
+      x-status: implemented
+      summary: Verify a one-time device signature and create a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeId, installationId, challenge, signatureBase64]
+              properties:
+                challengeId: { type: string, format: uuid }
+                installationId: { type: string }
+                challenge: { type: string }
+                signatureBase64: { type: string }
+      responses:
+        '201': { description: Authenticated session and rotated tokens }
+        '401': { description: Invalid or expired device proof }
+        '409': { description: Another active session exists }
+        '423': { description: Account lockout is active }
+  /auth/session/refresh:
+    post:
+      x-status: implemented
+      summary: Rotate a refresh token and issue a new access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        '201': { description: New access and refresh tokens }
+        '401': { description: Invalid, expired or reused refresh token }
+  /auth/session/logout:
+    post:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      summary: Revoke the current authenticated session
+      responses:
+        '201': { description: Session revoked }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /auth/otp/request:
     post:
-      x-status: proposed
-      summary: Send a one-time code by SMS (alternative to passwords; owner must decide)
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, required: [phone], properties: { phone: { type: string } } } } }
+      x-status: legacy-disabled
+      deprecated: true
+      summary: Legacy OTP route; currently returns 503 and is not part of registration
       responses:
-        '204': { description: Code sent (always 204 to avoid revealing registered numbers) }
-        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { description: OTP provider is not configured; no code or session is issued }
   /auth/otp/verify:
     post:
-      x-status: proposed
-      summary: Verify the SMS code and sign in (or continue sign-up)
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, required: [phone, code], properties: { phone: { type: string }, code: { type: string } } } } }
+      x-status: legacy-disabled
+      deprecated: true
+      summary: Legacy OTP route; currently returns 503 and is not part of registration
       responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AuthResult' } } } }
-        '401': { description: wrong or expired code }
-  /auth/refresh:
+        '503': { description: OTP verification is not configured; no session is issued }
+  /auth/password/setup:
     post:
-      x-status: proposed
-      summary: Rotate tokens
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, required: [refreshToken], properties: { refreshToken: { type: string } } } } }
+      x-status: legacy
+      deprecated: true
+      summary: Legacy phone-verification onboarding grant path; not used by current signup
       responses:
-        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { tokens: { $ref: '#/components/schemas/Tokens' } } } } } }
-        '401': { description: refresh token invalid or reused; client must sign out }
-  /auth/logout:
+        '401': { description: Invalid or unavailable legacy onboarding grant }
+  /auth/password/login:
     post:
-      x-status: proposed
+      x-status: legacy
+      deprecated: true
+      summary: Legacy phone-based password login for migrated accounts; not used by current Android signup/login
+      responses:
+        '401': { description: Invalid credentials }
+  /friends:
+    get:
+      x-status: implemented
       security: [{ bearer: [] }]
-      summary: Revoke the refresh token on the server
-      responses: { '204': { description: Done } }
-  /me:
+      summary: List accepted friends
+      responses:
+        '200': { description: Friends list }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /friends/requests/incoming:
+    get:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      summary: List incoming friend requests
+      responses:
+        '200': { description: Incoming requests }
+  /friends/requests/outgoing:
+    get:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      summary: List outgoing friend requests
+      responses:
+        '200': { description: Outgoing requests }
+  /friends/requests:
+    post:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      summary: Send a friend request by username
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username: { type: string, minLength: 3, maxLength: 32 }
+      responses:
+        '201': { description: Friend request created }
+        '404': { description: User unavailable or privacy settings prevent request }
+  /friends/requests/{id}/accept:
+    post:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      summary: Accept an incoming friend request
+      responses:
+        '201': { description: Request accepted }
+  /friends/requests/{id}/reject:
+    post:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      summary: Reject an incoming friend request
+      responses:
+        '201': { description: Request rejected }
+  /friends/requests/{id}/cancel:
+    post:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      summary: Cancel an outgoing friend request
+      responses:
+        '201': { description: Request canceled }
+  /friends/{userId}:
     delete:
-      x-status: proposed
+      x-status: implemented
       security: [{ bearer: [] }]
-      summary: Delete the account and personal data (privacy requirement)
-      responses: { '204': { description: Deletion scheduled } }
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      summary: Remove a friend
+      responses:
+        '200': { description: Friendship removed }
+  /users/blocked:
+    get:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      summary: List blocked users
+      responses:
+        '200': { description: Blocked users }
+  /users/{userId}/block:
+    post:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      summary: Block a user
+      responses:
+        '201': { description: User blocked }
+    delete:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+      summary: Unblock a user
+      responses:
+        '200': { description: User unblocked }
+  /friends/privacy:
+    get:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      summary: Read friend-request visibility
+      responses:
+        '200': { description: Privacy setting }
+    patch:
+      x-status: implemented
+      security: [{ bearer: [] }]
+      summary: Update friend-request visibility
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [friendRequestVisibility]
+              properties:
+                friendRequestVisibility: { type: string, enum: [everyone, friends_of_friends, nobody] }
+      responses:
+        '200': { description: Privacy setting updated }
   /conversations:
     get:
+      x-status: proposed
       security: [{ bearer: [] }]
-      summary: List conversations
+      summary: Planned: list conversations (not implemented in current backend main)
       responses:
         '200':
-          description: OK
+          description: Planned response
           content:
             application/json:
-              schema: { type: object, properties: { conversations: { type: array, items: { $ref: '#/components/schemas/Conversation' } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+              schema:
+                type: object
+                properties:
+                  conversations:
+                    type: array
+                    items: { $ref: '#/components/schemas/Conversation' }
   /conversations/{id}/messages:
-    parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
     get:
+      x-status: proposed
       security: [{ bearer: [] }]
-      summary: Messages of a conversation (newest page first; paging via `before`)
-      parameters: [{ name: before, in: query, schema: { type: string } }]
+      summary: Planned: list conversation messages (not implemented in current backend main)
+      parameters:
+        - { name: before, in: query, schema: { type: string } }
       responses:
         '200':
-          description: OK
+          description: Planned response
           content:
             application/json:
-              schema: { type: object, properties: { messages: { type: array, items: { $ref: '#/components/schemas/Message' } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+              schema:
+                type: object
+                properties:
+                  messages:
+                    type: array
+                    items: { $ref: '#/components/schemas/Message' }
     post:
+      x-status: proposed
       security: [{ bearer: [] }]
-      summary: Send a text message
+      summary: Planned: send a text message (not implemented in current backend main)
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string, maxLength: 4000 } } } } }
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 4000 }
       responses:
-        '200':
-          description: OK
-          content: { application/json: { schema: { type: object, properties: { message: { $ref: '#/components/schemas/Message' } } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '429': { $ref: '#/components/responses/RateLimited' }
+        '201': { description: Planned message response }
   /devices:
     post:
       x-status: proposed
       security: [{ bearer: [] }]
-      summary: Register a push token (FCM for Android, APNs for iOS)
-      requestBody:
-        required: true
-        content: { application/json: { schema: { type: object, required: [platform, token], properties: { platform: { type: string, enum: [android, ios] }, token: { type: string } } } } }
-      responses: { '204': { description: Registered } }
-# Not designed yet (needs scope decision): nearby people/groups on the map, reports and blocking, groups,
-# media upload, calls, stories, subscriptions. The WebSocket channel (/ws) for live delivery is also pending.
+      summary: Planned push-token registration (FCM/APNs)
+      responses:
+        '201': { description: Registered }
+  /me:
+    delete:
+      x-status: proposed
+      security: [{ bearer: [] }]
+      summary: Planned account deletion request
+      responses:
+        '202': { description: Deletion request accepted }

@@ -17,27 +17,29 @@
 4. npm run migrate
 5. npm run dev
 
-## مسیرها
-- GET /v1/health/live: liveness
-- GET /v1/health/ready: بررسی اتصال PostgreSQL
-- GET /v1/docs: Swagger UI
-- GET /v1/app/version-policy?platform=android&version=0.7.0: سیاست نسخه اجباری
-- POST /v1/auth/otp/request: قرارداد درخواست OTP
-- POST /v1/auth/otp/verify: قرارداد تأیید OTP
+## ماژول‌ها و مسیرهای موجود در main
+- Health: `GET /v1/health/live` و `GET /v1/health/ready`
+- Swagger UI: `GET /v1/docs`
+- App version: `GET /v1/app/version-policy?platform=android&version=0.7.0`
+- Auth: `POST /v1/auth/register`، `POST /v1/auth/username/login`، مسیرهای device-credentials و device-login، `POST /v1/auth/session/refresh` و `POST /v1/auth/session/logout`
+- Friends: مسیرهای `/v1/friends/*` و `/v1/users/*/block`
+- OTP: مسیرهای legacy `/v1/auth/otp/request` و `/v1/auth/otp/verify` با پاسخ 503؛ این مسیرها بخشی از ثبت‌نام جاری نیستند.
+
+ماژول‌های conversation/message، media/story, calls, maps, moderation/report evidence, payments/subscriptions و owner/admin panel در backend main وجود ندارند؛ UI و اسناد طراحی آن‌ها نباید به‌عنوان endpoint عملیاتی تلقی شوند.
 
 ## مرزهای عملیاتی
-OTP request/verify عمداً تا زمان انتخاب و اتصال provider واقعی با 503 پاسخ می‌دهند. در حال حاضر کد OTP ارسال نمی‌شود، challenge در DB ایجاد نمی‌شود، حساب یا نشست ساخته نمی‌شود و هیچ توکنی صادر نمی‌شود. این رفتار مانع معرفی اشتباه stub به‌عنوان احراز هویت عملیاتی است.
+OTP request/verify عمداً با 503 پاسخ می‌دهند. کد OTP ارسال نمی‌شود، challenge در DB ایجاد نمی‌شود، حساب یا نشست ساخته نمی‌شود و هیچ توکنی صادر نمی‌شود. ثبت‌نام جاری با نام کاربری/رمز عبور و بررسی ۱۸+ سمت سرور انجام می‌شود و به شماره تلفن وابسته نیست.
 
 مهاجرت دیتابیس به‌صورت خودکار هنگام startup اجرا نمی‌شود. Migration runner دارای جدول ثبت migration و اجرای transactional است. هرگز روی production بدون backup، review و تأیید مالک اجرا نکن.
 
 ## امنیت و محدودیت
 - CORS فقط originهای صریح موجود در CORS_ORIGINS را می‌پذیرد؛ مقدار خالی یعنی هیچ browser origin مجاز نیست.
 - خطاها در envelope استاندارد با requestId برمی‌گردند؛ خطاهای داخلی جزئیات را افشا نمی‌کنند.
-- throttler فعلی در حافظه همان process است؛ برای چند replica باید storage مشترک Redis اضافه شود.
+- در development/test می‌توان از حافظه استفاده کرد؛ Production فقط با `RATE_LIMIT_STORAGE=redis` و `REDIS_URL` معتبر راه‌اندازی می‌شود. Redis storage از Lua برای افزایش اتمیک شمارنده استفاده می‌کند و در خطای Redis fail-closed است.
 - TRUST_PROXY فقط وقتی true شود که سرویس پشت یک reverse proxy شناخته‌شده باشد؛ تنظیم فعلی یک hop را trusted می‌داند تا rate limit بر اساس IP کاربر محاسبه شود.
 - IP سیگنال ریسک و audit است، نه شناسه ثابت کاربر.
 - secrets در Git قرار نمی‌گیرند.
-- unique verified phone و single active session در migration تعریف شده‌اند؛ هنوز سرویس runtime این قواعد را اجرا نمی‌کند.
+- ثبت‌نام نام کاربری، بررسی سن ۱۸+، Argon2id، lockout، یک نشست فعال، refresh rotation و device credentials در سرویس‌های runtime پیاده‌سازی شده‌اند؛ تست‌ها و CI را ببینید. phone columns فقط برای سازگاری حساب‌های قدیمی nullable باقی مانده‌اند.
 
 ## تست و build
 npm ci
