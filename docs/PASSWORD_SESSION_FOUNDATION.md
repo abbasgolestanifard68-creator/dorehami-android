@@ -1,11 +1,13 @@
+> **وضعیت این سند: تاریخی و منسوخ در بخش تصمیم‌های محصول.** تصمیم جاری مالک، ثبت‌نام با نام کاربری و رمز عبور بدون الزام شماره تلفن یا OTP است. معماری جاری و وضعیت پیاده‌سازی را در `docs/AUTH_USERNAME_PASSWORD_DEVICE_SESSION_DESIGN.md` و `README.md` ببینید. متن زیر برای حفظ تاریخچه فنی نگهداری شده و نباید به‌عنوان الزام فعلی ثبت‌نام یا انتشار تفسیر شود.
+
 # Password authentication and session lifecycle foundation
 
 Status (2026-12-02): Password hashing, transactional five-hour lockout, password login, one-active-session enforcement, refresh rotation and logout are implemented on isolated PR #30. Android Keystore P-256 key enrollment and the backend device-signature login challenge/verification/session path are now implemented as separate foundations. The new server path is not yet validated by a fresh CI run or connected to the Android login UI; do not describe biometric login as operational. The password-setup grant issuer and OTP delivery remain disabled until a trusted phone-verification flow is approved and integrated.
 
 ## Owner decisions
 - SMS delivery is paused for the current phase.
-- No replacement verification channel is approved.
-- Real account onboarding must continue to require verified phone ownership. Do not mark an unverified phone as verified or expose an alternate public signup path.
+- No phone/SMS replacement verification channel is required by the current username/password onboarding decision.
+- Historical phone-verification requirement: superseded by the approved username/password registration flow. Do not reintroduce it as a prerequisite.
 - No production deployment, external paid service, or merge to main is authorized.
 
 ## Database migration 003
@@ -77,7 +79,7 @@ The HTTP password setup/login, access-token guard, refresh and logout routes exi
 - Backend CI: PASS — [run 46729387437](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46729387437).
 - Backend checks: clean reproducible npm installation, migrations 001/002/003/004 applied twice, schema verification, TypeScript typecheck, **34 tests passed / 0 failed**, and NestJS production build.
 - Android CI: PASS — [run 46729371864](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46729371864). Debug APK artifact `dorehami-debug-apk`, 8,792,883 bytes, retained until 2027-03-01. It is not a signed release APK and has not yet been accepted by a physical-device installation test.
-- Android auth client targets backend password-login, refresh and server-side logout routes. Registration is paused until a trusted phone-verification flow is active.
+- Android auth client targets backend password-login, refresh and server-side logout routes. Registration now uses username/password and server-side 18+ eligibility; phone verification is not a prerequisite.
 - Reproducible dependency lockfile `backend/package-lock.json` is committed on this isolated branch and includes `argon2@0.44.0`.
 - PR #30 remains open, Draft, unmerged; base is `codex/nestjs-backend-foundation-2026-11-30`. No changes were made to the feature base branch or Production.
 - SMS/OTP delivery and verification remain disabled. The API does not expose a grant-issuance endpoint; only a future trusted phone-verification flow may create password-setup grants.
