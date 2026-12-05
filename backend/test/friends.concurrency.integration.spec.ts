@@ -24,126 +24,134 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
   let userIds: string[] = [];
 
   try {
-    const suffix = randomUUID().replace(/-/g, "").slice(0, 18);
-    const usernames = Array.from({ length: 9 }, (_, index) => `r${index}_${suffix}`);
-    const inserted = await pool.query(
-      `INSERT INTO users (username, age_verified_at, age_policy_version)
-       SELECT username, now(), 'test'
-       FROM unnest($1::varchar[]) AS names(username)
-       RETURNING id, username`,
-      [usernames],
-    );
-    const users = new Map(inserted.rows.map((row) => [row.username, row]));
-    userIds = inserted.rows.map((row) => row.id);
-    assert.equal(userIds.length, 9);
-
-    const config = {
-      get: (key: string) => key === "DATABASE_URL" ? databaseUrl : undefined,
-    } as unknown as ConfigService;
-    database = new DatabaseService(config);
-    const friends = new FriendsService(database);
-
-    // Two reciprocal sends must serialize to one pending relationship, not two rows.
-    const [alice, bob] = usernames.slice(0, 2).map((name) => users.get(name)!);
-    const reciprocal = await Promise.all([
-      friends.sendRequest(alice.id, bob.username),
-      friends.sendRequest(bob.id, alice.username),
-    ]);
-    assert.deepEqual(
-      reciprocal.map((result) => result.status).sort(),
-      ["incoming_request_already_pending", "request_sent"].sort(),
-    );
-    const reciprocalRows = await pool.query(
-      `SELECT id, status FROM friendship_requests
-       WHERE LEAST(requester_user_id, addressee_user_id) = LEAST($1::uuid, $2::uuid)
-         AND GREATEST(requester_user_id, addressee_user_id) = GREATEST($1::uuid, $2::uuid)
-         AND status IN ('pending', 'accepted')`,
-      [alice.id, bob.id],
-    );
-    assert.equal(reciprocalRows.rowCount, 1);
-    assert.equal(reciprocalRows.rows[0].status, "pending");
-
-    // Accept-vs-remove: either removal observes the accepted row, or acceptance
-    // follows a no-op removal. The pair must never end in a duplicate/pending state.
-    const [removeRequester, removeRecipient] = usernames.slice(2, 4).map((name) => users.get(name)!);
-    const removeRequest = await friends.sendRequest(removeRequester.id, removeRecipient.username);
-    assert.equal(removeRequest.status, "request_sent");
-    if (removeRequest.status !== "request_sent") throw new Error("Expected a newly created request");
-    const [acceptResult, removeResult] = await Promise.allSettled([
-      friends.acceptRequest(removeRecipient.id, removeRequest.requestId),
-      friends.removeFriend(removeRequester.id, removeRecipient.id),
-    ]);
-    assert.equal(acceptResult.status, "fulfilled");
-    if (removeResult.status === "rejected") assert.equal(httpStatus(removeResult.reason), 404);
-    const removeRows = await pool.query(
-      `SELECT status FROM friendship_requests
-       WHERE requester_user_id = $1 AND addressee_user_id = $2`,
-      [removeRequester.id, removeRecipient.id],
-    );
-    assert.equal(removeRows.rowCount, 1);
-    assert.ok(["accepted", "removed"].includes(removeRows.rows[0].status));
-
-    // Accept-vs-block: the block must win as the final access-control state,
-    // regardless of which transaction acquires the pair lock first.
-    const [blocker, blocked] = usernames.slice(4, 6).map((name) => users.get(name)!);
-    const blockRequest = await friends.sendRequest(blocker.id, blocked.username);
-    assert.equal(blockRequest.status, "request_sent");
-    if (blockRequest.status !== "request_sent") throw new Error("Expected a newly created request");
-    const [concurrentAccept, concurrentBlock] = await Promise.allSettled([
-      friends.acceptRequest(blocked.id, blockRequest.requestId),
-      friends.blockUser(blocked.id, blocker.id),
-    ]);
-    assert.equal(concurrentBlock.status, "fulfilled");
-    if (concurrentAccept.status === "rejected") {
-      assert.equal(httpStatus(concurrentAccept.reason), 404);
+    for (let iteration = 0; iteration < 5; iteration += 1) {
+      let userIds: string[] = [];
+      try {
+        const suffix = randomUUID().replace(/-/g, "").slice(0, 18);
+        const usernames = Array.from({ length: 9 }, (_, index) => `r${index}_${suffix}`);
+        const inserted = await pool.query(
+          `INSERT INTO users (username, age_verified_at, age_policy_version)
+           SELECT username, now(), 'test'
+           FROM unnest($1::varchar[]) AS names(username)
+           RETURNING id, username`,
+          [usernames],
+        );
+        const users = new Map(inserted.rows.map((row) => [row.username, row]));
+        userIds = inserted.rows.map((row) => row.id);
+        assert.equal(userIds.length, 9);
+    
+        const config = {
+          get: (key: string) => key === "DATABASE_URL" ? databaseUrl : undefined,
+        } as unknown as ConfigService;
+        database = new DatabaseService(config);
+        const friends = new FriendsService(database);
+    
+        // Two reciprocal sends must serialize to one pending relationship, not two rows.
+        const [alice, bob] = usernames.slice(0, 2).map((name) => users.get(name)!);
+        const reciprocal = await Promise.all([
+          friends.sendRequest(alice.id, bob.username),
+          friends.sendRequest(bob.id, alice.username),
+        ]);
+        assert.deepEqual(
+          reciprocal.map((result) => result.status).sort(),
+          ["incoming_request_already_pending", "request_sent"].sort(),
+        );
+        const reciprocalRows = await pool.query(
+          `SELECT id, status FROM friendship_requests
+           WHERE LEAST(requester_user_id, addressee_user_id) = LEAST($1::uuid, $2::uuid)
+             AND GREATEST(requester_user_id, addressee_user_id) = GREATEST($1::uuid, $2::uuid)
+             AND status IN ('pending', 'accepted')`,
+          [alice.id, bob.id],
+        );
+        assert.equal(reciprocalRows.rowCount, 1);
+        assert.equal(reciprocalRows.rows[0].status, "pending");
+    
+        // Accept-vs-remove: either removal observes the accepted row, or acceptance
+        // follows a no-op removal. The pair must never end in a duplicate/pending state.
+        const [removeRequester, removeRecipient] = usernames.slice(2, 4).map((name) => users.get(name)!);
+        const removeRequest = await friends.sendRequest(removeRequester.id, removeRecipient.username);
+        assert.equal(removeRequest.status, "request_sent");
+        if (removeRequest.status !== "request_sent") throw new Error("Expected a newly created request");
+        const [acceptResult, removeResult] = await Promise.allSettled([
+          friends.acceptRequest(removeRecipient.id, removeRequest.requestId),
+          friends.removeFriend(removeRequester.id, removeRecipient.id),
+        ]);
+        assert.equal(acceptResult.status, "fulfilled");
+        if (removeResult.status === "rejected") assert.equal(httpStatus(removeResult.reason), 404);
+        const removeRows = await pool.query(
+          `SELECT status FROM friendship_requests
+           WHERE requester_user_id = $1 AND addressee_user_id = $2`,
+          [removeRequester.id, removeRecipient.id],
+        );
+        assert.equal(removeRows.rowCount, 1);
+        assert.ok(["accepted", "removed"].includes(removeRows.rows[0].status));
+    
+        // Accept-vs-block: the block must win as the final access-control state,
+        // regardless of which transaction acquires the pair lock first.
+        const [blocker, blocked] = usernames.slice(4, 6).map((name) => users.get(name)!);
+        const blockRequest = await friends.sendRequest(blocker.id, blocked.username);
+        assert.equal(blockRequest.status, "request_sent");
+        if (blockRequest.status !== "request_sent") throw new Error("Expected a newly created request");
+        const [concurrentAccept, concurrentBlock] = await Promise.allSettled([
+          friends.acceptRequest(blocked.id, blockRequest.requestId),
+          friends.blockUser(blocked.id, blocker.id),
+        ]);
+        assert.equal(concurrentBlock.status, "fulfilled");
+        if (concurrentAccept.status === "rejected") {
+          assert.equal(httpStatus(concurrentAccept.reason), 404);
+        }
+        const blockState = await pool.query(
+          "SELECT 1 FROM user_blocks WHERE blocker_user_id = $1 AND blocked_user_id = $2",
+          [blocked.id, blocker.id],
+        );
+        assert.equal(blockState.rowCount, 1);
+        const blockedRelationship = await pool.query(
+          `SELECT status FROM friendship_requests
+           WHERE requester_user_id = $1 AND addressee_user_id = $2`,
+          [blocker.id, blocked.id],
+        );
+        assert.equal(blockedRelationship.rowCount, 1);
+        assert.ok(["canceled", "removed"].includes(blockedRelationship.rows[0].status));
+    
+        // Friends-of-friends eligibility must be revoked immediately when the
+        // common friend is blocked by either endpoint.
+        const [fofSender, fofTarget, commonFriend] = usernames.slice(6, 9).map((name) => users.get(name)!);
+        await pool.query(
+          `INSERT INTO friendship_requests
+           (requester_user_id, addressee_user_id, status, accepted_at)
+           VALUES ($1, $2, 'accepted', now()), ($3, $2, 'accepted', now())`,
+          [fofSender.id, commonFriend.id, fofTarget.id],
+        );
+        await friends.setFriendRequestVisibility(fofTarget.id, "friends_of_friends");
+        const eligible = await friends.sendRequest(fofSender.id, fofTarget.username);
+        assert.equal(eligible.status, "request_sent");
+        if (eligible.status !== "request_sent") throw new Error("Expected request eligibility through a common friend");
+        await friends.cancelRequest(fofSender.id, eligible.requestId);
+        await friends.blockUser(fofTarget.id, commonFriend.id);
+        await assert.rejects(
+          () => friends.sendRequest(fofSender.id, fofTarget.username),
+          (error: unknown) => httpStatus(error) === 404,
+        );
+      } finally {
+          if (userIds.length) {
+            await pool.query(
+              `DELETE FROM friendship_requests
+               WHERE requester_user_id = ANY($1::uuid[]) OR addressee_user_id = ANY($1::uuid[])`,
+              [userIds],
+            );
+            await pool.query(
+              `DELETE FROM user_blocks
+               WHERE blocker_user_id = ANY($1::uuid[]) OR blocked_user_id = ANY($1::uuid[])`,
+              [userIds],
+            );
+            await pool.query("DELETE FROM user_privacy_settings WHERE user_id = ANY($1::uuid[])", [userIds]);
+            await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [userIds]);
+          }
+          await database?.onModuleDestroy();
+          await pool.end();
+      }
     }
-    const blockState = await pool.query(
-      "SELECT 1 FROM user_blocks WHERE blocker_user_id = $1 AND blocked_user_id = $2",
-      [blocked.id, blocker.id],
-    );
-    assert.equal(blockState.rowCount, 1);
-    const blockedRelationship = await pool.query(
-      `SELECT status FROM friendship_requests
-       WHERE requester_user_id = $1 AND addressee_user_id = $2`,
-      [blocker.id, blocked.id],
-    );
-    assert.equal(blockedRelationship.rowCount, 1);
-    assert.ok(["canceled", "removed"].includes(blockedRelationship.rows[0].status));
-
-    // Friends-of-friends eligibility must be revoked immediately when the
-    // common friend is blocked by either endpoint.
-    const [fofSender, fofTarget, commonFriend] = usernames.slice(6, 9).map((name) => users.get(name)!);
-    await pool.query(
-      `INSERT INTO friendship_requests
-       (requester_user_id, addressee_user_id, status, accepted_at)
-       VALUES ($1, $2, 'accepted', now()), ($3, $2, 'accepted', now())`,
-      [fofSender.id, commonFriend.id, fofTarget.id],
-    );
-    await friends.setFriendRequestVisibility(fofTarget.id, "friends_of_friends");
-    const eligible = await friends.sendRequest(fofSender.id, fofTarget.username);
-    assert.equal(eligible.status, "request_sent");
-    if (eligible.status !== "request_sent") throw new Error("Expected request eligibility through a common friend");
-    await friends.cancelRequest(fofSender.id, eligible.requestId);
-    await friends.blockUser(fofTarget.id, commonFriend.id);
-    await assert.rejects(
-      () => friends.sendRequest(fofSender.id, fofTarget.username),
-      (error: unknown) => httpStatus(error) === 404,
-    );
   } finally {
-    if (userIds.length) {
-      await pool.query(
-        `DELETE FROM friendship_requests
-         WHERE requester_user_id = ANY($1::uuid[]) OR addressee_user_id = ANY($1::uuid[])`,
-        [userIds],
-      );
-      await pool.query(
-        `DELETE FROM user_blocks
-         WHERE blocker_user_id = ANY($1::uuid[]) OR blocked_user_id = ANY($1::uuid[])`,
-        [userIds],
-      );
-      await pool.query("DELETE FROM user_privacy_settings WHERE user_id = ANY($1::uuid[])", [userIds]);
-      await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [userIds]);
-    }
     await database?.onModuleDestroy();
     await pool.end();
   }
