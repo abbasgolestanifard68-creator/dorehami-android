@@ -281,7 +281,9 @@ export class FriendsService {
       const nextStatus = action === "accept" ? "accepted" : action === "reject" ? "rejected" : "canceled";
       await client.query(
         `UPDATE friendship_requests
-         SET status = $2, updated_at = now(), accepted_at = CASE WHEN $2 = 'accepted' THEN now() ELSE NULL END
+         SET status = $2::varchar,
+             updated_at = now(),
+             accepted_at = CASE WHEN $2::varchar = 'accepted'::varchar THEN now() ELSE NULL::timestamptz END
          WHERE id = $1 AND status = 'pending'`,
         [requestId, nextStatus],
       );
