@@ -98,10 +98,6 @@ object Api {
                     ApiResult.Fail(error.optString("code", "error"), error.optString("message", "خطایی رخ داد."), status)
                 }
             }
-            if (status in 200..299) ApiResult.Ok(json) else {
-                val error = json.optJSONObject("error") ?: json
-                ApiResult.Fail(error.optString("code", "error"), error.optString("message", "خطایی رخ داد."), status)
-            }
         } catch (e: Exception) { ApiResult.Fail("network", "اتصال به سرور برقرار نشد.") }
     }
 
