@@ -27,7 +27,7 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
       let userIds: string[] = [];
       try {
         const suffix = randomUUID().replace(/-/g, "").slice(0, 18);
-        const usernames = Array.from({ length: 11 }, (_, index) => `r${index}_${suffix}`);
+        const usernames = Array.from({ length: 13 }, (_, index) => `r${index}_${suffix}`);
         const inserted = await pool.query(
           `INSERT INTO users (username, age_verified_at, age_policy_version)
            SELECT username, now(), 'test'
@@ -37,7 +37,7 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
         );
         const users = new Map(inserted.rows.map((row) => [row.username, row]));
         userIds = inserted.rows.map((row) => row.id);
-        assert.equal(userIds.length, 11);
+        assert.equal(userIds.length, 13);
     
         if (!database) {
           const config = {
@@ -163,6 +163,32 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
         );
         assert.equal(raceFriendshipState.rowCount, 1);
         assert.equal(raceFriendshipState.rows[0].status, "removed");
+
+        // Privacy update vs request creation must serialize on the target
+        // account row. Either the request linearizes first or the privacy
+        // change does; after both complete, nobody must reject a fresh send.
+        const [privacySender, privacyTarget] = usernames.slice(11, 13).map((name) => users.get(name)!);
+        const [privacyRaceSend, privacyRaceUpdate] = await Promise.allSettled([
+          friends.sendRequest(privacySender.id, privacyTarget.username),
+          friends.setFriendRequestVisibility(privacyTarget.id, "nobody"),
+        ]);
+        assert.equal(privacyRaceUpdate.status, "fulfilled");
+        if (privacyRaceSend.status === "fulfilled") {
+          assert.equal(privacyRaceSend.value.status, "request_sent");
+          if (privacyRaceSend.value.status === "request_sent") {
+            await friends.cancelRequest(privacySender.id, privacyRaceSend.value.requestId);
+          }
+        } else {
+          assert.equal(httpStatus(privacyRaceSend.reason), 404);
+        }
+        assert.deepEqual(
+          await friends.getFriendRequestVisibility(privacyTarget.id),
+          { friendRequestVisibility: "nobody" },
+        );
+        await assert.rejects(
+          () => friends.sendRequest(privacySender.id, privacyTarget.username),
+          (error: unknown) => httpStatus(error) === 404,
+        );
       } finally {
           if (userIds.length) {
             await pool.query(

@@ -190,6 +190,16 @@ export class FriendsService {
             )
            WHERE sender_edge.status = 'accepted'
              AND (sender_edge.requester_user_id = $1 OR sender_edge.addressee_user_id = $1)
+             AND EXISTS (
+               SELECT 1 FROM users mutual_user
+               WHERE mutual_user.id = CASE
+                 WHEN sender_edge.requester_user_id = $1
+                 THEN sender_edge.addressee_user_id
+                 ELSE sender_edge.requester_user_id
+               END
+                 AND mutual_user.status = 'active'
+                 AND mutual_user.age_verified_at IS NOT NULL
+             )
              AND NOT EXISTS (
                SELECT 1 FROM user_blocks blocked_edge
                WHERE (blocked_edge.blocker_user_id = $1 AND blocked_edge.blocked_user_id =
