@@ -175,6 +175,9 @@ export class AuthService {
     if (session.status !== 'created') return { status: session.status };
     return {
       status: 'authenticated' as const,
+      username: account.username,
+      firstName: account.first_name ?? "",
+      lastName: account.last_name ?? "",
       sessionId: session.sessionId,
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
@@ -260,6 +263,15 @@ export class AuthService {
   ) {
     const proof = await this.deviceCredentials.verifyLoginProof(input);
     if (proof.status !== 'verified') return { status: 'invalid_device_proof' as const };
+
+    const account = await this.database.transaction(async (client) => {
+      const result = await client.query<{ username: string; first_name: string | null; last_name: string | null }>(
+        "SELECT username, first_name, last_name FROM users WHERE id = $1::uuid AND status = 'active' AND age_verified_at IS NOT NULL",
+        [proof.userId],
+      );
+      return result.rows[0] ?? null;
+    });
+    if (!account) return { status: 'invalid_device_proof' as const };
 
     const session = await this.sessions.create(
       proof.userId,
