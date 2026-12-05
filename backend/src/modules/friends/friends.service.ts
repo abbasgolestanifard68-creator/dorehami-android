@@ -65,6 +65,47 @@ export class FriendsService {
     return { directMessageVisibility, callVisibility };
   }
 
+  async getProfileVisibility(userId: string) {
+    const result = await this.db.transaction((client) => client.query<{
+      online_status_visibility: "everyone" | "friends_only" | "nobody";
+      instagram_visibility: "everyone" | "friends_only" | "nobody";
+      story_viewer_list_visibility: "everyone" | "friends_only" | "nobody";
+    }>(
+      `SELECT online_status_visibility, instagram_visibility, story_viewer_list_visibility
+       FROM user_privacy_settings WHERE user_id = $1`,
+      [userId],
+    ));
+    return {
+      onlineStatusVisibility: result.rows[0]?.online_status_visibility ?? "everyone",
+      instagramVisibility: result.rows[0]?.instagram_visibility ?? "everyone",
+      storyViewerListVisibility: result.rows[0]?.story_viewer_list_visibility ?? "everyone",
+    };
+  }
+
+  async setProfileVisibility(
+    userId: string,
+    onlineStatusVisibility: "everyone" | "friends_only" | "nobody",
+    instagramVisibility: "everyone" | "friends_only" | "nobody",
+    storyViewerListVisibility: "everyone" | "friends_only" | "nobody",
+  ) {
+    await this.db.transaction(async (client) => {
+      const account = await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
+      if (!account.rowCount) throw new NotFoundException({ code: "ACCOUNT_NOT_FOUND" });
+      await client.query(
+        `INSERT INTO user_privacy_settings
+           (user_id, online_status_visibility, instagram_visibility, story_viewer_list_visibility, updated_at)
+         VALUES ($1, $2, $3, $4, now())
+         ON CONFLICT (user_id) DO UPDATE
+         SET online_status_visibility = EXCLUDED.online_status_visibility,
+             instagram_visibility = EXCLUDED.instagram_visibility,
+             story_viewer_list_visibility = EXCLUDED.story_viewer_list_visibility,
+             updated_at = now()`,
+        [userId, onlineStatusVisibility, instagramVisibility, storyViewerListVisibility],
+      );
+    });
+    return { onlineStatusVisibility, instagramVisibility, storyViewerListVisibility };
+  }
+
   async listBlockedUsers(userId: string) {
     const result = await this.db.transaction((client) => client.query(
       `SELECT u.id, u.username, b.created_at AS "blockedAt"
