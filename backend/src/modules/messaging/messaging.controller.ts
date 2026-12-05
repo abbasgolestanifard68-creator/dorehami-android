@@ -28,5 +28,5 @@ export class MessagingController {
     if(!Number.isInteger(parsedLimit)||parsedLimit<1||parsedLimit>100) throw new BadRequestException({code:"INVALID_MESSAGE_LIMIT"});
     return this.service.listMessages(this.user(req),id,before,parsedLimit);
   }
-  @Post("conversations/:id/messages") @Throttle({default:{limit:30,ttl:60_000}}) send(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:SendMessageDto){return this.service.sendMessage(this.user(req),id,body);}
+  @Post("conversations/:id/messages") @Throttle({default:{limit:30,ttl:60_000}}) send(@Req() req:AuthenticatedRequest,@Param("id", new ParseUUIDPipe()) id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:SendMessageDto){return this.service.sendMessage(this.user(req),id,body);}
 }
