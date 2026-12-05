@@ -26,6 +26,8 @@ test("registration calculates the 18+ cutoff using the Tehran calendar date", as
     {} as any,
   );
   const result = await service.registerWithUsername({
+    firstName: "آزمون",
+    lastName: "تهران",
     username: "tehran_test",
     password: "correct-horse-battery-1",
     dateOfBirth: "1995-08-21",
