@@ -29,7 +29,7 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
     const inserted = await pool.query(
       `INSERT INTO users (username, age_verified_at, age_policy_version)
        SELECT username, now(), 'test'
-       FROM unnest($1::varchar[]) AS username
+       FROM unnest($1::varchar[]) AS names(username)
        RETURNING id, username`,
       [usernames],
     );
