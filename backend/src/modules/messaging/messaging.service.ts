@@ -8,7 +8,7 @@ import type { PoolClient } from "pg";
 import { DatabaseService } from "../database/database.service";
 import { GroupWordFilterService } from "../support-safety/group-word-filter.service";
 
-const URL_PATTERN = /(?:https?:\/\/|ftp:\/\/|www\.)|(?:\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\b)|(?:\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b)|(?:\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b)/i;
+const URL_PATTERN = /(?:https?:\/\/|ftp:\/\/|www\.)|(?:(?<![\p{L}\p{N}_-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}-]{0,61}[\p{L}\p{N}])?\.)+[\p{L}]{2,63}(?![\p{L}\p{N}_-]))|(?:\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b)/iu;
 
 export function containsDisallowedLink(text: string): boolean {
   return URL_PATTERN.test(text);
