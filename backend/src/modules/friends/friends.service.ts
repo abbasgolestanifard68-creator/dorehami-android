@@ -1,0 +1,264 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { DatabaseService } from "../database/database.service";
+
+type FriendshipRow = {
+  id: string;
+  requester_user_id: string;
+  addressee_user_id: string;
+  status: "pending" | "accepted" | "rejected" | "canceled" | "removed";
+};
+
+@Injectable()
+export class FriendsService {
+  constructor(private readonly db: DatabaseService) {}
+
+  async listFriends(userId: string) {
+    const result = await this.db.transaction((client) => client.query(
+      `SELECT u.id, u.username, fr.accepted_at AS "friendsSince"
+       FROM friendship_requests fr
+       JOIN users u ON u.id = CASE WHEN fr.requester_user_id = $1 THEN fr.addressee_user_id ELSE fr.requester_user_id END
+       WHERE fr.status = 'accepted'
+         AND (fr.requester_user_id = $1 OR fr.addressee_user_id = $1)
+         AND u.status = 'active'
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE (b.blocker_user_id = $1 AND b.blocked_user_id = u.id)
+              OR (b.blocker_user_id = u.id AND b.blocked_user_id = $1)
+         )
+       ORDER BY fr.accepted_at DESC NULLS LAST, u.username ASC
+       LIMIT 500`,
+      [userId],
+    ));
+    return { friends: result.rows };
+  }
+
+  async listIncomingRequests(userId: string) {
+    const result = await this.db.transaction((client) => client.query(
+      `SELECT fr.id, fr.created_at AS "createdAt", u.id AS "userId", u.username
+       FROM friendship_requests fr
+       JOIN users u ON u.id = fr.requester_user_id
+       WHERE fr.addressee_user_id = $1 AND fr.status = 'pending'
+         AND u.status = 'active'
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE (b.blocker_user_id = $1 AND b.blocked_user_id = u.id)
+              OR (b.blocker_user_id = u.id AND b.blocked_user_id = $1)
+         )
+       ORDER BY fr.created_at DESC
+       LIMIT 100`,
+      [userId],
+    ));
+    return { requests: result.rows };
+  }
+
+  async listOutgoingRequests(userId: string) {
+    const result = await this.db.transaction((client) => client.query(
+      `SELECT fr.id, fr.created_at AS "createdAt", u.id AS "userId", u.username
+       FROM friendship_requests fr
+       JOIN users u ON u.id = fr.addressee_user_id
+       WHERE fr.requester_user_id = $1 AND fr.status = 'pending'
+         AND u.status = 'active'
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE (b.blocker_user_id = $1 AND b.blocked_user_id = u.id)
+              OR (b.blocker_user_id = u.id AND b.blocked_user_id = $1)
+         )
+       ORDER BY fr.created_at DESC
+       LIMIT 100`,
+      [userId],
+    ));
+    return { requests: result.rows };
+  }
+
+  async sendRequest(userId: string, rawUsername: string) {
+    const username = rawUsername.trim().toLowerCase();
+    if (!username) throw new BadRequestException({ code: "INVALID_USERNAME" });
+
+    return this.db.transaction(async (client) => {
+      const sender = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
+        [userId],
+      );
+      if (!sender.rowCount) throw new NotFoundException({ code: "ACCOUNT_NOT_FOUND" });
+
+      const target = await client.query<{ id: string }>(
+        "SELECT id FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL",
+        [username],
+      );
+      const targetId = target.rows[0]?.id;
+      if (!targetId || targetId === userId) {
+        throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
+      }
+
+      const blocked = await client.query(
+        `SELECT 1 FROM user_blocks
+         WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
+            OR (blocker_user_id = $2 AND blocked_user_id = $1)
+         LIMIT 1`,
+        [userId, targetId],
+      );
+      if (blocked.rowCount) throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
+
+      const visibility = await client.query<{ friend_request_visibility: string }>(
+        "SELECT friend_request_visibility FROM user_privacy_settings WHERE user_id = $1",
+        [targetId],
+      );
+      const setting = visibility.rows[0]?.friend_request_visibility ?? "everyone";
+      if (setting === "nobody") throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
+      if (setting === "friends_of_friends") {
+        const commonFriend = await client.query(
+          `SELECT 1
+           FROM friendship_requests a
+           JOIN friendship_requests b
+             ON b.status = 'accepted'
+            AND (b.requester_user_id = CASE WHEN a.requester_user_id = $1 THEN a.addressee_user_id ELSE a.requester_user_id END
+              OR b.addressee_user_id = CASE WHEN a.requester_user_id = $1 THEN a.addressee_user_id ELSE a.requester_user_id END)
+           WHERE a.status = 'accepted'
+             AND (a.requester_user_id = $1 OR a.addressee_user_id = $1)
+             AND (b.requester_user_id = $2 OR b.addressee_user_id = $2)
+           LIMIT 1`,
+          [userId, targetId],
+        );
+        if (!commonFriend.rowCount) throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
+      }
+
+      const inserted = await client.query<FriendshipRow>(
+        `INSERT INTO friendship_requests (requester_user_id, addressee_user_id)
+         VALUES ($1, $2)
+         ON CONFLICT DO NOTHING
+         RETURNING id, requester_user_id, addressee_user_id, status`,
+        [userId, targetId],
+      );
+      if (inserted.rowCount) return { status: "request_sent" as const, requestId: inserted.rows[0].id };
+
+      const existing = await client.query<FriendshipRow>(
+        `SELECT id, requester_user_id, addressee_user_id, status
+         FROM friendship_requests
+         WHERE LEAST(requester_user_id, addressee_user_id) = LEAST($1::uuid, $2::uuid)
+           AND GREATEST(requester_user_id, addressee_user_id) = GREATEST($1::uuid, $2::uuid)
+           AND status IN ('pending','accepted')
+         LIMIT 1`,
+        [userId, targetId],
+      );
+      const row = existing.rows[0];
+      if (row?.status === "accepted") return { status: "already_friends" as const };
+      if (row?.status === "pending") {
+        return {
+          status: row.requester_user_id === userId ? "request_already_pending" as const : "incoming_request_already_pending" as const,
+          requestId: row.id,
+        };
+      }
+      throw new ForbiddenException({ code: "REQUEST_NOT_AVAILABLE" });
+    });
+  }
+
+  async acceptRequest(userId: string, requestId: string) {
+    return this.changePendingRequest(userId, requestId, "accept");
+  }
+
+  async rejectRequest(userId: string, requestId: string) {
+    return this.changePendingRequest(userId, requestId, "reject");
+  }
+
+  async cancelRequest(userId: string, requestId: string) {
+    return this.changePendingRequest(userId, requestId, "cancel");
+  }
+
+  private async changePendingRequest(
+    userId: string,
+    requestId: string,
+    action: "accept" | "reject" | "cancel",
+  ) {
+    return this.db.transaction(async (client) => {
+      const result = await client.query<FriendshipRow>(
+        "SELECT id, requester_user_id, addressee_user_id, status FROM friendship_requests WHERE id = $1 FOR UPDATE",
+        [requestId],
+      );
+      const row = result.rows[0];
+      if (!row || row.status !== "pending") throw new NotFoundException({ code: "REQUEST_NOT_FOUND" });
+
+      const expectedActor = action === "cancel" ? row.requester_user_id : row.addressee_user_id;
+      if (expectedActor !== userId) throw new NotFoundException({ code: "REQUEST_NOT_FOUND" });
+
+      if (action === "accept") {
+        const blocked = await client.query(
+          `SELECT 1 FROM user_blocks
+           WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
+              OR (blocker_user_id = $2 AND blocked_user_id = $1)
+           LIMIT 1`,
+          [row.requester_user_id, row.addressee_user_id],
+        );
+        if (blocked.rowCount) throw new NotFoundException({ code: "REQUEST_NOT_FOUND" });
+      }
+
+      const nextStatus = action === "accept" ? "accepted" : action === "reject" ? "rejected" : "canceled";
+      await client.query(
+        `UPDATE friendship_requests
+         SET status = $2, updated_at = now(), accepted_at = CASE WHEN $2 = 'accepted' THEN now() ELSE NULL END
+         WHERE id = $1 AND status = 'pending'`,
+        [requestId, nextStatus],
+      );
+      return { status: action === "accept" ? "friends" as const : action === "reject" ? "request_rejected" as const : "request_canceled" as const };
+    });
+  }
+
+  async removeFriend(userId: string, friendId: string) {
+    if (userId === friendId) throw new BadRequestException({ code: "INVALID_USER" });
+    const result = await this.db.transaction((client) => client.query(
+      `UPDATE friendship_requests
+       SET status = 'removed', updated_at = now()
+       WHERE status = 'accepted'
+         AND LEAST(requester_user_id, addressee_user_id) = LEAST($1::uuid, $2::uuid)
+         AND GREATEST(requester_user_id, addressee_user_id) = GREATEST($1::uuid, $2::uuid)
+       RETURNING id`,
+      [userId, friendId],
+    ));
+    if (!result.rowCount) throw new NotFoundException({ code: "FRIEND_NOT_FOUND" });
+    return { status: "friend_removed" as const };
+  }
+
+  async blockUser(userId: string, blockedUserId: string) {
+    if (userId === blockedUserId) throw new BadRequestException({ code: "INVALID_USER" });
+    return this.db.transaction(async (client) => {
+      const target = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND status = 'active'",
+        [blockedUserId],
+      );
+      if (!target.rowCount) throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
+
+      await client.query(
+        "INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+        [userId, blockedUserId],
+      );
+      await client.query(
+        `UPDATE friendship_requests SET status = 'canceled', updated_at = now()
+         WHERE status = 'pending'
+           AND ((requester_user_id = $1 AND addressee_user_id = $2)
+             OR (requester_user_id = $2 AND addressee_user_id = $1))`,
+        [userId, blockedUserId],
+      );
+      await client.query(
+        `UPDATE friendship_requests SET status = 'removed', updated_at = now()
+         WHERE status = 'accepted'
+           AND ((requester_user_id = $1 AND addressee_user_id = $2)
+             OR (requester_user_id = $2 AND addressee_user_id = $1))`,
+        [userId, blockedUserId],
+      );
+      return { status: "user_blocked" as const };
+    });
+  }
+
+  async unblockUser(userId: string, blockedUserId: string) {
+    const result = await this.db.transaction((client) => client.query(
+      "DELETE FROM user_blocks WHERE blocker_user_id = $1 AND blocked_user_id = $2 RETURNING blocked_user_id",
+      [userId, blockedUserId],
+    ));
+    if (!result.rowCount) throw new NotFoundException({ code: "BLOCK_NOT_FOUND" });
+    return { status: "user_unblocked" as const };
+  }
+}
