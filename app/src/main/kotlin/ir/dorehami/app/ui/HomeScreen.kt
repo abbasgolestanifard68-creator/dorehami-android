@@ -169,10 +169,10 @@ fun HomeScreen(
                     utilityPage=="تماس‌ها" -> UtilityPlaceholder("تماس‌ها","تماس صوتی و تصویری پس از تکمیل زیرساخت امن تماس فعال می‌شود.","📞")
                     utilityPage=="پشتیبانی" -> SupportSafetyScreen(store)
                     utilityPage=="تنظیمات" -> UtilityPlaceholder("تنظیمات","تنظیمات حساب، حریم خصوصی و اعلان‌ها در این بخش قرار می‌گیرند.","⚙️")
-                    tab==0 -> HomeTabHeader("چت خصوصی","گفتگوهای خصوصی شما") {
+                    tab==0 -> HomeTabHeader("چت خصوصی","گفتگوهای خصوصی شما",onStoriesClick={utilityPage="استوری"}) {
                         ChatListScreen(repo,refresh,ConversationKind.DIRECT) { open=it }
                     }
-                    tab==1 -> HomeTabHeader("گروه‌ها","پیام‌ها و محتوای گروهی پس از ۲۴ ساعت حذف می‌شوند") {
+                    tab==1 -> HomeTabHeader("گروه‌ها","پیام‌ها و محتوای گروهی پس از ۲۴ ساعت حذف می‌شوند",onStoriesClick={utilityPage="استوری"}) {
                         ChatListScreen(repo,refresh,ConversationKind.GROUP) { open=it }
                     }
                     else -> Column(Modifier.fillMaxSize()) {\n                        HomeStoriesStrip { utilityPage="استوری" }\n                        SupportSafetyScreen(store)\n                    }
@@ -195,7 +195,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeTabHeader(title:String,subtitle:String,content:@Composable ()->Unit) {
+private fun HomeTabHeader(title:String,subtitle:String,onStoriesClick:()->Unit,content:@Composable ()->Unit) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=14.dp)) {
             Text(title,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.ExtraBold)
