@@ -342,10 +342,17 @@ export class FriendsService {
   }
 
   async unblockUser(userId: string, blockedUserId: string) {
-    const result = await this.db.transaction((client) => client.query(
-      "DELETE FROM user_blocks WHERE blocker_user_id = $1 AND blocked_user_id = $2 RETURNING blocked_user_id",
-      [userId, blockedUserId],
-    ));
+    if (userId === blockedUserId) throw new BadRequestException({ code: "INVALID_USER" });
+    const result = await this.db.transaction(async (client) => {
+      // Serialize unblock with send/accept/remove/block for this pair. Without
+      // the shared lock, a concurrent block can interleave its relationship
+      // cleanup with this DELETE and leave a pending edge behind a block.
+      await this.lockPair(client, userId, blockedUserId);
+      return client.query(
+        "DELETE FROM user_blocks WHERE blocker_user_id = $1 AND blocked_user_id = $2 RETURNING blocked_user_id",
+        [userId, blockedUserId],
+      );
+    });
     if (!result.rowCount) throw new NotFoundException({ code: "BLOCK_NOT_FOUND" });
     return { status: "user_unblocked" as const };
   }
