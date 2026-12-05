@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import type { PoolClient } from "pg";
 
 type FriendshipRow = {
   id: string;
@@ -28,7 +29,7 @@ export class FriendsService {
     return { friendRequestVisibility: visibility };
   }
 
-  private async lockPair(client: { query: (sql: string, values?: unknown[]) => Promise<unknown> }, firstId: string, secondId: string) {
+  private async lockPair(client: PoolClient, firstId: string, secondId: string) {
     await client.query(
       "SELECT pg_advisory_xact_lock(hashtextextended(LEAST($1::text, $2::text) || ':' || GREATEST($1::text, $2::text), 0))",
       [firstId, secondId],
