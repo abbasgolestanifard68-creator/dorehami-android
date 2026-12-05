@@ -269,6 +269,11 @@ export class SupportSafetyService {
       const appeal=await client.query("SELECT a.id,a.decision_id,a.appellant_user_id,d.report_id,d.moderator_user_id,r.reported_user_id FROM moderation_appeals a JOIN moderation_decisions d ON d.id=a.decision_id JOIN user_reports r ON r.id=d.report_id WHERE a.id=$1 AND a.status='pending' FOR UPDATE",[appealId]);
       if(!appeal.rowCount) throw new NotFoundException({code:"APPEAL_NOT_FOUND"});
       if(appeal.rows[0].moderator_user_id===staffId) throw new ForbiddenException({code:"APPEAL_REVIEWER_MUST_DIFFER"});
+      if(input.outcome==="overturned") {
+        // Serialize overturns with new confirmations so the three-violation count
+        // cannot include a decision that is being overturned concurrently.
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text,0))",[appeal.rows[0].reported_user_id]);
+      }
       await client.query("UPDATE moderation_appeals SET status=$2,reviewed_by=$3,review_reason=$4,reviewed_at=now() WHERE id=$1",[appealId,input.outcome,staffId,input.reason.trim()]);
       if(input.outcome==="overturned") {
         await client.query("UPDATE user_reports SET status='dismissed',reviewed_at=now(),reviewed_by=$2 WHERE id=$1",[appeal.rows[0].report_id,staffId]);
