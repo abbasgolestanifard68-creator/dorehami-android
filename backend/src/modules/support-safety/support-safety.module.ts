@@ -6,11 +6,12 @@ import { AuthModule } from "../auth/auth.module";
 import { ReportEvidenceStorageService } from "./report-evidence-storage.service";
 import { ClamAvScannerService } from "./clamav-scanner.service";
 import { ReportEvidenceScanWorker } from "./report-evidence-scan.worker";
+import { GroupWordFilterService } from "./group-word-filter.service";
 
 @Module({
   imports: [AuthModule, ConfigModule],
   controllers: [SupportSafetyController],
-  providers: [SupportSafetyService, ReportEvidenceStorageService, ClamAvScannerService, ReportEvidenceScanWorker],
-  exports: [ReportEvidenceStorageService],
+  providers: [SupportSafetyService, ReportEvidenceStorageService, ClamAvScannerService, ReportEvidenceScanWorker, GroupWordFilterService],
+  exports: [ReportEvidenceStorageService, GroupWordFilterService],
 })
 export class SupportSafetyModule {}
