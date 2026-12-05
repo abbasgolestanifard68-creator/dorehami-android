@@ -39,6 +39,7 @@ export class GroupMessageRetentionWorker implements OnModuleInit, OnModuleDestro
           JOIN conversations cv ON cv.id=m.conversation_id
           WHERE cv.kind='group'
             AND m.created_at<=now()-interval '24 hours'
+            AND m.body <> '[expired]'
           ORDER BY m.created_at ASC
           LIMIT 500
           FOR UPDATE OF m SKIP LOCKED
