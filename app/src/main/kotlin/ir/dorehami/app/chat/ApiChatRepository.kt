@@ -8,8 +8,8 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * پیاده‌سازی بر اساس پیش‌نویس docs/API_CONTRACT.md؛ همهٔ مسیرها و نام فیلدها باید با بک‌اند تأیید شوند.
- * هنوز در اپ فعال نیست (Config.USE_FAKE_CHAT = true).
+ * Client implementation aligned with the NestJS text-messaging contract.
+ * It remains disabled until HTTPS Staging and E2E pass (Config.USE_FAKE_CHAT = true).
  */
 class ApiChatRepository(private val store: SessionStore) : ChatRepository {
 
