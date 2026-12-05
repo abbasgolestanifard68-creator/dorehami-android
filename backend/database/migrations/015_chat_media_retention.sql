@@ -156,4 +156,4 @@ END;
 $$;
 
 COMMENT ON TABLE chat_attachments IS
-  'Private chat attachment metadata. Direct retention: 24h after first complete recipient delivery; group retention: 6h from message send. Physical object deletion requires a version-aware storage worker.';
+  'Private chat attachment metadata. Direct retention: 24h after first complete recipient delivery; group retention: 24h from message send. Physical object deletion requires a version-aware storage worker.';
