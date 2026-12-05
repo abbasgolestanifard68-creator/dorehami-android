@@ -176,7 +176,12 @@ export class MessagingService {
         [userId],
       ),
     );
-    return { conversations: result.rows };
+    return {
+      conversations: result.rows.map((row) => ({
+        ...row,
+        lastMessageAt: row.lastMessageAt ? new Date(row.lastMessageAt).getTime() : 0,
+      })),
+    };
   }
 
   async listMessages(userId: string, conversationId: string, before?: string, limit = 50) {
