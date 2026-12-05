@@ -6,4 +6,6 @@ object Config {
 
     /** تا آماده شدن API چت، رابط روی داده نمونه کار می‌کند. با آماده شدن بک‌اند false شود. */
     const val USE_FAKE_CHAT = true
+    /** فعال‌سازی فقط پس از استقرار API دوستان در محیط آزمایشی و موفقیت E2E. */
+    const val USE_FRIENDS_API = false
 }
