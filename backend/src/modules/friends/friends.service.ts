@@ -17,6 +17,24 @@ type FriendshipRow = {
 export class FriendsService {
   constructor(private readonly db: DatabaseService) {}
 
+  async setFriendRequestVisibility(userId: string, visibility: "everyone" | "friends_of_friends" | "nobody") {
+    await this.db.transaction((client) => client.query(
+      `INSERT INTO user_privacy_settings (user_id, friend_request_visibility, updated_at)
+       VALUES ($1, $2, now())
+       ON CONFLICT (user_id) DO UPDATE
+       SET friend_request_visibility = EXCLUDED.friend_request_visibility, updated_at = now()`,
+      [userId, visibility],
+    ));
+    return { friendRequestVisibility: visibility };
+  }
+
+  private async lockPair(client: { query: (sql: string, values?: unknown[]) => Promise<unknown> }, firstId: string, secondId: string) {
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended(LEAST($1::text, $2::text) || ':' || GREATEST($1::text, $2::text), 0))",
+      [firstId, secondId],
+    );
+  }
+
   async listFriends(userId: string) {
     const result = await this.db.transaction((client) => client.query(
       `SELECT u.id, u.username, fr.accepted_at AS "friendsSince"
@@ -95,6 +113,7 @@ export class FriendsService {
         throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
       }
 
+      await this.lockPair(client, userId, targetId);
       const blocked = await client.query(
         `SELECT 1 FROM user_blocks
          WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
@@ -186,6 +205,7 @@ export class FriendsService {
       if (expectedActor !== userId) throw new NotFoundException({ code: "REQUEST_NOT_FOUND" });
 
       if (action === "accept") {
+        await this.lockPair(client, row.requester_user_id, row.addressee_user_id);
         const blocked = await client.query(
           `SELECT 1 FROM user_blocks
            WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
@@ -225,6 +245,7 @@ export class FriendsService {
   async blockUser(userId: string, blockedUserId: string) {
     if (userId === blockedUserId) throw new BadRequestException({ code: "INVALID_USER" });
     return this.db.transaction(async (client) => {
+      await this.lockPair(client, userId, blockedUserId);
       const target = await client.query(
         "SELECT id FROM users WHERE id = $1 AND status = 'active'",
         [blockedUserId],
