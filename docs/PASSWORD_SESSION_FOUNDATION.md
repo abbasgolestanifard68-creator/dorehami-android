@@ -2,7 +2,7 @@
 
 # Password authentication and session lifecycle foundation
 
-Status (2026-12-02): Password hashing, transactional five-hour lockout, password login, one-active-session enforcement, refresh rotation and logout are implemented on isolated PR #30. Android Keystore P-256 key enrollment and the backend device-signature login challenge/verification/session path are now implemented as separate foundations. The new server path is not yet validated by a fresh CI run or connected to the Android login UI; do not describe biometric login as operational. The password-setup grant issuer and OTP delivery remain disabled until a trusted phone-verification flow is approved and integrated.
+Historical snapshot (2026-12-02; superseded by the implementation merged into main on 2026-12-05): the work described below predates the approved username/password onboarding and the Android biometric integration. For current status, use the repository README and `docs/AUTH_USERNAME_PASSWORD_DEVICE_SESSION_DESIGN.md`. Current Android and NestJS CI both pass; physical-device biometric tests, HTTPS Staging E2E, recovery validation and independent security review remain outstanding.
 
 ## Owner decisions
 - SMS delivery is paused for the current phase.
@@ -49,7 +49,7 @@ Status (2026-12-02): Password hashing, transactional five-hour lockout, password
 - Test fakes cannot be enabled outside automated test configuration.
 
 ## Known limitation
-The HTTP password setup/login, access-token guard, refresh and logout routes exist. Password setup accepts only a short-lived, single-use grant bound to the same installation; the API does not issue grants. A future trusted OTP verification flow must create the grant only after verified phone ownership and server-side age eligibility. OTP delivery and verification remain disabled, so users cannot currently obtain a grant or complete real onboarding. Device-signature server endpoints and Android Keystore signing primitives now exist, but Android API integration, biometric UI wiring, credential revocation flows, broader PostgreSQL E2E coverage, fresh CI validation, physical-device testing and independent security review remain required. Do not describe password or biometric login as operational in the user-facing app yet.
+The current main branch uses `/auth/register` and `/auth/username/login` for username/password onboarding. Phone ownership and OTP are not prerequisites. Android biometric UI uses the device-bound P-256 key flow and the backend exposes challenge, registration, verification and revocation endpoints. Current CI validates compilation, tests and database migrations; it does not replace physical-device testing or Staging E2E. Password recovery, physical-device biometric lifecycle testing and independent security review remain release gates.
 
 
 ## Implemented code slice (PR #30)
@@ -82,7 +82,7 @@ The HTTP password setup/login, access-token guard, refresh and logout routes exi
 - Android auth client targets backend password-login, refresh and server-side logout routes. Registration now uses username/password and server-side 18+ eligibility; phone verification is not a prerequisite.
 - Reproducible dependency lockfile `backend/package-lock.json` is committed on this isolated branch and includes `argon2@0.44.0`.
 - PR #30 remains open, Draft, unmerged; base is `codex/nestjs-backend-foundation-2026-11-30`. No changes were made to the feature base branch or Production.
-- SMS/OTP delivery and verification remain disabled. The API does not expose a grant-issuance endpoint; only a future trusted phone-verification flow may create password-setup grants.
+- Legacy SMS/OTP delivery and verification remain disabled and are not required by the approved signup flow. The legacy password-setup grant path is not part of current username/password registration.
 
 
 ## Android Keystore biometric signing foundation — 2026-12-01
@@ -111,7 +111,7 @@ The HTTP password setup/login, access-token guard, refresh and logout routes exi
 - Audit events cover challenge issuance, rejected signatures, verified proofs, device-login attempts blocked by account lock and session creation.
 - Registration re-checks the authenticated session inside its transaction, preventing a challenge from being registered after concurrent logout.
 - Added cryptographic unit coverage for PEM-backed public-key verification and PostgreSQL integration coverage for registration, challenge replay, device-login session issuance and account-lockout enforcement.
-- Remaining: fresh CI must pass before acceptance; connect Android BiometricPrompt + Keystore to these API routes, add device-credential revocation/recovery policy and tests, then perform physical-device validation. SMS remains paused, no OTP grant issuer exists, and no Production deployment or merge is authorized.
+- Historical remaining items have been superseded: Android BiometricPrompt + Keystore is integrated with the current API. Physical-device validation, recovery testing, HTTPS Staging E2E and independent security review remain open. SMS/OTP is not required for onboarding. No Production deployment is authorized.
 
 
 ## Verification record — 2026-12-02
@@ -123,7 +123,7 @@ The HTTP password setup/login, access-token guard, refresh and logout routes exi
 - Unit + PostgreSQL integration test suite: **40 passed, 0 failed, 0 skipped**.
 - NestJS production build: PASS.
 - Android CI was not rerun because this stage changed backend code and documentation only; the previously green Android build remains the latest Android build evidence.
-- This is backend CI evidence only. Android biometric API wiring, physical-device testing, OTP provider integration, and independent security review remain open.
+- This is historical backend CI evidence. Current Android and backend CI are passing; physical-device testing, Staging E2E and independent security review remain open. OTP provider integration is not a requirement.
 
 
 ## Android biometric API integration — 2026-12-02
@@ -134,7 +134,7 @@ The HTTP password setup/login, access-token guard, refresh and logout routes exi
 - No fingerprint template/image or biometric secret is collected or transmitted. The private key remains non-exportable in Android Keystore.
 - Android CI: PASS — [run 46850615967](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46850615967). Debug APK artifact ID `15588906212`, size 9,636,123 bytes, SHA-256 `ad9af811d4761d1ac6d07a37e865cb0665012eb4bb3f2bc711c65895479bfd24`, retained until 2027-03-02. It is an unsigned/debug test artifact, not a release build.
 - Backend CI also passed after the Android changes: [run 46850616029](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/46850616029).
-- Still required: physical-device enrollment/login/logout/reinstall/biometric-enrollment-change tests, credential removal/recovery flow, trusted phone verification before real-user onboarding, and independent security review. Do not claim production readiness.
+- Still required: physical-device enrollment/login/logout/reinstall/biometric-enrollment-change tests, credential removal/recovery flow, HTTPS Staging E2E and independent security review. Phone verification is not a prerequisite. Do not claim production readiness.
 
 
 ## Device credential revocation — 2026-12-02
@@ -151,4 +151,4 @@ The HTTP password setup/login, access-token guard, refresh and logout routes exi
 - Profile tab now offers removal of the current installation's biometric credential. The app calls the authenticated revocation endpoint and deletes the local Keystore key only after server confirmation.
 - Credential revocation consumes all outstanding device-login challenges for that credential. Re-enrollment also invalidates older outstanding device-login challenges for the installation.
 - PR head at this verification: `9aba718d69cec63012e7ffe619e4459594701ac9`. CI was run against this code commit; a later documentation-only commit may update the PR head without changing runtime code.
-- No physical Android device was available for end-to-end testing. Trusted phone verification, live onboarding, real-user biometric acceptance, and independent security review remain open.
+- No physical Android device was available for end-to-end testing. HTTPS Staging E2E, real-device biometric acceptance and independent security review remain open. Phone verification is not required by the current signup decision.
