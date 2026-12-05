@@ -41,6 +41,7 @@ private data class PendingLogin(
     val accessToken: String,
     val refreshToken: String,
     val name: String,
+    val username: String,
 )
 
 private fun errorText(f: ApiResult.Fail): String = when (f.code) {
@@ -63,20 +64,20 @@ private fun userName(json: JSONObject): String {
     return (first + " " + last).trim().ifBlank { json.optString("username", "کاربر دورهمی") }
 }
 
-private fun handleAuth(r: ApiResult, onOk: (String, String, String) -> Unit, onErr: (String) -> Unit) {
+private fun handleAuth(r: ApiResult, onOk: (String, String, String, String) -> Unit, onErr: (String) -> Unit) {
     when (r) {
         is ApiResult.Ok -> {
             val access = r.json.optString("accessToken")
             val refresh = r.json.optString("refreshToken")
             if (access.isBlank() || refresh.isBlank()) onErr("پاسخ سرور نامعتبر بود.")
-            else onOk(access, refresh, userName(r.json))
+            else onOk(access, refresh, userName(r.json), r.json.optString("username").ifBlank { r.json.optJSONObject("user")?.optString("username").orEmpty() })
         }
         is ApiResult.Fail -> onErr(errorText(r))
     }
 }
 
 @Composable
-fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: String, onRegister: () -> Unit, onDemo: (() -> Unit)? = null) {
+fun LoginScreen(onLoggedIn: (String, String, String, String) -> Unit, installationId: String, onRegister: () -> Unit, onDemo: (() -> Unit)? = null) {
     var id by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -87,8 +88,8 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val activity = context.findFragmentActivity()
-    val keyManager = remember { DeviceKeyManager() }
-    var deviceKeyReady by remember { mutableStateOf(keyManager.hasKey()) }
+    val keyManager = remember(id.trim().lowercase()) { DeviceKeyManager(id.trim().lowercase()) }
+    var deviceKeyReady by remember(id.trim().lowercase()) { mutableStateOf(keyManager.hasKey()) }
     val biometricAvailable = remember(activity) {
         activity?.let {
             BiometricManager.from(it).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
@@ -101,7 +102,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
         if (auth != null) {
             pendingLogin = null
             showEnrollmentOffer = false
-            onLoggedIn(auth.accessToken, auth.refreshToken, auth.name)
+            onLoggedIn(auth.accessToken, auth.refreshToken, auth.name, auth.username)
         }
     }
 
@@ -131,7 +132,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                     return@launch
                 }
 
-                BiometricDeviceAuthenticator(activity, keyManager).signChallenge(
+                BiometricDeviceAuthenticator(activity, DeviceKeyManager(auth.username)).signChallenge(
                     challengeBytes,
                     onSigned = { signature, publicKey ->
                         scope.launch {
@@ -148,7 +149,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                                 deviceKeyReady = true
                             } else {
                                 // Do not leave an unregistered local key that can never authenticate.
-                                keyManager.deleteKey()
+                                DeviceKeyManager(auth.username).deleteKey()
                                 deviceKeyReady = false
                             }
                             enrolling = false
@@ -157,7 +158,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                     },
                     onFailure = {
                         // Enrollment is optional; remove the new, not-yet-registered key.
-                        keyManager.deleteKey()
+                        DeviceKeyManager(auth.username).deleteKey()
                         deviceKeyReady = false
                         enrolling = false
                         finishPendingLogin()
@@ -225,9 +226,9 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                                 .put("installationId", installationId)
                             handleAuth(
                                     Api.post("/auth/username/login", body),
-                                    { access, refresh, name ->
+                                    { access, refresh, name, username ->
                                         if (biometricAvailable && !deviceKeyReady && activity != null) {
-                                            pendingLogin = PendingLogin(access, refresh, name)
+                                            pendingLogin = PendingLogin(access, refresh, name, username.ifBlank { id.trim().lowercase() })
                                             showEnrollmentOffer = true
                                         } else {
                                             onLoggedIn(access, refresh, name)
@@ -282,7 +283,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                                                 keyManager.deleteKey()
                                                 deviceKeyReady = false
                                             }
-                                            handleAuth(verifyResult, onLoggedIn) { error = it }
+                                            handleAuth(verifyResult, { access, refresh, name, username -> onLoggedIn(access, refresh, name, username.ifBlank { id.trim().lowercase() }) }) { error = it }
                                             busy = false
                                         }
                                     },
