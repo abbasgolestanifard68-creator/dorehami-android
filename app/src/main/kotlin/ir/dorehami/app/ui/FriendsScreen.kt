@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import ir.dorehami.app.data.SessionStore
 import ir.dorehami.app.friends.*
 import ir.dorehami.app.net.ApiResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,14 +45,15 @@ fun FriendsScreen(store: SessionStore) {
         scope.launch {
             loading = true
             error = null
-            val result = when (selectedTab) {
-                FriendsTab.FRIENDS -> repository.friends()
-                FriendsTab.INCOMING -> repository.incoming()
-                FriendsTab.OUTGOING -> repository.outgoing()
-                FriendsTab.BLOCKED -> repository.blocked()
-                FriendsTab.PRIVACY -> repository.privacy()
-            }
-            when (result) {
+            try {
+                val result = when (selectedTab) {
+                    FriendsTab.FRIENDS -> repository.friends()
+                    FriendsTab.INCOMING -> repository.incoming()
+                    FriendsTab.OUTGOING -> repository.outgoing()
+                    FriendsTab.BLOCKED -> repository.blocked()
+                    FriendsTab.PRIVACY -> repository.privacy()
+                }
+                when (result) {
                 is ApiResult.Ok -> {
                     val json = result.json
                     when (selectedTab) {
@@ -82,9 +84,15 @@ fun FriendsScreen(store: SessionStore) {
                         FriendsTab.PRIVACY -> visibility = FriendRequestVisibility.fromApi(json.optString("friendRequestVisibility"))
                     }
                 }
-                is ApiResult.Fail -> error = repository.message(result)
+                    is ApiResult.Fail -> error = repository.message(result)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "بارگذاری اطلاعات دوستان انجام نشد. دوباره تلاش کنید."
+            } finally {
+                loading = false
             }
-            loading = false
         }
     }
 
@@ -95,15 +103,22 @@ fun FriendsScreen(store: SessionStore) {
             loading = true
             error = null
             notice = null
-            val result = action()
-            when (result) {
-                is ApiResult.Ok -> {
-                    notice = repository.message(result)
-                    refreshKey++
+            try {
+                val result = action()
+                when (result) {
+                    is ApiResult.Ok -> {
+                        notice = repository.message(result)
+                        refreshKey++
+                    }
+                    is ApiResult.Fail -> error = repository.message(result)
                 }
-                is ApiResult.Fail -> error = repository.message(result)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "عملیات انجام نشد. اتصال را بررسی و دوباره تلاش کنید."
+            } finally {
+                loading = false
             }
-            loading = false
         }
     }
 
@@ -125,7 +140,7 @@ fun FriendsScreen(store: SessionStore) {
             FriendsTab.values().forEach { tab ->
                 Tab(
                     selected = selectedTab == tab,
-                    onClick = { selectedTab = tab },
+                    onClick = { if (!loading) selectedTab = tab },
                     text = { Text(tab.title) },
                 )
             }
