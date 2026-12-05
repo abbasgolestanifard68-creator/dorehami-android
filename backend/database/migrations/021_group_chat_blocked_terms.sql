@@ -3,6 +3,7 @@ CREATE TABLE IF NOT EXISTS group_chat_blocked_terms (
   term varchar(80) NOT NULL,
   normalized_term varchar(160) NOT NULL,
   created_by uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  updated_by uuid REFERENCES users(id) ON DELETE RESTRICT,
   is_active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
