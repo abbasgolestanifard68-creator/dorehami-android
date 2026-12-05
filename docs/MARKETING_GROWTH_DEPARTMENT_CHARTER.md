@@ -8,7 +8,7 @@
 
 ## 1. Mission
 
-Build awareness, trust, qualified acquisition, activation, retention and sustainable growth for Dorehami. The new owner-directed objective supersedes the former six-month target: **500,000 registered accounts within 30 days (one month)**. This is an exceptionally aggressive target, not a forecast or guarantee. The department must produce an evidence-backed feasibility model, required budget and capacity, and explicit launch dependencies before claiming it is achievable. The department must optimize for verified, active and retained users rather than raw installs or vanity metrics.
+Build awareness, trust, qualified acquisition, activation, retention and sustainable growth for Dorehami. The owner-directed objective is **500,000 registered accounts during the first six months**. This is a planning target, not a forecast or guarantee. This is an exceptionally aggressive target, not a forecast or guarantee. The department must produce an evidence-backed feasibility model, required budget and capacity, and explicit launch dependencies before claiming it is achievable. The department must optimize for verified, active and retained users rather than raw installs or vanity metrics.
 
 ## 2. Organizational placement
 
@@ -69,8 +69,8 @@ No agent may claim a campaign ran, a partner was contacted, a post was published
 ## 5. KPI framework
 
 ### North-star outcome
-- Registered accounts: **500,000 within 30 days** (owner-directed stretch target).
-- Required average pace: approximately **16,667 verified registrations per day**, **694 per hour**, or **11.6 per minute** over a continuous 30-day period. Actual campaign pacing should use daily targets and observed conversion rates.
+- Registered accounts: **500,000 within the first six months** (owner-directed stretch target).
+- Required average pace: approximately **2,778 age-eligible registrations per day**, **116 per hour**, or **1.93 per minute** over a 180-day planning window. Actual campaign pacing should use daily targets and observed conversion rates.
 
 ### Acquisition
 - Instagram: profile visits, reach, reel/story views, saves, shares, profile-to-link clicks and attributed verified registrations.
@@ -78,7 +78,7 @@ No agent may claim a campaign ran, a partner was contacted, a post was published
 - Qualified reach and landing-page sessions.
 - Landing-page-to-install conversion.
 - Install-to-registration conversion.
-- Registration-to-phone-verification conversion.
+- Registration-to-server-validated 18+ eligibility conversion.
 - Cost per verified registered user by paid channel.
 - Referral-attributed verified registrations.
 
@@ -102,8 +102,8 @@ No agent may claim a campaign ran, a partner was contacted, a post was published
 ## 6. First 30/60/90-day execution plan
 
 ### Days 1–7: Feasibility and rapid foundation
-- Build a bottom-up model for 500,000 verified registrations in 30 days, including channel-level reach, conversion assumptions, CAC ranges, budget scenarios, creative volume and operational capacity.
-- Identify the product, OTP, support, moderation, analytics, app distribution and infrastructure blockers that could prevent onboarding at this scale.
+- Build a bottom-up model for 500,000 age-eligible registered accounts over six months, including channel-level reach, conversion assumptions, CAC ranges, budget scenarios, creative volume and operational capacity.
+- Identify the product, authentication, support, moderation, analytics, app distribution and infrastructure blockers that could prevent onboarding at this scale.
 - Establish daily target pacing, leading indicators, stop/go thresholds and a risk register.
 - Research priority Iranian user segments, alternatives, competitor positioning and trust barriers.
 - Draft positioning, value proposition, message hierarchy and brand guardrails.
@@ -117,7 +117,7 @@ No agent may claim a campaign ran, a partner was contacted, a post was published
 - Prepare landing-page structure and conversion copy, subject to approved domain/site.
 
 ### Archived former 30/60/90-day foundation work
-The following longer-horizon items remain useful for post-launch optimization but do not replace the new 30-day acquisition objective:
+The following longer-horizon items remain useful for post-launch optimization but do not replace the six-month acquisition objective:
 - Research priority Iranian user segments, alternatives, competitor positioning and trust barriers.
 - Draft positioning, value proposition, message hierarchy and brand guardrails.
 - Define event taxonomy and acquisition-to-retention funnel with Product/Analytics.
@@ -142,7 +142,7 @@ The following longer-horizon items remain useful for post-launch optimization bu
 - Reallocate only approved budgets based on measured results.
 - Document learnings and update the next 90-day plan.
 
-The 30-day clock must be anchored to an owner-confirmed campaign start date. No launch date is assumed or announced by this charter.
+The six-month planning window must be anchored to an owner-confirmed campaign start date. No launch date is assumed or announced by this charter.
 
 ## 7. Operating cadence and deliverables
 
@@ -174,8 +174,8 @@ The 30-day clock must be anchored to an owner-confirmed campaign start date. No 
 - [ ] Owner-approved launch plan and budget.
 - [ ] Instagram account identity and launch package approved; public account creation/publication separately authorized.
 - [ ] Blogger shortlist, rate comparisons and tracked pilot plan reviewed; each booking and payment separately authorized.
-- [ ] Feasibility model confirms or explicitly rejects the 500,000-in-30-days target with evidence.
-- [ ] Product, OTP, app distribution, support, moderation and infrastructure capacity validated for the required throughput.
+- [ ] Feasibility model confirms or explicitly rejects the 500,000-in-six-months target with evidence.
+- [ ] Product, authentication, app distribution, support, moderation and infrastructure capacity validated for the required throughput.
 
 The Eve platform is configured as on-demand agent definitions, but no verified live Agent Run is currently available. This charter and role allocation are organizational artifacts, not proof that agents are running continuously or have completed the work packages.
 
