@@ -228,8 +228,6 @@ test("friends-of-friends requires the mutual friend account to be active and age
     if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
     if (sql.includes("WHERE id = ANY($1::uuid[])")) return { rows: [{ id: "sender" }, { id: "target" }], rowCount: 2 };
     if (sql.includes("SELECT id FROM users WHERE lower(username)")) return { rows: [{ id: "target" }], rowCount: 1 };
-    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
-    if (sql.includes("SELECT friend_request_visibility")) return { rows: [{ friend_request_visibility: "friends_of_friends" }], rowCount: 1 };
     if (sql.includes("FROM friendship_requests sender_edge")) {
       mutualFriendGateChecked =
         sql.includes("FROM users mutual_user") &&
@@ -237,6 +235,8 @@ test("friends-of-friends requires the mutual friend account to be active and age
         sql.includes("mutual_user.age_verified_at IS NOT NULL");
       return { rows: [], rowCount: 0 };
     }
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT friend_request_visibility")) return { rows: [{ friend_request_visibility: "friends_of_friends" }], rowCount: 1 };
     throw new Error("Unexpected query: " + sql);
   });
 
