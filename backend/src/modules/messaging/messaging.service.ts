@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import type { PoolClient } from "pg";
 import { DatabaseService } from "../database/database.service";
+import { GroupWordFilterService } from "../support-safety/group-word-filter.service";
 
 const URL_PATTERN = /(?:https?:\/\/|ftp:\/\/|www\.)|(?:\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\b)|(?:\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b)|(?:\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b)/i;
 
@@ -17,7 +18,7 @@ type DirectMessageVisibility = "everyone" | "friends_only" | "nobody";
 
 @Injectable()
 export class MessagingService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(private readonly db: DatabaseService, private readonly wordFilter: GroupWordFilterService) {}
 
   /**
    * The pair advisory lock is shared with FriendsService block/unblock and
@@ -274,6 +275,10 @@ export class MessagingService {
         [conversationId, userId],
       );
       if (!membership.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+      if (membership.rows[0].kind === "group") {
+        await this.wordFilter.assertAllowed(client, text);
+      }
 
       if (membership.rows[0].kind === "direct") {
         const recipients = await client.query(
