@@ -27,3 +27,5 @@ Production migration execution requires a reviewed change, backup and explicit o
 - New accounts and accounts without a settings row use `everyone` as the friend-request visibility default.
 - Only accepted, non-blocked relationships qualify as mutual friends for future Stories access.
 - Applying migrations to a live database requires the normal reviewed migration, backup and explicit owner approval.
+
+- `019_user_profile_fields.sql` — نام، نام خانوادگی، جنسیت و آیدی اختیاری اینستاگرام؛ شاخص یکتایی case-insensitive برای آیدی اینستاگرام.
