@@ -130,3 +130,25 @@ test("blocking a user removes accepted friendship and cancels pending requests",
   assert.equal(statements.filter((sql) => sql.includes("UPDATE friendship_requests")).length, 2);
   assert.ok(statements.indexOf(statements.find((sql) => sql.includes("pg_advisory_xact_lock"))!) < statements.indexOf(statements.find((sql) => sql.includes("INSERT INTO user_blocks"))!));
 });
+
+
+test("privacy reads default to everyone when no row exists", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("SELECT friend_request_visibility FROM user_privacy_settings")) return { rows: [], rowCount: 0 };
+    throw new Error("Unexpected query: " + sql);
+  });
+  assert.deepEqual(await service.getFriendRequestVisibility("user-1"), { friendRequestVisibility: "everyone" });
+});
+
+test("blocked-user list is scoped to the authenticated blocker", async () => {
+  const service = serviceWithQuery(async (sql, values) => {
+    if (sql.includes("FROM user_blocks b")) {
+      assert.deepEqual(values, ["owner-1"]);
+      return { rows: [{ id: "blocked-1", username: "blocked_user" }], rowCount: 1 };
+    }
+    throw new Error("Unexpected query: " + sql);
+  });
+  assert.deepEqual(await service.listBlockedUsers("owner-1"), {
+    blockedUsers: [{ id: "blocked-1", username: "blocked_user" }],
+  });
+});
