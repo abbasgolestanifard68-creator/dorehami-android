@@ -29,6 +29,10 @@ class SessionStore(context: Context) {
         get() = p.getString("name", null)
         private set(v) { p.edit().putString("name", v).apply() }
 
+    var accountUsername: String?
+        get() = p.getString("account_username", null)
+        private set(value) { p.edit().putString("account_username", value).apply() }
+
     val installationId: String
         get() = p.getString("installation_id", null) ?: UUID.randomUUID().toString().also {
             p.edit().putString("installation_id", it).apply()
@@ -36,10 +40,11 @@ class SessionStore(context: Context) {
 
     val loggedIn get() = refreshToken != null
 
-    fun save(access: String, refresh: String, name: String) {
+    fun save(access: String, refresh: String, name: String, username: String) {
         accessToken = access
         refreshToken = refresh
         displayName = name
+        accountUsername = username.trim().lowercase()
     }
 
     fun updateTokens(access: String, refresh: String) {
@@ -49,7 +54,7 @@ class SessionStore(context: Context) {
 
     /** Credentials are cleared on logout while installation identity remains stable for device binding. */
     fun clear() {
-        p.edit().remove("at2").remove("rt2").remove("name").remove("at").remove("rt").apply()
+        p.edit().remove("at2").remove("rt2").remove("name").remove("account_username").remove("at").remove("rt").apply()
         sessionExpired.value = false
     }
 }
