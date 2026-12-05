@@ -11,10 +11,15 @@ test("messaging rejects URL, domain, IP, and email forms",()=>{
     "192.168.1.10:8080",
     "user@example.com",
     "ftp://files.example.org",
+    "مثال.ایران",
+    "https://مثال.ایران/صفحه",
+    "пример.рф",
+    "https://xn--e1afmkfd.xn--p1ai",
   ]) assert.equal(containsDisallowedLink(value),true,value);
 });
 
 test("messaging accepts ordinary Persian conversation text",()=>{
   assert.equal(containsDisallowedLink("سلام، حالت چطوره؟ امروز دورهمی داریم."),false);
   assert.equal(containsDisallowedLink("لطفاً قوانین گروه را رعایت کنیم."),false);
+  assert.equal(containsDisallowedLink("سلام. امروز دورهمی داریم."),false);
 });
