@@ -1,3 +1,5 @@
+> **Current product decision (2026-12-05):** Username/password registration with server-side 18+ eligibility is the approved flow. Phone ownership and SMS/OTP are not required. Legacy OTP endpoints remain disabled (HTTP 503) and must not be treated as onboarding dependencies. This ADR's OTP rate-limit notes describe legacy compatibility routes only.
+
 # ADR: Distributed API Rate Limiting
 
 - Status: Identity-aware IP + operation-subject throttling implemented on feature branch; production rollout blocked pending further review and operational hardening
@@ -77,7 +79,7 @@ The OTP policies remain dormant until a real phone-verification provider is sepa
 2. Add readiness telemetry and production Redis operational controls.
 3. Validate trusted ingress and block direct backend bypass.
 4. Run isolated staging load/abuse tests and observe 429/503 rates.
-5. Consider Production only after trusted phone verification, physical Android tests, independent security review, and explicit deployment approval.
+5. Consider Production only after physical-device Android tests, HTTPS Staging E2E, independent security review, and explicit deployment approval.
 
 No Redis server, credentials, production configuration, or deployment is created by this ADR.
 
