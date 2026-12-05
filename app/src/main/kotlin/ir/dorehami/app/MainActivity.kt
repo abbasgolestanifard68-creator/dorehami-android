@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
                             when (screen) {
                                 "login" -> LoginScreen(done, { screen = "register" }, if (isDebug) ({ demo = true; screen = "home" }) else null)
                                 "register" -> RegisterScreen(done) { screen = "login" }
-                                else -> HomeScreen(if (demo) "کاربر آزمایشی" else (store.displayName ?: ""), if (demo) demoRepo else chatRepo) { store.clear(); demo = false; screen = "login" }
+                                else -> HomeScreen(if (demo) "کاربر آزمایشی" else (store.displayName ?: ""), if (demo) demoRepo else chatRepo, store) { store.clear(); demo = false; screen = "login" }
                             }
                         }
                     }
