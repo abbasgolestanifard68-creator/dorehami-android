@@ -51,8 +51,8 @@ export class AuthService {
     try {
       return await this.database.transaction(async (client) => {
         const created = await client.query<{ id: string }>(
-          "INSERT INTO users (username, date_of_birth, phone_e164, phone_verified_at, age_verified_at, age_policy_version, status, password_hash, password_changed_at) VALUES ($1, $2::date, NULL, NULL, now(), '18-plus-v1', 'active', $3, now()) RETURNING id",
-          [username, input.dateOfBirth, passwordHash],
+          "INSERT INTO users (username, first_name, last_name, gender, instagram_id, date_of_birth, phone_e164, phone_verified_at, age_verified_at, age_policy_version, status, password_hash, password_changed_at) VALUES ($1, $2, $3, $4, $5, $6::date, NULL, NULL, now(), '18-plus-v1', 'active', $7, now()) RETURNING id",
+          [username, input.firstName.trim(), input.lastName.trim(), input.gender ?? null, input.instagramId?.trim().replace(/^@/, "").toLowerCase() || null, input.dateOfBirth, passwordHash],
         );
         const userId = created.rows[0].id;
         await client.query(
@@ -67,7 +67,9 @@ export class AuthService {
       });
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
-        return { status: 'username_taken' as const };
+        const constraint = 'constraint' in error ? String(error.constraint) : "";
+        if (constraint === "uq_users_instagram_id_lower") return { status: "instagram_taken" as const };
+        if (constraint === "uq_users_username_lower") return { status: "username_taken" as const };
       }
       throw error;
     }
