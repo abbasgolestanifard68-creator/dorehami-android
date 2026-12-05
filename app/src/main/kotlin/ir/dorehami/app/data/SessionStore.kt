@@ -1,18 +1,16 @@
 package ir.dorehami.app.data
 
 import android.content.Context
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** ذخیرهٔ نشست در حافظهٔ خصوصی اپ؛ توکن‌ها با کلید Keystore رمزنگاری می‌شوند. */
 class SessionStore(context: Context) {
     private val p = context.getSharedPreferences("session", Context.MODE_PRIVATE)
     private val crypto = TokenCrypto()
-
-    /** true وقتی تمدید توکن رد شده و نشست پاک شده؛ رابط کاربری به صفحهٔ ورود برمی‌گردد. */
     val sessionExpired = MutableStateFlow(false)
 
     init {
-        // پاک‌سازی توکن‌های بدون رمزنگاری نسخهٔ قبل
         if (p.contains("at") || p.contains("rt")) p.edit().remove("at").remove("rt").apply()
     }
 
@@ -31,13 +29,27 @@ class SessionStore(context: Context) {
         get() = p.getString("name", null)
         private set(v) { p.edit().putString("name", v).apply() }
 
+    val installationId: String
+        get() = p.getString("installation_id", null) ?: UUID.randomUUID().toString().also {
+            p.edit().putString("installation_id", it).apply()
+        }
+
     val loggedIn get() = refreshToken != null
 
     fun save(access: String, refresh: String, name: String) {
-        accessToken = access; refreshToken = refresh; displayName = name
+        accessToken = access
+        refreshToken = refresh
+        displayName = name
     }
+
     fun updateTokens(access: String, refresh: String) {
-        accessToken = access; refreshToken = refresh
+        accessToken = access
+        refreshToken = refresh
     }
-    fun clear() { p.edit().clear().apply() }
+
+    /** Credentials are cleared on logout while installation identity remains stable for device binding. */
+    fun clear() {
+        p.edit().remove("at2").remove("rt2").remove("name").remove("at").remove("rt").apply()
+        sessionExpired.value = false
+    }
 }
