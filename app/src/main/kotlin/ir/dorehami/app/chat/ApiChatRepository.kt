@@ -7,8 +7,8 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** Repository for the authenticated NestJS messaging API. Keep disabled until the backend is hosted. */
-class ApiChatRepository(private val store: SessionStore) : ChatRepository {
-    override suspend fun conversations(): List<Conversation> {
+class ApiChatRepository(private val store:SessionStore):ChatRepository {
+    override suspend fun conversations():List<Conversation> {
         val json=ok(Api.getAuthed("/conversations",store))
         val rows=json.optJSONArray("conversations") ?: return emptyList()
         return (0 until rows.length()).mapNotNull { i ->
@@ -19,6 +19,7 @@ class ApiChatRepository(private val store: SessionStore) : ChatRepository {
                 lastMessage=r.optString("last_message"),
                 timeMillis=r.optString("last_message_at").toEpochMillis(),
                 unread=r.optInt("unread",0),
+                kind=ConversationKind.fromApi(r.optString("kind")),
             )
         }
     }
