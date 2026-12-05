@@ -40,13 +40,24 @@ export class FriendsService {
   }
 
   async setFriendRequestVisibility(userId: string, visibility: "everyone" | "friends_of_friends" | "nobody") {
-    await this.db.transaction((client) => client.query(
-      `INSERT INTO user_privacy_settings (user_id, friend_request_visibility, updated_at)
-       VALUES ($1, $2, now())
-       ON CONFLICT (user_id) DO UPDATE
-       SET friend_request_visibility = EXCLUDED.friend_request_visibility, updated_at = now()`,
-      [userId, visibility],
-    ));
+    await this.db.transaction(async (client) => {
+      // sendRequest locks both participant rows before reading this setting.
+      // Taking the same account-row lock makes privacy changes and request
+      // eligibility checks serializable with respect to this user's setting.
+      const account = await client.query(
+        "SELECT id FROM users WHERE id = $1 FOR UPDATE",
+        [userId],
+      );
+      if (!account.rowCount) throw new NotFoundException({ code: "ACCOUNT_NOT_FOUND" });
+
+      await client.query(
+        `INSERT INTO user_privacy_settings (user_id, friend_request_visibility, updated_at)
+         VALUES ($1, $2, now())
+         ON CONFLICT (user_id) DO UPDATE
+         SET friend_request_visibility = EXCLUDED.friend_request_visibility, updated_at = now()`,
+        [userId, visibility],
+      );
+    });
     return { friendRequestVisibility: visibility };
   }
 
