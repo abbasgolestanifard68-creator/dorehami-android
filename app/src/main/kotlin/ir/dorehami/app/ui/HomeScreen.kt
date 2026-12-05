@@ -6,12 +6,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import ir.dorehami.app.Config
 import ir.dorehami.app.chat.ChatRepository
 import ir.dorehami.app.chat.Conversation
+import ir.dorehami.app.data.SessionStore
 
-/** صفحهٔ اصلی بعد از ورود: تب گفتگوها و تب پروفایل؛ با باز شدن یک گفتگو، صفحهٔ چت جایگزین می‌شود. */
+/** صفحهٔ اصلی: گفتگوها، دوستان و پروفایل؛ سایر قابلیت‌ها به‌صورت افزایشی اضافه می‌شوند. */
 @Composable
-fun HomeScreen(name: String, repo: ChatRepository, onLogout: () -> Unit) {
+fun HomeScreen(name: String, repo: ChatRepository, store: SessionStore, onLogout: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     var open by remember { mutableStateOf<Conversation?>(null) }
     var refresh by remember { mutableStateOf(0) }
@@ -26,15 +28,22 @@ fun HomeScreen(name: String, repo: ChatRepository, onLogout: () -> Unit) {
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(selected = tab == 0, onClick = { tab = 0 }, icon = { Text("💬") }, label = { Text("گفتگوها") })
-                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Text("👤") }, label = { Text("پروفایل") })
+                NavigationBarItem(selected = tab == 1, onClick = { tab = 1 }, icon = { Text("👥") }, label = { Text("دوستان") })
+                NavigationBarItem(selected = tab == 2, onClick = { tab = 2 }, icon = { Text("👤") }, label = { Text("پروفایل") })
             }
         }
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner)) {
-            if (tab == 0) {
-                ChatListScreen(repo, refresh) { open = it }
-            } else {
-                Column(
+            when (tab) {
+                0 -> ChatListScreen(repo, refresh) { open = it }
+                1 -> if (Config.USE_FRIENDS_API) FriendsScreen(store) else {
+                    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("بخش دوستان", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(8.dp))
+                        Text("رابط آماده است؛ اتصال شبکه پس از راه‌اندازی API آزمایشی فعال می‌شود.", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                else -> Column(
                     Modifier.fillMaxSize().padding(24.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
