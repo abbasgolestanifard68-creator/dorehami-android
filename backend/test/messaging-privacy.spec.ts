@@ -143,3 +143,60 @@ test("messaging privacy updates serialize on the account row and save both setti
   assert.ok(statements[0].includes("FOR UPDATE"));
   assert.ok(statements[1].includes("INSERT INTO user_privacy_settings"));
 });
+
+test("direct/private messages bypass the group-only word filter", async () => {
+  const statements: string[] = [];
+  let filterCalled = false;
+  const handler: QueryHandler = async (sql) => {
+    statements.push(sql);
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("AS restricted")) return { rows: [{ restricted: false }], rowCount: 1 };
+    if (sql.includes("SELECT conversation.kind")) return { rows: [{ kind: "direct" }], rowCount: 1 };
+    if (sql.includes("SELECT user_id FROM conversation_members")) return { rows: [{ user_id: "recipient" }], rowCount: 1 };
+    if (sql.includes("WHERE id = ANY($1::uuid[])")) return { rows: [{ id: "sender" }, { id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT direct_message_visibility")) return { rows: [{ direct_message_visibility: "everyone" }], rowCount: 1 };
+    if (sql.includes("INSERT INTO chat_messages")) return { rows: [{ id: "message-1", sender_user_id: "sender", body: "سلام", created_at: new Date() }], rowCount: 1 };
+    if (sql.includes("UPDATE conversations")) return { rows: [], rowCount: 1 };
+    throw new Error("Unexpected query: " + sql);
+  };
+  const database = {
+    transaction: async (work: (client: { query: QueryHandler }) => Promise<unknown>) => work({ query: handler }),
+  } as unknown as DatabaseService;
+  const wordFilter = { assertAllowed: async () => { filterCalled = true; } };
+  const service = new MessagingService(database, wordFilter as unknown as GroupWordFilterService);
+  await service.sendMessage("sender", "conversation-1", {
+    clientMessageId: "a7b5fca0-5d1b-4e31-b49d-9c2a08a2f5c2",
+    text: "سلام",
+  });
+  assert.equal(filterCalled, false);
+  assert.ok(statements.some((sql) => sql.includes("INSERT INTO chat_messages")));
+});
+
+test("group messages invoke the configured word filter before insertion", async () => {
+  const statements: string[] = [];
+  let filterCalled = false;
+  const handler: QueryHandler = async (sql) => {
+    statements.push(sql);
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("AS restricted")) return { rows: [{ restricted: false }], rowCount: 1 };
+    if (sql.includes("SELECT conversation.kind")) return { rows: [{ kind: "group" }], rowCount: 1 };
+    throw new Error("Unexpected query: " + sql);
+  };
+  const database = {
+    transaction: async (work: (client: { query: QueryHandler }) => Promise<unknown>) => work({ query: handler }),
+  } as unknown as DatabaseService;
+  const wordFilter = {
+    assertAllowed: async () => {
+      filterCalled = true;
+      throw new Error("GROUP_MESSAGE_CONTAINS_BLOCKED_TERM");
+    },
+  };
+  const service = new MessagingService(database, wordFilter as unknown as GroupWordFilterService);
+  await assert.rejects(() => service.sendMessage("sender", "group-1", {
+    clientMessageId: "a7b5fca0-5d1b-4e31-b49d-9c2a08a2f5c2",
+    text: "متن گروه",
+  }));
+  assert.equal(filterCalled, true);
+  assert.equal(statements.some((sql) => sql.includes("INSERT INTO chat_messages")), false);
+});
