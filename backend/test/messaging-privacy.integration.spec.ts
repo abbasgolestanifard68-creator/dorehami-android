@@ -20,14 +20,17 @@ test("messaging and call privacy default to everyone and can be changed", {
 
     await client.query("INSERT INTO user_privacy_settings (user_id) VALUES ($1)", [userId]);
     const defaults = await client.query(
-      "SELECT direct_message_visibility, call_visibility FROM user_privacy_settings WHERE user_id=$1",
+      "SELECT direct_message_visibility, call_visibility, online_status_visibility, instagram_visibility, story_viewer_list_visibility FROM user_privacy_settings WHERE user_id=$1",
       [userId],
     );
     assert.equal(defaults.rows[0].direct_message_visibility, "everyone");
     assert.equal(defaults.rows[0].call_visibility, "everyone");
+    assert.equal(defaults.rows[0].online_status_visibility, "everyone");
+    assert.equal(defaults.rows[0].instagram_visibility, "everyone");
+    assert.equal(defaults.rows[0].story_viewer_list_visibility, "everyone");
 
     await client.query(
-      "UPDATE user_privacy_settings SET direct_message_visibility='friends_only', call_visibility='nobody' WHERE user_id=$1",
+      "UPDATE user_privacy_settings SET direct_message_visibility='friends_only', call_visibility='nobody', online_status_visibility='friends_only', instagram_visibility='nobody', story_viewer_list_visibility='friends_only' WHERE user_id=$1",
       [userId],
     );
     const changed = await client.query(
@@ -36,6 +39,9 @@ test("messaging and call privacy default to everyone and can be changed", {
     );
     assert.equal(changed.rows[0].direct_message_visibility, "friends_only");
     assert.equal(changed.rows[0].call_visibility, "nobody");
+    assert.equal(changed.rows[0].online_status_visibility, "friends_only");
+    assert.equal(changed.rows[0].instagram_visibility, "nobody");
+    assert.equal(changed.rows[0].story_viewer_list_visibility, "friends_only");
   } finally {
     await client.query("ROLLBACK");
     client.release();
