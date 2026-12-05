@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -37,7 +38,7 @@ fun HomeScreen(
     onRemoveBiometric:()->Unit,
     onLogout:()->Unit,
 ) {
-    var tab by remember { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var open by remember { mutableStateOf<Conversation?>(null) }
     var refresh by remember { mutableStateOf(0) }
     var confirmBiometricRemoval by remember { mutableStateOf(false) }
