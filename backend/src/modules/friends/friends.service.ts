@@ -133,14 +133,31 @@ export class FriendsService {
       if (setting === "friends_of_friends") {
         const commonFriend = await client.query(
           `SELECT 1
-           FROM friendship_requests a
-           JOIN friendship_requests b
-             ON b.status = 'accepted'
-            AND (b.requester_user_id = CASE WHEN a.requester_user_id = $1 THEN a.addressee_user_id ELSE a.requester_user_id END
-              OR b.addressee_user_id = CASE WHEN a.requester_user_id = $1 THEN a.addressee_user_id ELSE a.requester_user_id END)
-           WHERE a.status = 'accepted'
-             AND (a.requester_user_id = $1 OR a.addressee_user_id = $1)
-             AND (b.requester_user_id = $2 OR b.addressee_user_id = $2)
+           FROM friendship_requests sender_edge
+           JOIN friendship_requests target_edge
+             ON target_edge.status = 'accepted'
+            AND (
+              (target_edge.requester_user_id = $2 AND target_edge.addressee_user_id =
+                CASE WHEN sender_edge.requester_user_id = $1 THEN sender_edge.addressee_user_id ELSE sender_edge.requester_user_id END)
+              OR
+              (target_edge.addressee_user_id = $2 AND target_edge.requester_user_id =
+                CASE WHEN sender_edge.requester_user_id = $1 THEN sender_edge.addressee_user_id ELSE sender_edge.requester_user_id END)
+            )
+           WHERE sender_edge.status = 'accepted'
+             AND (sender_edge.requester_user_id = $1 OR sender_edge.addressee_user_id = $1)
+             AND NOT EXISTS (
+               SELECT 1 FROM user_blocks blocked_edge
+               WHERE (blocked_edge.blocker_user_id = $1 AND blocked_edge.blocked_user_id =
+                 CASE WHEN sender_edge.requester_user_id = $1 THEN sender_edge.addressee_user_id ELSE sender_edge.requester_user_id END)
+                  OR (blocked_edge.blocker_user_id =
+                 CASE WHEN sender_edge.requester_user_id = $1 THEN sender_edge.addressee_user_id ELSE sender_edge.requester_user_id END
+                 AND blocked_edge.blocked_user_id = $1)
+                  OR (blocked_edge.blocker_user_id = $2 AND blocked_edge.blocked_user_id =
+                 CASE WHEN sender_edge.requester_user_id = $1 THEN sender_edge.addressee_user_id ELSE sender_edge.requester_user_id END)
+                  OR (blocked_edge.blocker_user_id =
+                 CASE WHEN sender_edge.requester_user_id = $1 THEN sender_edge.addressee_user_id ELSE sender_edge.requester_user_id END
+                 AND blocked_edge.blocked_user_id = $2)
+             )
            LIMIT 1`,
           [userId, targetId],
         );
@@ -240,15 +257,18 @@ export class FriendsService {
 
   async removeFriend(userId: string, friendId: string) {
     if (userId === friendId) throw new BadRequestException({ code: "INVALID_USER" });
-    const result = await this.db.transaction((client) => client.query(
-      `UPDATE friendship_requests
-       SET status = 'removed', updated_at = now()
-       WHERE status = 'accepted'
-         AND LEAST(requester_user_id, addressee_user_id) = LEAST($1::uuid, $2::uuid)
-         AND GREATEST(requester_user_id, addressee_user_id) = GREATEST($1::uuid, $2::uuid)
-       RETURNING id`,
-      [userId, friendId],
-    ));
+    const result = await this.db.transaction(async (client) => {
+      await this.lockPair(client, userId, friendId);
+      return client.query(
+        `UPDATE friendship_requests
+         SET status = 'removed', updated_at = now()
+         WHERE status = 'accepted'
+           AND LEAST(requester_user_id, addressee_user_id) = LEAST($1::uuid, $2::uuid)
+           AND GREATEST(requester_user_id, addressee_user_id) = GREATEST($1::uuid, $2::uuid)
+         RETURNING id`,
+        [userId, friendId],
+      );
+    });
     if (!result.rowCount) throw new NotFoundException({ code: "FRIEND_NOT_FOUND" });
     return { status: "friend_removed" as const };
   }
