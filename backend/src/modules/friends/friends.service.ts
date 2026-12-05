@@ -195,18 +195,28 @@ export class FriendsService {
     action: "accept" | "reject" | "cancel",
   ) {
     return this.db.transaction(async (client) => {
-      const result = await client.query<FriendshipRow>(
+      // Read the pair first, acquire the same pair lock as send/block, then lock the row.
+      // This consistent lock order prevents accept-vs-block deadlocks.
+      const snapshot = await client.query<FriendshipRow>(
+        "SELECT id, requester_user_id, addressee_user_id, status FROM friendship_requests WHERE id = $1",
+        [requestId],
+      );
+      const initial = snapshot.rows[0];
+      if (!initial || initial.status !== "pending") throw new NotFoundException({ code: "REQUEST_NOT_FOUND" });
+      const expectedActor = action === "cancel" ? initial.requester_user_id : initial.addressee_user_id;
+      if (expectedActor !== userId) throw new NotFoundException({ code: "REQUEST_NOT_FOUND" });
+
+      await this.lockPair(client, initial.requester_user_id, initial.addressee_user_id);
+      const locked = await client.query<FriendshipRow>(
         "SELECT id, requester_user_id, addressee_user_id, status FROM friendship_requests WHERE id = $1 FOR UPDATE",
         [requestId],
       );
-      const row = result.rows[0];
+      const row = locked.rows[0];
       if (!row || row.status !== "pending") throw new NotFoundException({ code: "REQUEST_NOT_FOUND" });
-
-      const expectedActor = action === "cancel" ? row.requester_user_id : row.addressee_user_id;
-      if (expectedActor !== userId) throw new NotFoundException({ code: "REQUEST_NOT_FOUND" });
+      const lockedActor = action === "cancel" ? row.requester_user_id : row.addressee_user_id;
+      if (lockedActor !== userId) throw new NotFoundException({ code: "REQUEST_NOT_FOUND" });
 
       if (action === "accept") {
-        await this.lockPair(client, row.requester_user_id, row.addressee_user_id);
         const blocked = await client.query(
           `SELECT 1 FROM user_blocks
            WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
