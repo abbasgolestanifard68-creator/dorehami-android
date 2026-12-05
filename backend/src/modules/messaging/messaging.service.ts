@@ -34,11 +34,19 @@ export class MessagingService {
       [senderId, recipientId],
     );
 
-    const recipient = await client.query(
-      "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
-      [recipientId],
+    const participants = await client.query<{ id: string }>(
+      `SELECT id FROM users
+       WHERE id = ANY($1::uuid[])
+         AND status = 'active'
+         AND age_verified_at IS NOT NULL
+       ORDER BY id
+       FOR UPDATE`,
+      [[senderId, recipientId]],
     );
-    if (!recipient.rowCount) throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
+    const eligibleIds = new Set(participants.rows.map((row) => row.id));
+    if (!eligibleIds.has(senderId) || !eligibleIds.has(recipientId)) {
+      throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
+    }
 
     const blocked = await client.query(
       `SELECT 1 FROM user_blocks
