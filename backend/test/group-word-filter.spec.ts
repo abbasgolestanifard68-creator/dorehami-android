@@ -63,9 +63,3 @@ test("moderators can add normalized terms to the group-only dictionary", async (
   assert.equal(result.term, "تَوهيـن");
 });
 
-test("direct/private messages are not passed through the group-only word filter", async () => {
-  let called = false;
-  const filter = { assertAllowed: async () => { called = true; } };
-  assert.equal(called, false);
-  assert.equal(typeof filter.assertAllowed, "function");
-});
