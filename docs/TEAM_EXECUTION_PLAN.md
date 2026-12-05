@@ -1,6 +1,9 @@
 # برنامه اجرای موازی تیم دورهمی
 
-تاریخ: 2026-11-30
+تاریخ ایجاد: 2026-11-30
+وضعیت بازبینی: 2026-12-05
+
+> این سند از ابتدا یک برنامه تقسیم کار بود. تصمیم‌های اولیه OTP و موانع اولیه CI در ادامه با وضعیت فعلی جایگزین شده‌اند: username/password + بیومتریک اختیاری، CI سبز و API دوستان در main؛ پیام‌رسانی و رسانه هنوز در backend main پیاده‌سازی نشده‌اند.
 
 این سند صرفاً ساختار اجرایی و تقسیم مسئولیت را اضافه می‌کند و هیچ نیازمندی یا تصمیم محصولی قبلی را حذف یا جایگزین نمی‌کند.
 
@@ -17,7 +20,7 @@
 
 | نقش | محدوده مالکیت | خروجی قابل تحویل | Issue |
 |---|---|---|---|
-| Backend | NestJS، API، OTP، session، OpenAPI | اسکلت Backend و قرارداد API منطبق با OTP | #5 |
+| Backend | NestJS، API، username/password، device biometrics، session، friends و OpenAPI | احراز هویت و API دوستان در main؛ پیام‌رسانی/رسانه در صف پیاده‌سازی | #5 |
 | Database | PostgreSQL/PostGIS، ERD، migrations، indexes | ERD و migrationهای آزمون‌پذیر | #6 |
 | Security | threat model، auth controls، RBAC، abuse prevention | threat model و security checklist | #7 |
 | Realtime | WebSocket، event protocol، Redis، offline/retry | قرارداد رویداد و تست reconnect/idempotency | #8 |
@@ -33,7 +36,7 @@
 ## ترتیب اجرا و وابستگی‌ها
 1. Android/DevOps: رفع مانع ساخت و CI؛ موازی با طراحی Backend.
 2. Database و Security: ERD و threat model اولیه؛ بازبینی مشترک با Backend.
-3. Backend: قرارداد OTP و session پس از توافق روی مدل داده و کنترل‌های امنیتی.
+3. Backend: تکمیل username/password، device biometric، session و API دوستان؛ این پایه در main ادغام شده است. OTP مسیر legacy غیرفعال است.
 4. Realtime: قرارداد پیام و event پس از تثبیت هویت کاربر، session و مدل conversation/message.
 5. QA: تست قراردادها و migrationها از ابتدای توسعه؛ نه فقط انتهای پروژه.
 6. Integration: اتصال Android به API واقعی، سپس حذف Fake repository فقط پس از اثبات end-to-end.
@@ -57,19 +60,20 @@
 6. وضعیت واقعی آن به‌درستی به‌صورت طراحی، پیاده‌سازی، تست یا عملیاتی گزارش شود.
 
 ## موانع شناخته‌شده در آغاز
-- Gradle Wrapper در `main` پیدا نشد.
-- اولین APK موفق CI هنوز تأیید نشده است.
-- قرارداد فعلی `docs/API_CONTRACT.md` بر مبنای password است و باید با تصمیم OTP همسو شود.
-- Chat UI از FakeChatRepository استفاده می‌کند.
-- Backend عملیاتی و دیتابیس production تأیید نشده‌اند.
-- PR #3 فقط CI/README را تغییر می‌دهد و Draft است؛ تا CI و review موفق نشود merge نشود.
+- Android CI شامل unit tests و ساخت APK Debug سبز است؛ این خروجی Release امضاشده نیست.
+- NestJS Backend CI شامل migration-from-empty، اجرای دوباره migrationها، typecheck، تست و build سبز است.
+- main شامل auth/session و friends/privacy است؛ ماژول conversations/messages، media/stories، calls، maps، payments و admin در backend main وجود ندارد.
+- Chat UI از FakeChatRepository استفاده می‌کند و `USE_FAKE_CHAT=true` است.
+- `USE_FRIENDS_API=false` باقی می‌ماند تا HTTPS Staging و E2E موفق شوند.
+- Staging/Production و دیتابیس زنده provision نشده‌اند؛ هیچ migration زنده یا Production deployment انجام نشده است.
+- تست فیزیکی بیومتریک، بازیابی حساب و بازبینی مستقل امنیتی باقی است.
 
 ## معیار موفقیت فاز اول
 - CI سبز و APK debug قابل دریافت.
-- قرارداد OTP و session تصویب فنی شده.
-- schema اولیه و threat model آماده.
-- Backend محلی با PostgreSQL و Redis قابل اجرا.
-- اولین مسیر end-to-end: OTP آزمایشی کنترل‌شده → دریافت session → نمایش صفحه اصلی.
+- قرارداد username/password، device biometric و session تصویب شده و پایه آن در main است.
+- migrationهای identity و friends در CI از دیتابیس خالی و اجرای دوباره عبور می‌کنند.
+- Backend محلی با PostgreSQL و Redis قابل build/test است.
+- مسیر end-to-end واقعی به HTTPS Staging و دیتابیس ایزوله نیاز دارد؛ هنوز اجرا نشده است.
 - هیچ‌یک از این موارد تا زمان اجرای تست و مشاهده شواهد «عملیاتی» اعلام نشود.
 
 
