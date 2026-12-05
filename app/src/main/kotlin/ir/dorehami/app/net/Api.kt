@@ -32,7 +32,10 @@ object Api {
             val text = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
             val json = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
             if (status in 200..299) ApiResult.Ok(json)
-            else ApiResult.Fail(json.optString("code", "error"), json.optString("message", "خطایی رخ داد."), status)
+            else {
+                val error = json.optJSONObject("error") ?: json
+                ApiResult.Fail(error.optString("code", "error"), error.optString("message", "خطایی رخ داد."), status)
+            }
         } catch (e: Exception) {
             ApiResult.Fail("network", "اتصال به سرور برقرار نشد.")
         }
@@ -45,12 +48,14 @@ object Api {
         return if (refresh(store)) post(path, body, store.accessToken) else first
     }
 
-    /** فرض: POST /v1/auth/refresh با {"refreshToken"} و پاسخی هم‌شکل ورود. باید با بک‌اند تأیید شود. */
+    /** Refresh token rotation against the versioned NestJS authentication API. */
     private suspend fun refresh(store: SessionStore): Boolean = refreshLock.withLock {
         val rt = store.refreshToken ?: return false
-        val r = post("/auth/refresh", JSONObject().put("refreshToken", rt))
-        val t = (r as? ApiResult.Ok)?.json?.optJSONObject("tokens") ?: return false
-        store.updateTokens(t.getString("accessToken"), t.optString("refreshToken", rt))
+        val r = post("/auth/session/refresh", JSONObject().put("refreshToken", rt))
+        val json = (r as? ApiResult.Ok)?.json ?: return false
+        val access = json.optString("accessToken").takeIf { it.isNotBlank() } ?: return false
+        val refresh = json.optString("refreshToken").takeIf { it.isNotBlank() } ?: return false
+        store.updateTokens(access, refresh)
         true
     }
 }

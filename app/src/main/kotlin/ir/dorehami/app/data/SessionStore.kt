@@ -1,6 +1,7 @@
 package ir.dorehami.app.data
 
 import android.content.Context
+import java.util.UUID
 
 /** ذخیرهٔ نشست در حافظهٔ خصوصی اپ؛ توکن‌ها با کلید Keystore رمزنگاری می‌شوند. */
 class SessionStore(context: Context) {
@@ -27,6 +28,11 @@ class SessionStore(context: Context) {
         get() = p.getString("name", null)
         private set(v) { p.edit().putString("name", v).apply() }
 
+    val installationId: String
+        get() = p.getString("installation_id", null) ?: UUID.randomUUID().toString().also {
+            p.edit().putString("installation_id", it).apply()
+        }
+
     val loggedIn get() = refreshToken != null
 
     fun save(access: String, refresh: String, name: String) {
@@ -35,5 +41,6 @@ class SessionStore(context: Context) {
     fun updateTokens(access: String, refresh: String) {
         accessToken = access; refreshToken = refresh
     }
-    fun clear() { p.edit().clear().apply() }
+    /** Clears credentials but preserves the installation identity used for device binding. */
+    fun clear() { p.edit().remove("at2").remove("rt2").remove("name").remove("at").remove("rt").apply() }
 }
