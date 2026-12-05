@@ -1,5 +1,6 @@
 package ir.dorehami.app
 
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
@@ -32,35 +33,44 @@ class MainActivity : FragmentActivity() {
         val store = SessionStore(applicationContext)
         val demoRepo = FakeChatRepository()
         val chatRepo: ChatRepository = if (Config.USE_FAKE_CHAT) demoRepo else ApiChatRepository(store)
+        val isDebug = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         setContent {
             DorehamiTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                             var screen by remember { mutableStateOf(if (store.loggedIn) "home" else "login") }
+                            var demo by remember { mutableStateOf(false) }
                             var biometricCredentialEnabled by remember { mutableStateOf(DeviceKeyManager().hasKey()) }
                             val expired by store.sessionExpired.collectAsState()
                             LaunchedEffect(expired) {
                                 if (expired) {
+                                    demo = false
                                     screen = "login"
                                     store.sessionExpired.value = false
                                 }
                             }
                             val done: (String, String, String) -> Unit = { access, refresh, name ->
+                                demo = false
                                 store.save(access, refresh, name)
                                 biometricCredentialEnabled = DeviceKeyManager().hasKey()
                                 screen = "home"
                             }
                             when (screen) {
-                                "login" -> LoginScreen(done, store.installationId) { screen = "register" }
+                                "login" -> LoginScreen(
+                                    onLoggedIn = done,
+                                    installationId = store.installationId,
+                                    onRegister = { screen = "register" },
+                                    onDemo = if (isDebug) ({ demo = true; screen = "home" }) else null,
+                                )
                                 "register" -> RegisterScreen(store.installationId) { screen = "login" }
                                 else -> {
                                     val scope = rememberCoroutineScope()
                                     HomeScreen(
-                                        name = store.displayName ?: "",
-                                        repo = chatRepo,
+                                        name = if (demo) "کاربر آزمایشی" else (store.displayName ?: ""),
+                                        repo = if (demo) demoRepo else chatRepo,
                                         store = store,
-                                        hasBiometricCredential = biometricCredentialEnabled,
+                                        hasBiometricCredential = !demo && biometricCredentialEnabled,
                                         onRemoveBiometric = {
                                             scope.launch {
                                                 when (val result = Api.postAuthed(
@@ -78,18 +88,23 @@ class MainActivity : FragmentActivity() {
                                             }
                                         },
                                         onLogout = {
-                                            scope.launch {
-                                                when (val result = Api.postAuthed("/auth/session/logout", JSONObject(), store)) {
-                                                    is ApiResult.Ok -> {
-                                                        store.clear()
-                                                        screen = "login"
-                                                    }
-                                                    is ApiResult.Fail -> {
-                                                        if (result.status == 401) {
+                                            if (demo) {
+                                                demo = false
+                                                screen = "login"
+                                            } else {
+                                                scope.launch {
+                                                    when (val result = Api.postAuthed("/auth/session/logout", JSONObject(), store)) {
+                                                        is ApiResult.Ok -> {
                                                             store.clear()
                                                             screen = "login"
-                                                        } else {
-                                                            Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                                                        }
+                                                        is ApiResult.Fail -> {
+                                                            if (result.status == 401) {
+                                                                store.clear()
+                                                                screen = "login"
+                                                            } else {
+                                                                Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                                                            }
                                                         }
                                                     }
                                                 }
