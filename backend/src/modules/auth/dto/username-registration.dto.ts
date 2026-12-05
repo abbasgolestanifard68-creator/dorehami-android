@@ -1,7 +1,29 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { Equals, IsBoolean, IsDateString, IsString, Length, Matches } from "class-validator";
+import { Equals, IsBoolean, IsDateString, IsIn, IsOptional, IsString, Length, Matches } from "class-validator";
 
 export class UsernameRegistrationDto {
+  @ApiProperty({ minLength: 1, maxLength: 80 })
+  @IsString()
+  @Length(1, 80)
+  firstName!: string;
+
+  @ApiProperty({ minLength: 1, maxLength: 80 })
+  @IsString()
+  @Length(1, 80)
+  lastName!: string;
+
+  @ApiProperty({ enum: ["male", "female"], required: false })
+  @IsOptional()
+  @IsIn(["male", "female"])
+  gender?: "male" | "female";
+
+  @ApiProperty({ minLength: 1, maxLength: 30, required: false })
+  @IsOptional()
+  @IsString()
+  @Length(1, 30)
+  @Matches(/^[A-Za-z0-9._]+$/)
+  instagramId?: string;
+
   @ApiProperty({ minLength: 3, maxLength: 30, example: "dorehami_user" })
   @IsString()
   @Length(3, 30)
