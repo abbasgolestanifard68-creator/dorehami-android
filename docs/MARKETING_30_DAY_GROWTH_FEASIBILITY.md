@@ -8,7 +8,7 @@
 
 ## 1. Executive decision
 
-Treat 500,000 verified registrations in 30 days as an owner-directed stretch target, not a forecast. Using a 180-day planning window, the average pace is approximately 2,778 verified registrations/day, 116/hour, or 1.93/minute. Actual monthly pacing should account for launch ramp-up and measured channel capacity. A credible go/no-go decision requires measured funnel conversion, channel supply, creator inventory, available budget, app distribution, registration and authentication throughput, support/moderation capacity and retention quality.
+Treat 500,000 verified registrations over the first six months as an owner-directed planning target, not a guaranteed forecast. Using a 180-day planning window, the average pace is approximately 2,778 verified registrations/day, 116/hour, or 1.93/minute. Actual monthly pacing should account for launch ramp-up and measured channel capacity. A credible go/no-go decision requires measured funnel conversion, channel supply, creator inventory, available budget, app distribution, registration and authentication throughput, support/moderation capacity and retention quality.
 
 No public launch, Instagram account creation, publishing, influencer outreach, booking, contract, purchase or ad spend is authorized by this planning document. Each requires explicit owner approval.
 
@@ -200,7 +200,7 @@ The above are assigned role responsibilities, not proof that the agents have run
 
 ## 13. Owner decisions required before public launch
 
-1. Confirm campaign start date; the 30-day clock is not assumed to have started.
+1. Confirm campaign start date; the six-month campaign window is not assumed to have started.
 2. Approve public Instagram account creation and handle.
 3. Approve exact brand copy and map-offer terms.
 4. Approve creator outreach and the pilot shortlist.
