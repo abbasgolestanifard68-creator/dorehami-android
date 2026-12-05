@@ -30,6 +30,7 @@ export class FriendsController {
     return this.friends.listBlockedUsers(this.user(request));
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Patch("friends/privacy")
   updatePrivacy(
     @Req() request: AuthenticatedRequest,
@@ -80,6 +81,7 @@ export class FriendsController {
     return this.friends.cancelRequest(this.user(request), id);
   }
 
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Delete("friends/:userId")
   remove(@Req() request: AuthenticatedRequest, @Param("userId", new ParseUUIDPipe()) userId: string) {
     return this.friends.removeFriend(this.user(request), userId);
@@ -91,6 +93,7 @@ export class FriendsController {
     return this.friends.blockUser(this.user(request), userId);
   }
 
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Delete("users/:userId/block")
   unblock(@Req() request: AuthenticatedRequest, @Param("userId", new ParseUUIDPipe()) userId: string) {
     return this.friends.unblockUser(this.user(request), userId);
