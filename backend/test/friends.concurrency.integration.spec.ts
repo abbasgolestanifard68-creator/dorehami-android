@@ -37,7 +37,7 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
         );
         const users = new Map(inserted.rows.map((row) => [row.username, row]));
         userIds = inserted.rows.map((row) => row.id);
-        assert.equal(userIds.length, 9);
+        assert.equal(userIds.length, 11);
     
         if (!database) {
           const config = {
