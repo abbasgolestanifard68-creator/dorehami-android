@@ -7,6 +7,7 @@ import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { SendFriendRequestDto } from "./dto/send-friend-request.dto";
 import { UpdateFriendPrivacyDto } from "./dto/update-friend-privacy.dto";
+import { UpdateMessagingPrivacyDto } from "./dto/update-messaging-privacy.dto";
 import { FriendsService } from "./friends.service";
 
 @ApiTags("Friends")
@@ -23,6 +24,24 @@ export class FriendsController {
   @Get("friends/privacy")
   getPrivacy(@Req() request: AuthenticatedRequest) {
     return this.friends.getFriendRequestVisibility(this.user(request));
+  }
+
+  @Get("users/privacy/messaging")
+  getMessagingPrivacy(@Req() request: AuthenticatedRequest) {
+    return this.friends.getMessagingVisibility(this.user(request));
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Patch("users/privacy/messaging")
+  updateMessagingPrivacy(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })) body: UpdateMessagingPrivacyDto,
+  ) {
+    return this.friends.setMessagingVisibility(
+      this.user(request),
+      body.directMessageVisibility,
+      body.callVisibility,
+    );
   }
 
   @Get("users/blocked")
