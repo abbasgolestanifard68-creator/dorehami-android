@@ -288,7 +288,7 @@ Base path: `/v1` و همه مسیرها نیازمند Bearer access token مع�
   {"kind":"group","title":"دوستان","usernames":["user_a","user_b"]}
   ```
   شناسه کاربر جاری به‌صورت خودکار عضو گفتگو می‌شود. در گفت‌وگوی مستقیم دقیقاً یک کاربر دیگر و در گروه حداکثر ۹۹ عضو دیگر مجاز است.
-- `GET /conversations` — فهرست گفتگوهای کاربر عضو.
+- `GET /conversations` — فهرست گفتگوهای کاربر عضو؛ هر مورد شامل `kind` با مقدار `direct` یا `group` است تا کلاینت بتواند تب‌های چت خصوصی و گروه‌ها را جدا نمایش دهد.
 - `GET /conversations/:id/messages?before=ISO-8601&limit=50` — دریافت پیام‌ها؛ حد limit در سرور ۱۰۰ است و مشاهده پیام‌ها زمان آخرین خواندن را به‌روزرسانی می‌کند.
 - `POST /conversations/:id/messages`
   ```json
@@ -301,6 +301,7 @@ Base path: `/v1` و همه مسیرها نیازمند Bearer access token مع�
 - نسخه فعلی فقط پیام متنی دارد؛ رسانه، رسید تحویل/خواندن، WebSocket پیام‌رسانی، حذف/ویرایش و فیلتر واژگان گروهی در این مرحله عملیاتی نیستند.
 - Repository اندروید برای API واقعی اضافه شده و در MainActivity پشت feature flag قرار دارد؛ مقدار `Config.USE_FAKE_CHAT` فعلاً `true` است تا سرور HTTPS و دیتابیس آماده و تست end-to-end انجام شود.
 - محدودیت پیام‌رسانی با advisory lock مشترک با تصمیم moderation در همان تراکنش بررسی می‌شود؛ آزمون رقابتی و end-to-end پیش از ادعای آمادگی production الزامی است.
+- ماندگاری پیام‌های گروهی: ۲۴ ساعت از زمان ارسال. API فهرست/خواندن پیام، پیام‌های گروهی قدیمی‌تر از ۲۴ ساعت را نمایش نمی‌دهد و worker پس‌زمینه آن‌ها را در batchهای حداکثر ۵۰۰تایی حذف می‌کند. این سیاست فقط برای گروه‌هاست و سیاست چت خصوصی را تغییر نمی‌دهد. رسانه‌های گروهی نیز باید با TTL برابر ۲۴ ساعت از زمان ارسال/ایجاد پیام تنظیم شوند؛ API رسانه هنوز در دست توسعه است.
 - گفت‌وگوی زنده پشتیبانی از SSE در مسیرهای `GET /support/tickets/:id/stream` و `GET /staff/support/tickets/:id/stream` استفاده می‌کند. نسخه آزمایشی هر ۲ ثانیه PostgreSQL را poll می‌کند؛ برای بار بالا باید به pub/sub منتقل شود.
 - مدارک گزارش از migrationهای `012_report_evidence.sql`، `013_report_evidence_scanning.sql` و `014_report_evidence_versioning.sql` برای ذخیره metadata، قرنطینه، retry اسکن و وضعیت clean/rejected استفاده می‌کنند. Storage و ClamAV باید در محیط واقعی provision و آزمایش شوند.
 
