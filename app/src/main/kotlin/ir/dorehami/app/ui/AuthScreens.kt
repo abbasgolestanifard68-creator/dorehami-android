@@ -51,7 +51,8 @@ private fun errorText(f: ApiResult.Fail): String = when (f.code) {
     "SESSION_ALREADY_ACTIVE" -> "این حساب در دستگاه دیگری نشست فعال دارد. ابتدا از آن دستگاه خارج شوید."
     "RATE_LIMITED" -> "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
     "TERMS_ACCEPTANCE_REQUIRED" -> "برای ساخت حساب، پذیرش قوانین و مقررات نسخه جاری الزامی است."
-    "OTP_PROVIDER_NOT_CONFIGURED" -> "ثبت‌نام تا فعال‌شدن روش امن تأیید شماره تلفن موقتاً غیرفعال است."
+    "USERNAME_UNAVAILABLE" -> "این نام کاربری قبلاً انتخاب شده است."
+    "INSTAGRAM_ID_UNAVAILABLE" -> "این آیدی اینستاگرام قبلاً ثبت شده است."
     else -> f.message
 }
 
