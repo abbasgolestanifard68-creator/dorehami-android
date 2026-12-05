@@ -189,13 +189,14 @@ export class AuthService {
     context: { ipAddress: string | null; userAgent: string | null },
   ) {
     const username = input.username.toLowerCase();
-    const userId = await this.database.transaction(async (client) => {
-      const result = await client.query<{ id: string }>(
-        "SELECT id FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL",
+    const account = await this.database.transaction(async (client) => {
+      const result = await client.query<{ id: string; first_name: string | null; last_name: string | null }>(
+        "SELECT id, first_name, last_name FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL",
         [username],
       );
-      return result.rows[0]?.id ?? null;
+      return result.rows[0] ?? null;
     });
+    const userId = account?.id ?? null;
 
     if (!userId) {
       await this.passwordHasher.verify(DUMMY_PASSWORD_HASH, input.password);
@@ -226,6 +227,8 @@ export class AuthService {
     return {
       status: 'authenticated' as const,
       username,
+      firstName: account?.first_name ?? "",
+      lastName: account?.last_name ?? "",
       sessionId: session.sessionId,
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
