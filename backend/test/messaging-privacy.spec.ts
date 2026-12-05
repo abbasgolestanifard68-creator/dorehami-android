@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MessagingService } from "../src/modules/messaging/messaging.service";
 import { FriendsService } from "../src/modules/friends/friends.service";
+import type { GroupWordFilterService } from "../src/modules/support-safety/group-word-filter.service";
 import type { DatabaseService } from "../src/modules/database/database.service";
 
 type QueryResult = { rows: any[]; rowCount: number };
@@ -12,7 +13,7 @@ function messagingService(handler: QueryHandler) {
     transaction: async (work: (client: { query: QueryHandler }) => Promise<unknown>) =>
       work({ query: handler }),
   } as unknown as DatabaseService;
-  return new MessagingService(database);
+  return new MessagingService(database, { assertAllowed: async () => undefined } as unknown as GroupWordFilterService);
 }
 
 function friendsService(handler: QueryHandler) {
