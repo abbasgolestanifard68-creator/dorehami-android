@@ -82,3 +82,43 @@ test("support agents cannot confirm or dismiss reports", async () => {
     (error: unknown) => typeof error === "object" && error !== null && "status" in error && error.status === 403,
   );
 });
+
+
+test("overturning an appeal takes the same target lock used by violation counting", async () => {
+  const statements: { sql: string; values?: unknown[] }[] = [];
+  const service = serviceWithQuery(async (sql, values) => {
+    statements.push({ sql, values });
+    if (sql.includes("SELECT role FROM support_staff")) {
+      return { rows: [{ role: "moderator" }], rowCount: 1 };
+    }
+    if (sql.includes("FROM moderation_appeals a JOIN moderation_decisions")) {
+      return {
+        rows: [{
+          id: "appeal-1",
+          decision_id: "decision-1",
+          appellant_user_id: "user-1",
+          report_id: "report-1",
+          moderator_user_id: "original-moderator",
+          reported_user_id: "target-user",
+        }],
+        rowCount: 1,
+      };
+    }
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("UPDATE moderation_appeals SET status")) return { rows: [], rowCount: 1 };
+    if (sql.includes("UPDATE user_reports SET status")) return { rows: [], rowCount: 1 };
+    if (sql.includes("UPDATE user_safety_restrictions SET ends_at")) return { rows: [], rowCount: 1 };
+    throw new Error("Unexpected query: " + sql);
+  });
+
+  const result = await service.decideAppeal("reviewing-moderator", "appeal-1", {
+    outcome: "overturned",
+    reason: "بازبینی مستقل",
+  });
+
+  assert.deepEqual(result, { id: "appeal-1", status: "overturned" });
+  const lockIndex = statements.findIndex((entry) => entry.sql.includes("pg_advisory_xact_lock"));
+  const appealUpdateIndex = statements.findIndex((entry) => entry.sql.includes("UPDATE moderation_appeals SET status"));
+  assert.ok(lockIndex >= 0 && lockIndex < appealUpdateIndex);
+  assert.deepEqual(statements[lockIndex].values, ["target-user"]);
+});
