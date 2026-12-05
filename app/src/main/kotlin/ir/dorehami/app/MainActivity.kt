@@ -41,7 +41,7 @@ class MainActivity : FragmentActivity() {
                         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                             var screen by remember { mutableStateOf(if (store.loggedIn) "home" else "login") }
                             var demo by remember { mutableStateOf(false) }
-                            var biometricCredentialEnabled by remember { mutableStateOf(DeviceKeyManager().hasKey()) }
+                            var biometricCredentialEnabled by remember { mutableStateOf(DeviceKeyManager(store.accountUsername.orEmpty()).hasKey()) }
                             val expired by store.sessionExpired.collectAsState()
                             LaunchedEffect(expired) {
                                 if (expired) {
@@ -50,10 +50,10 @@ class MainActivity : FragmentActivity() {
                                     store.sessionExpired.value = false
                                 }
                             }
-                            val done: (String, String, String) -> Unit = { access, refresh, name ->
+                            val done: (String, String, String, String) -> Unit = { access, refresh, name, username ->
                                 demo = false
-                                store.save(access, refresh, name)
-                                biometricCredentialEnabled = DeviceKeyManager().hasKey()
+                                store.save(access, refresh, name, username)
+                                biometricCredentialEnabled = DeviceKeyManager(username).hasKey()
                                 screen = "home"
                             }
                             when (screen) {
@@ -79,7 +79,7 @@ class MainActivity : FragmentActivity() {
                                                     store,
                                                 )) {
                                                     is ApiResult.Ok -> {
-                                                        DeviceKeyManager().deleteKey()
+                                                        DeviceKeyManager(store.accountUsername.orEmpty()).deleteKey()
                                                         biometricCredentialEnabled = false
                                                         Toast.makeText(this@MainActivity, "ورود زیست‌سنجی این دستگاه حذف شد.", Toast.LENGTH_LONG).show()
                                                     }
