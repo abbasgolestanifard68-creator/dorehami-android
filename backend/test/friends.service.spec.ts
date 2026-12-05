@@ -152,3 +152,35 @@ test("blocked-user list is scoped to the authenticated blocker", async () => {
     blockedUsers: [{ id: "blocked-1", username: "blocked_user" }],
   });
 });
+
+
+test("unblocking serializes on the friendship pair lock", async () => {
+  const seen: string[] = [];
+  const service = serviceWithQuery(async (sql, values) => {
+    seen.push(sql);
+    if (sql.includes("pg_advisory_xact_lock")) {
+      assert.deepEqual(values, ["owner", "blocked"]);
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("DELETE FROM user_blocks")) {
+      return { rows: [{ blocked_user_id: "blocked" }], rowCount: 1 };
+    }
+    throw new Error("Unexpected query: " + sql);
+  });
+
+  assert.deepEqual(await service.unblockUser("owner", "blocked"), { status: "user_unblocked" });
+  assert.equal(seen.length, 2);
+  assert.ok(seen[0].includes("pg_advisory_xact_lock"));
+  assert.ok(seen[1].includes("DELETE FROM user_blocks"));
+});
+
+test("a user cannot unblock themselves", async () => {
+  const service = serviceWithQuery(async () => {
+    throw new Error("No database query should run");
+  });
+
+  await assert.rejects(
+    () => service.unblockUser("same-user", "same-user"),
+    (error: unknown) => typeof error === "object" && error !== null && "status" in error && error.status === 400,
+  );
+});
