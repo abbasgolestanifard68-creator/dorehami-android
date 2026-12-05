@@ -1,5 +1,7 @@
 package ir.dorehami.app.ui
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.util.Base64
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.Image
@@ -28,6 +30,12 @@ import ir.dorehami.app.net.ApiResult
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import ir.dorehami.app.util.Jalali
+
+private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}
 
 private data class PendingLogin(
     val accessToken: String,
@@ -76,7 +84,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
     var enrolling by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val activity = context as? FragmentActivity
+    val activity = context.findFragmentActivity()
     val keyManager = remember { DeviceKeyManager() }
     var deviceKeyReady by remember { mutableStateOf(keyManager.hasKey()) }
     val biometricAvailable = remember(activity) {
