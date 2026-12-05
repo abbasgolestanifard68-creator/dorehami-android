@@ -14,11 +14,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ir.dorehami.app.chat.ChatRepository
 import ir.dorehami.app.chat.Conversation
+import ir.dorehami.app.data.SessionStore
 
 @Composable
 fun HomeScreen(
     name: String,
     repo: ChatRepository,
+    store: SessionStore,
     hasBiometricCredential: Boolean,
     onRemoveBiometric: () -> Unit,
     onLogout: () -> Unit,
@@ -58,6 +60,17 @@ fun HomeScreen(
                     onClick = { tab = 1 },
                     icon = { Text("👤") },
                     label = { Text("پروفایل") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
+                )
+                NavigationBarItem(
+                    selected = tab == 2,
+                    onClick = { tab = 2 },
+                    icon = { Text("🛟") },
+                    label = { Text("پشتیبانی") },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -134,13 +147,15 @@ fun HomeScreen(
                     }
                     ChatListScreen(repo, refresh) { open = it }
                 }
-            } else {
+            } else if (tab == 1) {
                 ProfileContent(
                     name = name,
                     hasBiometricCredential = hasBiometricCredential,
                     onRemoveBiometric = { confirmBiometricRemoval = true },
                     onLogout = onLogout,
                 )
+            } else {
+                SupportSafetyScreen(store)
             }
         }
     }

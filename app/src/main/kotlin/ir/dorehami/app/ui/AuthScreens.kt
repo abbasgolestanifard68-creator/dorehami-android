@@ -42,7 +42,7 @@ private fun errorText(f: ApiResult.Fail): String = when (f.code) {
     "SESSION_ALREADY_ACTIVE" -> "این حساب در دستگاه دیگری نشست فعال دارد. ابتدا از آن دستگاه خارج شوید."
     "RATE_LIMITED" -> "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
     "TERMS_ACCEPTANCE_REQUIRED" -> "برای ساخت حساب، پذیرش قوانین و مقررات نسخه جاری الزامی است."
-    "OTP_PROVIDER_NOT_CONFIGURED" -> "ثبت‌نام تا فعال‌شدن روش امن تأیید شماره تلفن موقتاً غیرفعال است."
+    "OTP_PROVIDER_NOT_CONFIGURED", "OTP_VERIFICATION_NOT_CONFIGURED" -> "این مسیر قدیمی احراز هویت فعال نیست؛ از ثبت‌نام با نام کاربری و رمز عبور استفاده کنید."
     else -> f.message
 }
 

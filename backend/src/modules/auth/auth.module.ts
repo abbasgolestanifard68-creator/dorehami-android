@@ -10,5 +10,6 @@ import { DeviceCredentialService } from './device-credential.service';
 @Module({
   controllers: [AuthController],
   providers: [AuthService, PasswordLockoutService, PasswordHasherService, SessionService, AccessTokenGuard, DeviceCredentialService],
+  exports: [AccessTokenGuard],
 })
 export class AuthModule {}

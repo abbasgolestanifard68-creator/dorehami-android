@@ -73,15 +73,15 @@ test("readiness endpoint reflects PostgreSQL connectivity", async () => {
   }
 });
 
-test("password login rejects malformed input before database access", async () => {
+test("legacy phone password login is permanently disabled", async () => {
   const response = await request(app.getHttpServer())
     .post("/v1/auth/password/login")
     .send({ phone: "123", password: "short", installationId: "device-123456" })
-    .expect(400);
-  assert.equal(response.body.error.code, "VALIDATION_ERROR");
+    .expect(410);
+  assert.equal(response.body.error.code, "LEGACY_AUTH_DISABLED");
 });
 
-test("password setup rejects malformed or mismatched credentials at the HTTP boundary", async () => {
+test("legacy phone password setup is permanently disabled", async () => {
   const response = await request(app.getHttpServer())
     .post("/v1/auth/password/setup")
     .send({
@@ -90,6 +90,6 @@ test("password setup rejects malformed or mismatched credentials at the HTTP bou
       passwordConfirmation: "a-different-password",
       installationId: "device-123456",
     })
-    .expect(400);
-  assert.equal(response.body.error.code, "VALIDATION_ERROR");
+    .expect(410);
+  assert.equal(response.body.error.code, "LEGACY_AUTH_DISABLED");
 });

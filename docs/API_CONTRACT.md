@@ -1,8 +1,22 @@
 # قرارداد API دورهمی — نسخه 1
 
-وضعیت: قرارداد پیشنهادی برای پیاده‌سازی؛ تا زمان پیاده‌سازی و تست end-to-end، هیچ endpoint عملیاتی فرض نمی‌شود.
+> **وضعیت جاری (۱۴۰۵/۰۹/۱۴):** قرارداد احراز هویت فعال بر پایه نام کاربری یکتا + رمز عبور و ورود بیومتریک دستگاه است. شماره تلفن و OTP شرط ثبت‌نام یا ورود نیستند. مسیرهای OTP فعلاً پاسخ 503 می‌دهند و مسیرهای قدیمی `/auth/password/setup` و `/auth/password/login` با HTTP 410 غیرفعال شده‌اند. بخش‌های OTP و تلفنی پایین‌تر فقط تاریخچه/نیازمندی قدیمی‌اند و مبنای توسعه جدید نیستند.
+>
+> وضعیت اجرایی و اولویت‌های فنی در [برنامه آمادگی فنی](TECHNICAL_READINESS_PLAN_FA.md) ثبت شده است.
 
 Base URL: `{API_BASE}/v1`
+
+## مسیرهای احراز هویت فعال در کد
+
+- `POST /auth/register`: ثبت‌نام با `username`، `password`، `dateOfBirth`، `termsAccepted=true`، `termsVersion="1.0"` و `installationId`. سن ۱۸+ و پذیرش قوانین سمت سرور بررسی می‌شوند؛ شماره تلفن لازم نیست.
+- `POST /auth/username/login`: ورود با نام کاربری و رمز عبور.
+- `POST /auth/device-credentials/challenge` و `/register`: ثبت کلید عمومی دستگاه پس از ورود رمز و اثبات مالکیت کلید.
+- `POST /auth/device-login/challenge` و `/verify`: ورود با امضای چالش توسط کلید خصوصی محافظت‌شده در Android Keystore و احراز زیست‌سنجی محلی.
+- `POST /auth/device-credentials/revoke`: لغو اعتبارنامه بیومتریک نصب جاری.
+- `POST /auth/session/refresh`: چرخش refresh token.
+- `POST /auth/session/logout`: لغو نشست جاری با Bearer access token.
+- `POST /auth/otp/request` و `/verify`: فعلاً HTTP 503؛ سرویس OTP پیکربندی نشده و این مسیرها نشست ایجاد نمی‌کنند.
+- `POST /auth/password/setup` و `/password/login`: مسیرهای قدیمی مبتنی بر تلفن، HTTP 410 و غیرفعال.
 
 ## اصول عمومی
 
@@ -19,12 +33,11 @@ Base URL: `{API_BASE}/v1`
   }
   ```
 - تاریخ‌ها در API به ISO-8601 UTC؛ تاریخ تولد به صورت `YYYY-MM-DD`.
-- شماره تلفن در API به شکل E.164 و canonical: `+989123456789`. کلاینت می‌تواند ورودی فارسی/عربی را نرمال کند، اما اعتبارسنجی نهایی با سرور است.
 - شناسه‌های منابع opaque و غیرقابل حدس باشند.
 - endpointهای حساس rate limit داشته باشند؛ پاسخ‌ها نباید وجود/عدم وجود حساب را برای مهاجم افشا کنند.
 - همه endpointها باید OpenAPI داشته باشند و schema درخواست/پاسخ در تست قرارداد بررسی شود.
 
-## 1) احراز هویت OTP
+## 1) احراز هویت OTP (تاریخی و غیرفعال — برای توسعه جدید استفاده نشود)
 
 ### 1.1 درخواست کد
 
@@ -240,22 +253,76 @@ Base URL: `{API_BASE}/v1`
 - `NOT_FOUND`
 - `APP_UPDATE_REQUIRED`
 
-## 7) وضعیت کلاینت فعلی و شکاف‌ها
+## 7) وضعیت کلاینت و شکاف‌های واقعی
 
-در شاخه `main` کلاینت فعلی هنوز:
-- `POST /auth/login` با password را صدا می‌زند.
-- `POST /auth/register` با password و profile fields را صدا می‌زند.
-- `POST /auth/refresh` را با شکل پاسخ tokens فرض می‌کند.
-- هیچ flow تأیید OTP یا تکمیل پروفایل مبتنی بر OTP در UI/API client فعلی تأیید نشده است.
-
-بنابراین این سند یک قرارداد هدف است، نه توصیف رفتار عملیاتی فعلی. مهاجرت کلاینت باید در PR جداگانه، همراه با تست و بدون حذف امکان بازگشت انجام شود.
+- Android از `POST /auth/username/login` استفاده می‌کند و ثبت‌نام با `POST /auth/register` انجام می‌شود.
+- کلید دستگاه پس از ورود رمز از مسیرهای `/auth/device-credentials/challenge` و `/register` ثبت می‌شود؛ ورود بیومتریک از `/auth/device-login/challenge` و `/verify` استفاده می‌کند.
+- Refresh کلاینت از `POST /auth/session/refresh` استفاده می‌کند؛ خروج از نشست از `POST /auth/session/logout` است.
+- `Config.USE_FAKE_CHAT` فعلاً `true` است؛ API متنی چت فقط پس از میزبانی HTTPS، اجرای migrationها و تست end-to-end فعال خواهد شد.
+- APIهای OTP پاسخ 503 می‌دهند؛ مسیرهای قدیمی `/auth/password/setup` و `/auth/password/login` با HTTP 410 غیرفعال‌اند. مسیرهای جاری فقط username/password و device-signature هستند.
+- ورود بیومتریک به معنی ارسال یا ذخیره اثر انگشت/چهره نیست؛ فقط امضای چالش با کلید خصوصی Keystore انجام می‌شود.
+- تست روی دستگاه واقعی و E2E staging هنوز معیار پذیرش باز هستند.
 
 ## 8) معیار پذیرش Backend
 
-- تست‌های OTP: انقضا، یک‌بارمصرفی، محدودیت تلاش، resend cooldown و جلوگیری از enumeration.
-- تست unique phone و جلوگیری از ساخت دو حساب با یک شماره verified.
-- تست سن ۱۸+ سمت سرور.
+- تست ثبت‌نام با نام کاربری یکتا، پذیرش قوانین و سن ۱۸+ سمت سرور.
+- تست Argon2id، قفل سه تلاش ناموفق برای پنج ساعت و پاسخ عمومی خطای ورود.
+- تست ثبت/لغو کلید P-256، چالش یک‌بارمصرف، انقضا، replay و race condition.
+- تست HTTP 410 برای مسیرهای قدیمی password/setup و password/login و HTTP 503 برای OTP.
 - تست refresh rotation، reuse detection و logout revocation.
 - تست session single-active و ثبت رخدادهای مشکوک.
 - OpenAPI به‌روز و تست contract در CI.
 - تا قبل از این تست‌ها و تست end-to-end، endpointها عملیاتی اعلام نشوند.
+
+
+## 9) وضعیت پیاده‌سازی فعلی پیام‌رسانی (Backend PR)
+Base path: `/v1` و همه مسیرها نیازمند Bearer access token معتبر هستند.
+
+### گفتگوها
+- `POST /conversations`
+  ```json
+  {"kind":"direct","usernames":["other_user"]}
+  ```
+  یا برای گروه:
+  ```json
+  {"kind":"group","title":"دوستان","usernames":["user_a","user_b"]}
+  ```
+  شناسه کاربر جاری به‌صورت خودکار عضو گفتگو می‌شود. در گفت‌وگوی مستقیم دقیقاً یک کاربر دیگر و در گروه حداکثر ۹۹ عضو دیگر مجاز است.
+- `GET /conversations` — فهرست گفتگوهای کاربر عضو.
+- `GET /conversations/:id/messages?before=ISO-8601&limit=50` — دریافت پیام‌ها؛ حد limit در سرور ۱۰۰ است و مشاهده پیام‌ها زمان آخرین خواندن را به‌روزرسانی می‌کند.
+- `POST /conversations/:id/messages`
+  ```json
+  {"clientMessageId":"UUID","text":"سلام"}
+  ```
+  شناسه پیام کلاینت برای جلوگیری از درج تکراری یکتا است. ارسال لینک رد می‌شود. عضویت و محدودیت ارسال در سمت سرور بررسی می‌شود.
+
+### محدودیت‌ها و وضعیت ناتمام
+- Migration `011_messaging_core.sql` باید پس از migrations قبلی اجرا شود؛ هیچ migration در دیتابیس Production اجرا نشده است.
+- نسخه فعلی فقط پیام متنی دارد؛ رسانه، رسید تحویل/خواندن، WebSocket پیام‌رسانی، حذف/ویرایش و فیلتر واژگان گروهی در این مرحله عملیاتی نیستند.
+- Repository اندروید برای API واقعی اضافه شده و در MainActivity پشت feature flag قرار دارد؛ مقدار `Config.USE_FAKE_CHAT` فعلاً `true` است تا سرور HTTPS و دیتابیس آماده و تست end-to-end انجام شود.
+- محدودیت پیام‌رسانی با advisory lock مشترک با تصمیم moderation در همان تراکنش بررسی می‌شود؛ آزمون رقابتی و end-to-end پیش از ادعای آمادگی production الزامی است.
+- گفت‌وگوی زنده پشتیبانی از SSE در مسیرهای `GET /support/tickets/:id/stream` و `GET /staff/support/tickets/:id/stream` استفاده می‌کند. نسخه آزمایشی هر ۲ ثانیه PostgreSQL را poll می‌کند؛ برای بار بالا باید به pub/sub منتقل شود.
+- مدارک گزارش از migrationهای `012_report_evidence.sql`، `013_report_evidence_scanning.sql` و `014_report_evidence_versioning.sql` برای ذخیره metadata، قرنطینه، retry اسکن و وضعیت clean/rejected استفاده می‌کنند. Storage و ClamAV باید در محیط واقعی provision و آزمایش شوند.
+
+
+## 10) پیوست امن مدارک گزارش تخلف (quarantine)
+- `POST /safety/reports/:id/evidence/upload-url`
+  ```json
+  {"contentType":"image/jpeg","sizeBytes":245760}
+  ```
+  فقط ثبت‌کننده گزارش می‌تواند درخواست کند. نوع‌های مجاز `image/jpeg`, `image/png`, `image/webp`, `application/pdf` و سقف فایل ۱۰ MiB است. پاسخ شامل `evidenceId`, `uploadUrl`, `method=PUT`, headerهای دقیق `content-type` و `content-length` و انقضای ۳۰۰ ثانیه‌ای است.
+- کلاینت فایل را مستقیماً با PUT به URL امضاشده می‌فرستد و باید headerهای برگشتی را عیناً استفاده کند.
+- `POST /safety/reports/:id/evidence/:evidenceId/complete` — مالکیت گزارش/مدرک بررسی می‌شود؛ سرور با HEAD اندازه و MIME ذخیره‌شده را با انتظار تطبیق می‌دهد و مدرک را فقط به `pending_scan` می‌برد.
+- Storage settings: `OBJECT_STORAGE_ENDPOINT`, `OBJECT_STORAGE_BUCKET`, `OBJECT_STORAGE_ACCESS_KEY`, `OBJECT_STORAGE_SECRET_KEY`; اختیاری `OBJECT_STORAGE_REGION` و `OBJECT_STORAGE_SESSION_TOKEN`.
+- بدون تنظیم کامل storage، endpoint با 503 fail-closed است. در Production، endpoint باید HTTPS باشد.
+- Worker پس‌زمینه با ClamAV INSTREAM فایل‌ها را اسکن می‌کند. در Production، اگر Object Storage فعال باشد، `CLAMAV_HOST` نیز الزامی است؛ `CLAMAV_PORT` پیش‌فرض 3310 است. worker هر ۱۰ ثانیه به‌طور پیش‌فرض یک مدرک را claim می‌کند، خطاها را پس از ۵ دقیقه retry می‌کند و رکوردهای scanning مانده را پس از ۱۰ دقیقه بازیابی می‌کند.
+- `GET /staff/safety/reports/:reportId/evidence/:evidenceId/download-url` فقط برای moderator/owner و فقط وقتی وضعیت مدرک `clean` است URL امضاشده ۶۰ ثانیه‌ای صادر می‌کند. support_agent به محتوای فایل دسترسی ندارد.
+- پاکسازی زمان‌دار اشیای منقضی/ردشده و سیاست retention هنوز پیاده نشده‌اند؛ بدون bucket خصوصی و scanner واقعی، این API Production-ready نیست.
+
+- فیلد `evidenceReference` در ساخت گزارش جدید از ورودی کاربر حذف شده است؛ گزارش جدید فقط از مسیر upload-url مدرک دریافت می‌کند. مراجع قدیمی فقط برای سازگاری تاریخی خوانده می‌شوند.
+- صف گزارش کارکنان فهرست metadata مدارک (شناسه، وضعیت، نوع و اندازه) را برمی‌گرداند؛ object key یا URL ذخیره‌سازی هرگز به پنل ارسال نمی‌شود.
+- cursor کانال SSE تیکت به‌صورت `ISO-8601|UUID` است و مقایسه مرتب‌سازی مرکب `(created_at,id)` برای جلوگیری از جاافتادن پیام‌ها به‌کار می‌رود.
+
+- برای دانلود، صف کارکنان فقط metadata بی‌خطر می‌دهد؛ object key و URL دائمی هرگز از API گزارش برگردانده نمی‌شوند. دانلود فقط از endpoint کوتاه‌عمر و پس از اسکن clean انجام می‌شود.
+
+- Bucket خصوصی باید object versioning را فعال داشته باشد. تکمیل آپلود بدون `x-amz-version-id` معتبر fail-closed می‌شود؛ worker و لینک دانلود هر دو فقط همان نسخه ثبت‌شده را می‌خوانند تا overwrite بعدی، نتیجه اسکن را بی‌اعتبار نکند.

@@ -9,6 +9,8 @@ import { AuthModule } from "./modules/auth/auth.module";
 import { DatabaseModule } from "./modules/database/database.module";
 import { HealthModule } from "./modules/health/health.module";
 import { AppVersionModule } from "./modules/app-version/app-version.module";
+import { SupportSafetyModule } from "./modules/support-safety/support-safety.module";
+import { MessagingModule } from "./modules/messaging/messaging.module";
 
 @Module({
   imports: [
@@ -33,6 +35,8 @@ import { AppVersionModule } from "./modules/app-version/app-version.module";
     HealthModule,
     AuthModule,
     AppVersionModule,
+    SupportSafetyModule,
+    MessagingModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

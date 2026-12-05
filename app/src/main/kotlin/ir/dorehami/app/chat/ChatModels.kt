@@ -1,5 +1,7 @@
 package ir.dorehami.app.chat
 
+class ChatException(message:String):Exception(message)
+
 data class Conversation(val id: String, val title: String, val lastMessage: String, val timeMillis: Long, val unread: Int = 0)
 
 enum class MessageStatus { SENDING, SENT, DELIVERED, READ, FAILED }
