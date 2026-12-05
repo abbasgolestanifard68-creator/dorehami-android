@@ -6,7 +6,7 @@ test("legacy phone-based password setup is permanently disabled", async () => {
   const controller = new AuthController({
     setPassword: async () => { throw new Error("legacy service must not be called"); },
   } as any);
-  await assert.rejects(
+  assert.throws(
     () => controller.passwordSetup(),
     (error: unknown) => {
       assert.equal((error as { getStatus?: () => number }).getStatus?.(), 410);
@@ -20,7 +20,7 @@ test("legacy phone-based password login is permanently disabled", async () => {
   const controller = new AuthController({
     loginWithPassword: async () => { throw new Error("legacy service must not be called"); },
   } as any);
-  await assert.rejects(
+  assert.throws(
     () => controller.passwordLogin(),
     (error: unknown) => {
       assert.equal((error as { getStatus?: () => number }).getStatus?.(), 410);
