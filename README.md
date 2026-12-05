@@ -98,4 +98,4 @@ Migrationها باید از دیتابیس خالی و با اجرای مجدد 
 - [طراحی API دوستان](docs/FRIENDSHIP_API_DESIGN_FA.md)
 - [برنامه آزمون E2E دوستان در Staging](docs/FRIENDS_E2E_STAGING_TEST_PLAN_FA.md)
 - [بازبینی امنیت](docs/SECURITY_REVIEW.md)
-- [پیش‌نویس حریم خصوصی و شرایط](docs/PRIVACY_TERMS_DRAFT.md)
+- [قوانین و مقررات نسخه ۱.۰ (پیش‌نویس نیازمند بازبینی حقوقی)](docs/TERMS_OF_SERVICE_FA.md)
