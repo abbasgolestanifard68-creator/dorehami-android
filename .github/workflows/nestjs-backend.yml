@@ -8,7 +8,6 @@ on:
   push:
     branches:
       - main
-      - 'feat/nestjs-backend-clean-port-v2-2026-12-05'
     paths:
       - 'backend/**'
       - '.github/workflows/nestjs-backend.yml'
