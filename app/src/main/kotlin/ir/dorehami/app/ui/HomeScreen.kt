@@ -175,7 +175,10 @@ fun HomeScreen(
                     tab==1 -> HomeTabHeader("گروه‌ها","پیام‌ها و محتوای گروهی پس از ۲۴ ساعت حذف می‌شوند",onStoriesClick={utilityPage="استوری"}) {
                         ChatListScreen(repo,refresh,ConversationKind.GROUP) { open=it }
                     }
-                    else -> Column(Modifier.fillMaxSize()) {\n                        HomeStoriesStrip { utilityPage="استوری" }\n                        SupportSafetyScreen(store)\n                    }
+                    else -> Column(Modifier.fillMaxSize()) {
+                        HomeStoriesStrip { utilityPage="استوری" }
+                        SupportSafetyScreen(store)
+                    }
                 }
             }
         }
