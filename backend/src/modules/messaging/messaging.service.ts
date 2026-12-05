@@ -30,13 +30,13 @@ export class MessagingService {
 
   async listConversations(userId:string) {
     const r=await this.db.transaction(c=>c.query(
-      "SELECT cv.id,cv.kind,COALESCE(cv.title, (SELECT string_agg(u.username, ', ') FROM conversation_members m JOIN users u ON u.id=m.user_id WHERE m.conversation_id=cv.id AND m.user_id<>$1)) AS title, lm.body AS last_message,lm.created_at AS last_message_at,(SELECT count(*)::int FROM chat_messages unread WHERE unread.conversation_id=cv.id AND unread.sender_user_id<>$1 AND unread.created_at>COALESCE(mine.last_read_at,'epoch'::timestamptz)) AS unread FROM conversation_members mine JOIN conversations cv ON cv.id=mine.conversation_id LEFT JOIN LATERAL (SELECT body,created_at FROM chat_messages WHERE conversation_id=cv.id ORDER BY created_at DESC LIMIT 1) lm ON true WHERE mine.user_id=$1 ORDER BY COALESCE(lm.created_at,cv.created_at) DESC LIMIT 100",[userId]));
+      "SELECT cv.id,cv.kind,COALESCE(cv.title, (SELECT string_agg(u.username, ', ') FROM conversation_members m JOIN users u ON u.id=m.user_id WHERE m.conversation_id=cv.id AND m.user_id<>$1)) AS title, lm.body AS last_message,lm.created_at AS last_message_at,(SELECT count(*)::int FROM chat_messages unread WHERE unread.conversation_id=cv.id AND unread.sender_user_id<>$1 AND unread.created_at>COALESCE(mine.last_read_at,'epoch'::timestamptz) AND (cv.kind<>'group' OR unread.created_at>now()-interval '24 hours')) AS unread FROM conversation_members mine JOIN conversations cv ON cv.id=mine.conversation_id LEFT JOIN LATERAL (SELECT body,created_at FROM chat_messages WHERE conversation_id=cv.id AND (cv.kind<>'group' OR created_at>now()-interval '24 hours') ORDER BY created_at DESC LIMIT 1) lm ON true WHERE mine.user_id=$1 ORDER BY COALESCE(lm.created_at,cv.created_at) DESC LIMIT 100",[userId]));
     return {conversations:r.rows};
   }
 
   async listMessages(userId:string,conversationId:string,before?:string,limit=50) {
     const r=await this.db.transaction(c=>c.query(
-      "SELECT m.id,m.sender_user_id,m.body,m.created_at FROM chat_messages m JOIN conversation_members cm ON cm.conversation_id=m.conversation_id AND cm.user_id=$1 WHERE m.conversation_id=$2 AND ($3::timestamptz IS NULL OR m.created_at<$3::timestamptz) ORDER BY m.created_at DESC LIMIT $4",[userId,conversationId,before??null,Math.min(Math.max(limit,1),100)]));
+      "SELECT m.id,m.sender_user_id,m.body,m.created_at FROM chat_messages m JOIN conversation_members cm ON cm.conversation_id=m.conversation_id AND cm.user_id=$1 JOIN conversations cv ON cv.id=m.conversation_id WHERE m.conversation_id=$2 AND (cv.kind<>'group' OR m.created_at>now()-interval '24 hours') AND ($3::timestamptz IS NULL OR m.created_at<$3::timestamptz) ORDER BY m.created_at DESC LIMIT $4",[userId,conversationId,before??null,Math.min(Math.max(limit,1),100)]));
     if(!r.rowCount) {
       const member=await this.db.transaction(c=>c.query("SELECT 1 FROM conversation_members WHERE conversation_id=$1 AND user_id=$2",[conversationId,userId]));
       if(!member.rowCount) throw new NotFoundException({code:"CONVERSATION_NOT_FOUND"});
