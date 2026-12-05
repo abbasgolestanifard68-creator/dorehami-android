@@ -10,6 +10,10 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.OkHttpClient
 
 sealed class ApiResult {
     data class Ok(val json: JSONObject) : ApiResult()
@@ -18,6 +22,7 @@ sealed class ApiResult {
 
 object Api {
     private val refreshLock = Mutex()
+    private val httpClient = OkHttpClient()
 
     suspend fun post(path: String, body: JSONObject, token: String? = null): ApiResult = withContext(Dispatchers.IO) {
         try {
@@ -79,17 +84,20 @@ object Api {
 
     suspend fun patch(path: String, body: JSONObject, token: String? = null): ApiResult = withContext(Dispatchers.IO) {
         try {
-            val c = URL(Config.API_BASE + "/v1" + path).openConnection() as HttpURLConnection
-            c.requestMethod = "PATCH"
-            c.connectTimeout = 15000
-            c.readTimeout = 20000
-            c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
-            c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            val status = c.responseCode
-            val text = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
-            val json = parsePayload(text)
+            // HttpURLConnection on Android does not consistently support PATCH; use OkHttp for this verb.
+            val requestBody = body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val builder = Request.Builder().url(Config.API_BASE + "/v1" + path).patch(requestBody)
+                .header("Accept", "application/json")
+            if (token != null) builder.header("Authorization", "Bearer $token")
+            httpClient.newCall(builder.build()).execute().use { response ->
+                val status = response.code
+                val text = response.body?.string() ?: "{}"
+                val json = parsePayload(text)
+                if (status in 200..299) ApiResult.Ok(json) else {
+                    val error = json.optJSONObject("error") ?: json
+                    ApiResult.Fail(error.optString("code", "error"), error.optString("message", "خطایی رخ داد."), status)
+                }
+            }
             if (status in 200..299) ApiResult.Ok(json) else {
                 val error = json.optJSONObject("error") ?: json
                 ApiResult.Fail(error.optString("code", "error"), error.optString("message", "خطایی رخ داد."), status)
