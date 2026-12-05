@@ -7,16 +7,18 @@
 - A story expires 24 hours after the server records successful publication, not after first view.
 - Only mutual in-app friends/approved reciprocal contacts may discover or view a story. A one-way follow/contact is not sufficient.
 - No story, viewer, media URL, or existence signal may be returned to an unauthorized account.
-- Story creation and viewing are separate from chat retention. The 24-hour story TTL must not change private-chat retention or group-message retention.
+- Story creation and viewing are separate from chat retention. Story TTL is 24 hours after successful publication. The separately approved group-content retention is 24 hours from server-recorded send/creation time; neither policy is implemented by a cleanup worker in current main.
 - The UI must show an honest empty/loading/error state. Never fabricate story cards, viewers, or counts.
 
-## Existing dependencies and blockers
+## Existing dependencies and blockers (verified against current main)
 
-1. The repository has authenticated NestJS APIs, PostgreSQL migrations, and a private S3-compatible object-storage signer used by report evidence.
-2. That signer requires private storage configuration and exact object version IDs. No production bucket, credentials, or ClamAV service are provisioned.
-3. The current backend tree does not yet contain a production friendship/contacts graph. The Stories feed must not ship until a server-authoritative mutual-relationship query exists.
-4. Existing malware scanning/signature validation is scoped to report evidence (JPEG, PNG, WebP, PDF). It must not be assumed to safely scan video.
-5. The current mobile Stories surface is a navigation placeholder; no story service is active.
+1. Current NestJS main contains health/version, authentication/session and friendship/privacy modules with PostgreSQL migrations. It does **not** contain an S3 signer, media-upload module, report-evidence service or object-storage adapter.
+2. No private bucket, storage credentials, ClamAV service or media scanning worker is configured or implemented in current main.
+3. The current backend does contain an in-app friendship graph and server-side friend-request/privacy rules. Stories-specific feed/media authorization, viewer privacy and revocation checks are not implemented yet. Contact-book synchronization is not implemented and must not be inferred or silently added.
+4. No malware scanning/signature-validation pipeline is present in current main. Image-only publication must remain blocked until the scanner and private object-storage path are implemented and tested.
+5. The current mobile Stories surface is a navigation placeholder; no story API or service is active.
+
+This file is a target design, not evidence that any Stories/media/report-evidence service is implemented or deployed.
 
 ## Proposed data model (additive migration)
 
@@ -47,7 +49,7 @@
 
 ## API contract
 
-All routes require AccessTokenGuard and DTO validation.
+All routes below are proposed and not present in current backend main. When implemented, all routes must require AccessTokenGuard and DTO validation.
 
 - GET /stories/feed
   - Returns only published, unexpired stories for which the caller has a current mutual relationship with the owner.
@@ -89,11 +91,11 @@ All routes require AccessTokenGuard and DTO validation.
 - Feed and media authorization exclude expires_at <= now() immediately, even if cleanup is delayed.
 - Worker deletes the exact object version and then marks the row expired. Retry failures with bounded backoff and alerting.
 - Story metadata/view records may be purged after object deletion according to a separately approved privacy-retention policy; do not invent that duration.
-- This policy is independent from 24-hour group content retention and report evidence legal-hold retention.
+- This policy is independent from the 24-hour group-content rule. A report-evidence retention/legal-hold implementation and duration are not present in current main and must be decided separately.
 
 ## Delivery sequence
 
-1. Build/verify the mutual-friend relationship API and privacy tests.
+1. Reuse the existing mutual-friend relationship API and privacy tests; add a Stories-specific server-authoritative authorization query and revocation tests.
 2. Add additive Stories schema and migration idempotency tests.
 3. Implement upload intents, exact-version verification, quarantine scanning and image-only publication.
 4. Implement feed/media/viewer/delete endpoints with authorization and expiry integration tests.
