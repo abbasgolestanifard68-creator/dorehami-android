@@ -39,7 +39,7 @@ export class AuthService {
     const username = input.username.toLowerCase();
     const eligibility = await this.database.transaction(async (client) => {
       const result = await client.query<{ eligible: boolean }>(
-        "SELECT $1::date <= (CURRENT_DATE - INTERVAL '18 years')::date AS eligible",
+        "SELECT $1::date <= ((now() AT TIME ZONE 'Asia/Tehran')::date - INTERVAL '18 years')::date AS eligible",
         [input.dateOfBirth],
       );
       return result.rows[0]?.eligible === true;
