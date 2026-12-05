@@ -158,3 +158,25 @@ test("version deletion does not claim erasure when exact-version HEAD still exis
     globalThis.fetch=originalFetch;
   }
 });
+
+test("version deletion fails closed when exact-version absence cannot be verified",async()=>{
+  const signer=storage({
+    OBJECT_STORAGE_ENDPOINT:"https://objects.example.test",
+    OBJECT_STORAGE_BUCKET:"dorehami-evidence",
+    OBJECT_STORAGE_ACCESS_KEY:"test-access",
+    OBJECT_STORAGE_SECRET_KEY:"test-secret",
+    NODE_ENV:"test",
+  });
+  const originalFetch=globalThis.fetch;
+  let call=0;
+  globalThis.fetch=(async()=>{
+    call++;
+    return new Response(null,{status:call===1?404:403});
+  }) as typeof fetch;
+  try {
+    await assert.rejects(()=>signer.deleteObjectVersion("chat/u/a","version-1"));
+    assert.equal(call,2);
+  } finally {
+    globalThis.fetch=originalFetch;
+  }
+});
