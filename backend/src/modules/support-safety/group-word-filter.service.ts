@@ -47,7 +47,7 @@ export class GroupWordFilterService {
     await this.requireModerator(staffId);
     const result = await this.db.transaction((client) =>
       client.query(
-        `SELECT id, term, is_active, created_at, updated_at
+        `SELECT id, term, is_active, created_by, updated_by, created_at, updated_at
          FROM group_chat_blocked_terms
          ORDER BY is_active DESC, term ASC`,
       ),
@@ -84,10 +84,10 @@ export class GroupWordFilterService {
     const result = await this.db.transaction((client) =>
       client.query(
         `UPDATE group_chat_blocked_terms
-         SET is_active = false, updated_at = now()
+         SET is_active = false, updated_at = now(), updated_by = $2
          WHERE id = $1 AND is_active = true
-         RETURNING id, term, is_active, updated_at`,
-        [termId],
+         RETURNING id, term, is_active, created_by, updated_by, updated_at`,
+        [termId, staffId],
       ),
     );
     if (!result.rowCount) throw new NotFoundException({ code: "BLOCKED_TERM_NOT_FOUND" });
