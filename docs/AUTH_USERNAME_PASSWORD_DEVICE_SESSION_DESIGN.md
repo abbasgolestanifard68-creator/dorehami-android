@@ -23,6 +23,7 @@ UNAUTHENTICATED
   -> USERNAME_AND_PASSWORD_SUBMITTED
   -> AGE_AND_TERMS_VALIDATED_SERVER_SIDE
   -> ACCOUNT_CREATED
+  -> USERNAME_PASSWORD_LOGIN
   -> SESSION_ISSUED
   -> OPTIONAL_DEVICE_BIOMETRIC_ENROLLMENT
   -> AUTHENTICATED
@@ -33,16 +34,18 @@ Failure conditions:
 - Invalid password or policy violation: reject without creating an account.
 - Under 18: reject based on server-side calendar-date calculation.
 - Invalid/future/impossible date of birth: reject.
-- Database/session creation failure: roll back account creation and session issuance atomically.
+- Account creation failure: roll back account, terms-acceptance and audit writes atomically. Session issuance occurs in the subsequent login transaction.
 - Biometric enrollment failure or unsupported hardware: preserve password login; do not block account creation.
 
 ## 3. Username and password contract
 
-Registration request fields:
-- normalized username;
-- password;
-- date of birth as strict `YYYY-MM-DD`;
-- accepted terms version and timestamp;
+Registration request fields (current Android/NestJS contract):
+- normalized username and password;
+- first name and last name;
+- date of birth as strict `YYYY-MM-DD` (converted from the Jalali date picker on the client);
+- optional gender (`male` or `female`);
+- optional Instagram handle (unique case-insensitively; ownership is not verified);
+- accepted terms version (`1.0`);
 - installation identifier as untrusted device metadata.
 
 The server must:
