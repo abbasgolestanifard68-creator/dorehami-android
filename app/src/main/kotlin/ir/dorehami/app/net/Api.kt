@@ -105,14 +105,17 @@ object Api {
      */
     private suspend fun refresh(store: SessionStore): Boolean = refreshLock.withLock {
         val rt = store.refreshToken ?: return false
-        val r = post("/auth/refresh", JSONObject().put("refreshToken", rt))
+        val r = post("/auth/session/refresh", JSONObject().put("refreshToken", rt))
         if (r is ApiResult.Fail && (r.status == 401 || r.status == 403)) {
             store.clear()
             store.sessionExpired.value = true
             return false
         }
-        val t = (r as? ApiResult.Ok)?.json?.optJSONObject("tokens") ?: return false
-        store.updateTokens(t.getString("accessToken"), t.optString("refreshToken", rt))
+        val json = (r as? ApiResult.Ok)?.json ?: return false
+        val access = json.optString("accessToken")
+        val refresh = json.optString("refreshToken")
+        if (access.isBlank() || refresh.isBlank()) return false
+        store.updateTokens(access, refresh)
         true
     }
 }
