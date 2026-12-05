@@ -23,7 +23,7 @@ export class MessagingController {
     if(this.config.get<string>("MESSAGING_API_ENABLED","false")!=="true") throw new ServiceUnavailableException({code:"MESSAGING_API_DISABLED"});
   }
   private user(req:AuthenticatedRequest){return req.auth!.userId;}
-  @Post("conversations") create(@Req() req:AuthenticatedRequest,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:CreateConversationDto){this.assertEnabled();return this.service.createConversation(this.user(req),body);}
+  @Post("conversations") create(@Req() req:AuthenticatedRequest,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:CreateConversationDto){this.assertEnabled();if(body.kind==="group"&&this.config.get<string>("GROUP_CONVERSATIONS_ENABLED","false")!=="true")throw new ServiceUnavailableException({code:"GROUP_CONVERSATIONS_DISABLED"});return this.service.createConversation(this.user(req),body);}
   @Get("conversations") list(@Req() req:AuthenticatedRequest){this.assertEnabled();return this.service.listConversations(this.user(req));}
   @Get("conversations/:id/messages")
   messages(@Req() req:AuthenticatedRequest,@Param("id", new ParseUUIDPipe()) id:string,@Query("before") before?:string,@Query("limit") limit?:string){
