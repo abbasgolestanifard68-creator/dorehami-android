@@ -97,5 +97,5 @@ Migrationها باید از دیتابیس خالی و با اجرای مجدد 
 - [معماری احراز هویت](docs/AUTH_USERNAME_PASSWORD_DEVICE_SESSION_DESIGN.md)
 - [طراحی API دوستان](docs/FRIENDSHIP_API_DESIGN_FA.md)
 - [برنامه آزمون E2E دوستان در Staging](docs/FRIENDS_E2E_STAGING_TEST_PLAN_FA.md)
-- [پشتیبانی و ایمنی](docs/SUPPORT_SAFETY.md)
-- [شرایط استفاده](docs/TERMS_OF_SERVICE_FA.md)
+- [بازبینی امنیت](docs/SECURITY_REVIEW.md)
+- [پیش‌نویس حریم خصوصی و شرایط](docs/PRIVACY_TERMS_DRAFT.md)
