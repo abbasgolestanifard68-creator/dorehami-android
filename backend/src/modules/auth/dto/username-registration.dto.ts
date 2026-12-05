@@ -36,7 +36,7 @@ export class UsernameRegistrationDto {
   password!: string;
 
   @ApiProperty({ example: "1995-08-21", description: "ISO date; used only for server-side 18+ eligibility." })
-  @Matches(/^\\d{4}-\\d{2}-\\d{2}$/)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
   @IsDateString({ strict: true })
   dateOfBirth!: string;
 
