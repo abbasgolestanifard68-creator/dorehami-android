@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 
-test("messaging and call privacy default to everyone and can be changed", {
+test("all user privacy settings default to everyone and can be changed", {
   skip: !process.env.DATABASE_URL,
 }, async () => {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
@@ -34,7 +34,7 @@ test("messaging and call privacy default to everyone and can be changed", {
       [userId],
     );
     const changed = await client.query(
-      "SELECT direct_message_visibility, call_visibility FROM user_privacy_settings WHERE user_id=$1",
+      "SELECT direct_message_visibility, call_visibility, online_status_visibility, instagram_visibility, story_viewer_list_visibility FROM user_privacy_settings WHERE user_id=$1",
       [userId],
     );
     assert.equal(changed.rows[0].direct_message_visibility, "friends_only");
