@@ -11,6 +11,7 @@ import { HealthModule } from "./modules/health/health.module";
 import { AppVersionModule } from "./modules/app-version/app-version.module";
 import { SupportSafetyModule } from "./modules/support-safety/support-safety.module";
 import { MessagingModule } from "./modules/messaging/messaging.module";
+import { FriendsModule } from "./modules/friends/friends.module";
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { MessagingModule } from "./modules/messaging/messaging.module";
     AppVersionModule,
     SupportSafetyModule,
     MessagingModule,
+    FriendsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
