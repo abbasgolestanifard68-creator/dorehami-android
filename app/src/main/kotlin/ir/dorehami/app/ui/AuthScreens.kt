@@ -57,8 +57,9 @@ private fun errorText(f: ApiResult.Fail): String = when (f.code) {
 
 private fun userName(json: JSONObject): String {
     val u = json.optJSONObject("user")
-    val fullName = if (u != null) (u.optString("firstName") + " " + u.optString("lastName")).trim() else ""
-    return fullName.ifBlank { json.optString("username", "کاربر دورهمی") }
+    val first = u?.optString("firstName").orEmpty().ifBlank { json.optString("firstName") }
+    val last = u?.optString("lastName").orEmpty().ifBlank { json.optString("lastName") }
+    return (first + " " + last).trim().ifBlank { json.optString("username", "کاربر دورهمی") }
 }
 
 private fun handleAuth(r: ApiResult, onOk: (String, String, String) -> Unit, onErr: (String) -> Unit) {
