@@ -10,6 +10,7 @@ import { AuthModule } from "./modules/auth/auth.module";
 import { DatabaseModule } from "./modules/database/database.module";
 import { HealthModule } from "./modules/health/health.module";
 import { AppVersionModule } from "./modules/app-version/app-version.module";
+import { FriendsModule } from "./modules/friends/friends.module";
 
 @Module({
   imports: [
@@ -56,6 +57,7 @@ import { AppVersionModule } from "./modules/app-version/app-version.module";
     HealthModule,
     AuthModule,
     AppVersionModule,
+    FriendsModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
