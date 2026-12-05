@@ -20,6 +20,16 @@ export class FriendsController {
     return request.auth!.userId;
   }
 
+  @Get("friends/privacy")
+  getPrivacy(@Req() request: AuthenticatedRequest) {
+    return this.friends.getFriendRequestVisibility(this.user(request));
+  }
+
+  @Get("users/blocked")
+  listBlocked(@Req() request: AuthenticatedRequest) {
+    return this.friends.listBlockedUsers(this.user(request));
+  }
+
   @Patch("friends/privacy")
   updatePrivacy(
     @Req() request: AuthenticatedRequest,
