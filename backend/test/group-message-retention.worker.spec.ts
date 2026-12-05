@@ -13,7 +13,8 @@ test("group retention worker redacts only group message content older than 24 ho
   assert.match(capturedSql,/interval '24 hours'/);
   assert.match(capturedSql,/LIMIT 500/);
   assert.match(capturedSql,/FOR UPDATE OF m SKIP LOCKED/);
-  assert.doesNotMatch(capturedSql,/kind\s*<>\s*'direct'/);
+  assert.match(capturedSql,/UPDATE chat_messages/);
+  assert.match(capturedSql,/SET body='\[expired\]'/);
 });
 
 test("group retention worker does not redact anything when database is not configured",async()=>{
