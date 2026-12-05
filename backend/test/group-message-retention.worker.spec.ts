@@ -7,8 +7,8 @@ test("group retention worker redacts only group message content older than 24 ho
   const client={query:async(sql:string)=>{capturedSql=sql;return {rowCount:17,rows:[]};}};
   const db={isConfigured:true,transaction:async(work:(value:typeof client)=>Promise<unknown>)=>work(client)};
   const worker=new GroupMessageRetentionWorker(db as never);
-  const deleted=await worker.processBatch();
-  assert.equal(deleted,17);
+  const redacted=await worker.processBatch();
+  assert.equal(redacted,17);
   assert.match(capturedSql,/cv\.kind='group'/);
   assert.match(capturedSql,/interval '24 hours'/);
   assert.match(capturedSql,/LIMIT 500/);
@@ -16,7 +16,7 @@ test("group retention worker redacts only group message content older than 24 ho
   assert.doesNotMatch(capturedSql,/kind\s*<>\s*'direct'/);
 });
 
-test("group retention worker does not delete anything when database is not configured",async()=>{
+test("group retention worker does not redact anything when database is not configured",async()=>{
   let called=false;
   const db={isConfigured:false,transaction:async()=>{called=true;return {rowCount:1};}};
   const worker=new GroupMessageRetentionWorker(db as never);
