@@ -13,7 +13,7 @@ import ir.dorehami.app.data.SessionStore
 
 /** صفحهٔ اصلی: گفتگوها، دوستان و پروفایل؛ سایر قابلیت‌ها به‌صورت افزایشی اضافه می‌شوند. */
 @Composable
-fun HomeScreen(name: String, repo: ChatRepository, store: SessionStore, onLogout: () -> Unit) {
+fun HomeScreen(name: String, repo: ChatRepository, store: SessionStore, hasBiometricCredential: Boolean = false, onRemoveBiometric: () -> Unit = {}, onLogout: () -> Unit) {
     var tab by remember { mutableStateOf(0) }
     var open by remember { mutableStateOf<Conversation?>(null) }
     var refresh by remember { mutableStateOf(0) }
@@ -49,6 +49,10 @@ fun HomeScreen(name: String, repo: ChatRepository, store: SessionStore, onLogout
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(if (name.isBlank()) "کاربر دورهمی" else name, style = MaterialTheme.typography.titleLarge)
+                    if (hasBiometricCredential) {
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(onClick = onRemoveBiometric) { Text("حذف ورود زیست‌سنجی این دستگاه") }
+                    }
                     Spacer(Modifier.height(16.dp))
                     OutlinedButton(onClick = onLogout) { Text("خروج") }
                 }

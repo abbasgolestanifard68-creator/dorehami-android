@@ -43,6 +43,9 @@ export class AuthController {
     if (result.status === "username_taken") {
       throw new ConflictException({ code: "USERNAME_UNAVAILABLE", message: "This username is unavailable." });
     }
+    if (result.status === "instagram_taken") {
+      throw new ConflictException({ code: "INSTAGRAM_ID_UNAVAILABLE", message: "This Instagram ID is unavailable." });
+    }
     throw new ForbiddenException({ code: "AGE_REQUIREMENT_NOT_MET", message: "You must be at least 18 years old to create an account." });
   }
 

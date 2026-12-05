@@ -51,8 +51,8 @@ export class AuthService {
     try {
       return await this.database.transaction(async (client) => {
         const created = await client.query<{ id: string }>(
-          "INSERT INTO users (username, date_of_birth, phone_e164, phone_verified_at, age_verified_at, age_policy_version, status, password_hash, password_changed_at) VALUES ($1, $2::date, NULL, NULL, now(), '18-plus-v1', 'active', $3, now()) RETURNING id",
-          [username, input.dateOfBirth, passwordHash],
+          "INSERT INTO users (username, first_name, last_name, gender, instagram_id, date_of_birth, phone_e164, phone_verified_at, age_verified_at, age_policy_version, status, password_hash, password_changed_at) VALUES ($1, $2, $3, $4, $5, $6::date, NULL, NULL, now(), '18-plus-v1', 'active', $7, now()) RETURNING id",
+          [username, input.firstName.trim(), input.lastName.trim(), input.gender ?? null, input.instagramId?.trim().replace(/^@/, "").toLowerCase() || null, input.dateOfBirth, passwordHash],
         );
         const userId = created.rows[0].id;
         await client.query(
@@ -67,7 +67,9 @@ export class AuthService {
       });
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505') {
-        return { status: 'username_taken' as const };
+        const constraint = 'constraint' in error ? String(error.constraint) : "";
+        if (constraint === "uq_users_instagram_id_lower") return { status: "instagram_taken" as const };
+        if (constraint === "uq_users_username_lower") return { status: "username_taken" as const };
       }
       throw error;
     }
@@ -187,13 +189,14 @@ export class AuthService {
     context: { ipAddress: string | null; userAgent: string | null },
   ) {
     const username = input.username.toLowerCase();
-    const userId = await this.database.transaction(async (client) => {
-      const result = await client.query<{ id: string }>(
-        "SELECT id FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL",
+    const account = await this.database.transaction(async (client) => {
+      const result = await client.query<{ id: string; first_name: string | null; last_name: string | null }>(
+        "SELECT id, first_name, last_name FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL",
         [username],
       );
-      return result.rows[0]?.id ?? null;
+      return result.rows[0] ?? null;
     });
+    const userId = account?.id ?? null;
 
     if (!userId) {
       await this.passwordHasher.verify(DUMMY_PASSWORD_HASH, input.password);
@@ -224,6 +227,8 @@ export class AuthService {
     return {
       status: 'authenticated' as const,
       username,
+      firstName: account?.first_name ?? "",
+      lastName: account?.last_name ?? "",
       sessionId: session.sessionId,
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
@@ -256,6 +261,15 @@ export class AuthService {
     const proof = await this.deviceCredentials.verifyLoginProof(input);
     if (proof.status !== 'verified') return { status: 'invalid_device_proof' as const };
 
+    const account = await this.database.transaction(async (client) => {
+      const result = await client.query<{ username: string; first_name: string | null; last_name: string | null }>(
+        "SELECT username, first_name, last_name FROM users WHERE id = $1::uuid AND status = 'active' AND age_verified_at IS NOT NULL",
+        [proof.userId],
+      );
+      return result.rows[0] ?? null;
+    });
+    if (!account) return { status: 'invalid_device_proof' as const };
+
     const session = await this.sessions.create(
       proof.userId,
       input.installationId,
@@ -270,6 +284,9 @@ export class AuthService {
     if (session.status !== 'created') return { status: session.status };
     return {
       status: 'authenticated' as const,
+      username: account.username,
+      firstName: account.first_name ?? "",
+      lastName: account.last_name ?? "",
       sessionId: session.sessionId,
       accessToken: session.accessToken,
       refreshToken: session.refreshToken,
