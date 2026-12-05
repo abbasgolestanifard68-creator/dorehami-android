@@ -1,12 +1,14 @@
 package ir.dorehami.app.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -23,7 +25,6 @@ private enum class HomeSection(val title:String) {
 private enum class BottomSection(val title:String,val icon:String) {
     MAP("نقشه","📍"),
     FRIENDS("دوستان","👥"),
-    STORIES("استوری","⭕"),
     CALLS("تماس‌ها","📞"),
     MORE("بیشتر","☷")
 }
@@ -37,7 +38,7 @@ fun HomeScreen(
     onRemoveBiometric:()->Unit,
     onLogout:()->Unit,
 ) {
-    var tab by remember { mutableStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var open by remember { mutableStateOf<Conversation?>(null) }
     var refresh by remember { mutableStateOf(0) }
     var confirmBiometricRemoval by remember { mutableStateOf(false) }
@@ -168,13 +169,16 @@ fun HomeScreen(
                     utilityPage=="تماس‌ها" -> UtilityPlaceholder("تماس‌ها","تماس صوتی و تصویری پس از تکمیل زیرساخت امن تماس فعال می‌شود.","📞")
                     utilityPage=="پشتیبانی" -> SupportSafetyScreen(store)
                     utilityPage=="تنظیمات" -> UtilityPlaceholder("تنظیمات","تنظیمات حساب، حریم خصوصی و اعلان‌ها در این بخش قرار می‌گیرند.","⚙️")
-                    tab==0 -> HomeTabHeader("چت خصوصی","گفتگوهای خصوصی شما") {
+                    tab==0 -> HomeTabHeader("چت خصوصی","گفتگوهای خصوصی شما",onStoriesClick={utilityPage="استوری"}) {
                         ChatListScreen(repo,refresh,ConversationKind.DIRECT) { open=it }
                     }
-                    tab==1 -> HomeTabHeader("گروه‌ها","پیام‌ها و محتوای گروهی پس از ۲۴ ساعت حذف می‌شوند") {
+                    tab==1 -> HomeTabHeader("گروه‌ها","پیام‌ها و محتوای گروهی پس از ۲۴ ساعت حذف می‌شوند",onStoriesClick={utilityPage="استوری"}) {
                         ChatListScreen(repo,refresh,ConversationKind.GROUP) { open=it }
                     }
-                    else -> SupportSafetyScreen(store)
+                    else -> Column(Modifier.fillMaxSize()) {
+                        HomeStoriesStrip { utilityPage="استوری" }
+                        SupportSafetyScreen(store)
+                    }
                 }
             }
         }
@@ -194,13 +198,44 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeTabHeader(title:String,subtitle:String,content:@Composable ()->Unit) {
+private fun HomeTabHeader(title:String,subtitle:String,onStoriesClick:()->Unit,content:@Composable ()->Unit) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=14.dp)) {
             Text(title,style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.ExtraBold)
             Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
         content()
+    }
+}
+
+@Composable
+private fun HomeStoriesStrip(onOpen:()->Unit) {
+    Column(Modifier.fillMaxWidth().padding(top=10.dp,bottom=6.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),verticalAlignment=Alignment.CenterVertically) {
+            Text("استوری‌ها",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("۲۴ ساعت",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=14.dp,vertical=10.dp),
+            horizontalArrangement=Arrangement.spacedBy(14.dp),
+        ) {
+            Surface(onClick=onOpen,shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surface,tonalElevation=1.dp,modifier=Modifier.width(88.dp)) {
+                Column(Modifier.padding(horizontal=8.dp,vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.size(54.dp)) {
+                        Box(contentAlignment=Alignment.Center) {
+                            Text("+",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("استوری من",style=MaterialTheme.typography.labelMedium,fontWeight=FontWeight.SemiBold)
+                }
+            }
+            Column(Modifier.width(210.dp).height(78.dp).padding(vertical=4.dp),verticalArrangement=Arrangement.Center) {
+                Text("استوری دوستان اینجا نمایش داده می‌شود",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("فقط مخاطبان متقابل؛ با ماندگاری ۲۴ ساعت",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
