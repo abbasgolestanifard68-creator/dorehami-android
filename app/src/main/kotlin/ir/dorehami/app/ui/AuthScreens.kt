@@ -76,7 +76,7 @@ private fun handleAuth(r: ApiResult, onOk: (String, String, String) -> Unit, onE
 }
 
 @Composable
-fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: String, onRegister: () -> Unit) {
+fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: String, onRegister: () -> Unit, onDemo: (() -> Unit)? = null) {
     var id by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -299,6 +299,12 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                     ) { Text(if (busy) "در حال بررسی…" else "ورود زیست‌سنجی") }
                 }
                 TextButton(onClick = onRegister, modifier = Modifier.fillMaxWidth()) { Text("ساخت حساب کاربری") }
+                onDemo?.let {
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(onClick = it, modifier = Modifier.fillMaxWidth().height(46.dp)) {
+                        Text("ورود آزمایشی (فقط نسخه debug)")
+                    }
+                }
             }
         }
         Spacer(Modifier.height(18.dp))
