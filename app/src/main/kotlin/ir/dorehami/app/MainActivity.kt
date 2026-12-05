@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import ir.dorehami.app.chat.FakeChatRepository
+import ir.dorehami.app.chat.ApiChatRepository
+import ir.dorehami.app.chat.ChatRepository
 import ir.dorehami.app.data.SessionStore
 import ir.dorehami.app.data.DeviceKeyManager
 import ir.dorehami.app.net.Api
@@ -30,7 +32,7 @@ class MainActivity : FragmentActivity() {
         // Prevent Android screenshots, screen recordings, and recent-app previews from exposing app content.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val store = SessionStore(applicationContext)
-        val chatRepo = FakeChatRepository() // TODO: با پیاده‌سازی API واقعی جایگزین شود
+        val chatRepo: ChatRepository = if (Config.USE_FAKE_CHAT) FakeChatRepository() else ApiChatRepository(store)
         setContent {
             DorehamiTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -52,6 +54,7 @@ class MainActivity : FragmentActivity() {
                                     HomeScreen(
                                         name = store.displayName ?: "",
                                         repo = chatRepo,
+                                        store = store,
                                         hasBiometricCredential = biometricCredentialEnabled,
                                         onRemoveBiometric = {
                                             scope.launch {
