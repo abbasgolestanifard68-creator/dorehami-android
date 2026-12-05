@@ -1,6 +1,7 @@
-import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req, UseGuards, ValidationPipe } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req, ServiceUnavailableException, UseGuards, ValidationPipe } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
+import { ConfigService } from "@nestjs/config";
 import { IsArray, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength, ArrayMaxSize, ArrayMinSize, Matches } from "class-validator";
 import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
@@ -17,16 +18,20 @@ class SendMessageDto {
 }
 @ApiTags("Messaging") @ApiBearerAuth() @UseGuards(AccessTokenGuard) @Controller()
 export class MessagingController {
-  constructor(private readonly service:MessagingService){}
+  constructor(private readonly service:MessagingService, private readonly config:ConfigService){}
+  private assertEnabled(){
+    if(this.config.get<string>("MESSAGING_API_ENABLED","false")!=="true") throw new ServiceUnavailableException({code:"MESSAGING_API_DISABLED"});
+  }
   private user(req:AuthenticatedRequest){return req.auth!.userId;}
-  @Post("conversations") create(@Req() req:AuthenticatedRequest,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:CreateConversationDto){return this.service.createConversation(this.user(req),body);}
-  @Get("conversations") list(@Req() req:AuthenticatedRequest){return this.service.listConversations(this.user(req));}
+  @Post("conversations") create(@Req() req:AuthenticatedRequest,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:CreateConversationDto){this.assertEnabled();return this.service.createConversation(this.user(req),body);}
+  @Get("conversations") list(@Req() req:AuthenticatedRequest){this.assertEnabled();return this.service.listConversations(this.user(req));}
   @Get("conversations/:id/messages")
   messages(@Req() req:AuthenticatedRequest,@Param("id", new ParseUUIDPipe()) id:string,@Query("before") before?:string,@Query("limit") limit?:string){
+    this.assertEnabled();
     if(before && Number.isNaN(Date.parse(before))) throw new BadRequestException({code:"INVALID_MESSAGE_CURSOR"});
     const parsedLimit=limit===undefined?50:Number(limit);
     if(!Number.isInteger(parsedLimit)||parsedLimit<1||parsedLimit>100) throw new BadRequestException({code:"INVALID_MESSAGE_LIMIT"});
     return this.service.listMessages(this.user(req),id,before,parsedLimit);
   }
-  @Post("conversations/:id/messages") @Throttle({default:{limit:30,ttl:60_000}}) send(@Req() req:AuthenticatedRequest,@Param("id", new ParseUUIDPipe()) id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:SendMessageDto){return this.service.sendMessage(this.user(req),id,body);}
+  @Post("conversations/:id/messages") @Throttle({default:{limit:30,ttl:60_000}}) send(@Req() req:AuthenticatedRequest,@Param("id", new ParseUUIDPipe()) id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:SendMessageDto){this.assertEnabled();return this.service.sendMessage(this.user(req),id,body);}
 }
