@@ -1,6 +1,8 @@
 package ir.dorehami.app.chat
 
-data class Conversation(val id: String, val title: String, val lastMessage: String, val timeMillis: Long, val unread: Int = 0)
+enum class ConversationKind { DIRECT, GROUP }
+
+data class Conversation(val id: String, val title: String, val lastMessage: String, val timeMillis: Long, val unread: Int = 0, val kind: ConversationKind = ConversationKind.DIRECT)
 
 enum class MessageStatus { SENDING, SENT, DELIVERED, READ, FAILED }
 

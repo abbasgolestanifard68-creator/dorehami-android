@@ -17,7 +17,7 @@ class FakeChatRepository : ChatRepository {
     override suspend fun conversations(): List<Conversation> =
         titles.map { (id, title) ->
             val last = data[id].orEmpty().lastOrNull()
-            Conversation(id, title, last?.text ?: "", last?.timeMillis ?: 0L)
+            Conversation(id, title, last?.text ?: "", last?.timeMillis ?: 0L, kind = if (id == "1") ConversationKind.GROUP else ConversationKind.DIRECT)
         }.sortedByDescending { it.timeMillis }
 
     override suspend fun messages(conversationId: String): List<Message> = data[conversationId].orEmpty().toList()
