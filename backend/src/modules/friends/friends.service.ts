@@ -18,6 +18,27 @@ type FriendshipRow = {
 export class FriendsService {
   constructor(private readonly db: DatabaseService) {}
 
+  async getFriendRequestVisibility(userId: string) {
+    const result = await this.db.transaction((client) => client.query<{ friend_request_visibility: "everyone" | "friends_of_friends" | "nobody" }>(
+      "SELECT friend_request_visibility FROM user_privacy_settings WHERE user_id = $1",
+      [userId],
+    ));
+    return { friendRequestVisibility: result.rows[0]?.friend_request_visibility ?? "everyone" };
+  }
+
+  async listBlockedUsers(userId: string) {
+    const result = await this.db.transaction((client) => client.query(
+      `SELECT u.id, u.username, b.created_at AS "blockedAt"
+       FROM user_blocks b
+       JOIN users u ON u.id = b.blocked_user_id
+       WHERE b.blocker_user_id = $1 AND u.status = 'active'
+       ORDER BY b.created_at DESC
+       LIMIT 500`,
+      [userId],
+    ));
+    return { blockedUsers: result.rows };
+  }
+
   async setFriendRequestVisibility(userId: string, visibility: "everyone" | "friends_of_friends" | "nobody") {
     await this.db.transaction((client) => client.query(
       `INSERT INTO user_privacy_settings (user_id, friend_request_visibility, updated_at)
