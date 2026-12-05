@@ -12,12 +12,12 @@ export class GroupMessageRetentionWorker implements OnModuleInit, OnModuleDestro
   private running=false;
 
   constructor(
-    private readonly db:DatabaseService,
+    @Optional() private readonly db?:DatabaseService,
     @Optional() private readonly config?:ConfigService,
   ) {}
 
   onModuleInit():void {
-    if(!this.db.isConfigured) return;
+    if(!this.db?.isConfigured) return;
     const intervalMs=this.config?.get<number>("GROUP_MESSAGE_RETENTION_INTERVAL_MS",60_000) ?? 60_000;
     this.timer=setInterval(()=>{void this.processBatch().catch(()=>undefined);},intervalMs);
     this.timer.unref();
@@ -29,10 +29,10 @@ export class GroupMessageRetentionWorker implements OnModuleInit, OnModuleDestro
   }
 
   async processBatch():Promise<number> {
-    if(this.running || !this.db.isConfigured) return 0;
+    if(this.running || !this.db?.isConfigured) return 0;
     this.running=true;
     try {
-      const result=await this.db.transaction(client=>client.query(
+      const result=await this.db!.transaction(client=>client.query(
         `WITH expired AS (
           SELECT m.ctid
           FROM chat_messages m
