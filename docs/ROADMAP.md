@@ -5,7 +5,8 @@
 ## وضعیت فعلی تأییدشده
 - Android: Kotlin و Jetpack Compose؛ ورود با نام کاربری/رمز عبور و ثبت کلید بیومتریک P-256 در Android Keystore.
 - Backend: NestJS و PostgreSQL؛ احراز هویت username/password و device-signature در شاخه توسعه پیاده‌سازی شده است.
-- پیام‌رسانی: API متنی direct/group و repository اندروید موجود است؛ `Config.USE_FAKE_CHAT=true` باقی می‌ماند تا staging و E2E موفق شوند.
+- پیام‌رسانی: API متنی direct/group و repository اندروید موجود است؛ فهرست گفتگوها نوع direct/group را برمی‌گرداند و صفحه خانه سه تب چت خصوصی، گروه‌ها و تیک‌ها دارد. `Config.USE_FAKE_CHAT=true` باقی می‌ماند تا staging و E2E موفق شوند.
+- ماندگاری گروه: سیاست جاری ۲۴ ساعت از زمان ارسال است؛ worker پاکسازی پیام‌های گروهی قدیمی و فیلتر API از نمایش پیام‌های قدیمی‌تر را اجرا می‌کند. رسانه‌های گروهی هنگام تکمیل API رسانه باید همین TTL را بگیرند.
 - پشتیبانی و ایمنی: تیکت، گزارش، تصمیم moderation، appeal، محدودیت ارسال، پنل staff و SSE پیاده‌سازی پایه دارند.
 - مدارک گزارش: مسیر ذخیره‌سازی خصوصی و اسکن پیاده‌سازی پایه دارد؛ S3 واقعی، bucket versioning و ClamAV provision نشده‌اند.
 - Chat media: schema/retention/deletion worker موجود است؛ upload/content API و اسکن اختصاصی رسانه چت هنوز پیاده نشده است.

@@ -19,3 +19,10 @@ Production migration execution requires a reviewed change, backup and explicit o
 - The direct-chat timer must be recorded through `record_chat_attachment_delivery` only after the API confirms a complete response stream and matching delivered-byte count. A client acknowledgement or presigned URL issuance is not sufficient.
 - Configure `CHAT_MEDIA_CLEANUP_INTERVAL_MS` (5,000–300,000; default 30,000) to tune cleanup polling.
 - Expiry blocks access at the API boundary as soon as `expires_at` is reached; `expired_at` is recorded only after object deletion succeeds.
+
+## Friendships and privacy
+
+- `017_friendships_privacy.sql` adds in-app friendship requests, directional blocks and friend-request visibility.
+- New accounts and accounts without a settings row use `everyone` as the friend-request visibility default.
+- Only accepted, non-blocked relationships qualify as mutual friends for future Stories access.
+- Applying migrations to a live database requires the normal reviewed migration, backup and explicit owner approval.
