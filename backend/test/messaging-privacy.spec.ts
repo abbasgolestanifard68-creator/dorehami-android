@@ -200,3 +200,34 @@ test("group messages invoke the configured word filter before insertion", async 
   assert.equal(filterCalled, true);
   assert.equal(statements.some((sql) => sql.includes("INSERT INTO chat_messages")), false);
 });
+
+test("profile privacy settings default to everyone", async () => {
+  const service = friendsService(async (sql) => {
+    if (sql.includes("SELECT online_status_visibility")) return { rows: [], rowCount: 0 };
+    throw new Error("Unexpected query: " + sql);
+  });
+  assert.deepEqual(await service.getProfileVisibility("user-1"), {
+    onlineStatusVisibility: "everyone",
+    instagramVisibility: "everyone",
+    storyViewerListVisibility: "everyone",
+  });
+});
+
+test("profile privacy updates save online, Instagram and story-viewer visibility", async () => {
+  const statements: string[] = [];
+  const service = friendsService(async (sql, values) => {
+    statements.push(sql);
+    if (sql.includes("SELECT id FROM users WHERE id = $1 FOR UPDATE")) return { rows: [{ id: "user-1" }], rowCount: 1 };
+    if (sql.includes("INSERT INTO user_privacy_settings")) {
+      assert.deepEqual(values, ["user-1", "friends_only", "nobody", "friends_only"]);
+      return { rows: [], rowCount: 1 };
+    }
+    throw new Error("Unexpected query: " + sql);
+  });
+  assert.deepEqual(await service.setProfileVisibility("user-1", "friends_only", "nobody", "friends_only"), {
+    onlineStatusVisibility: "friends_only",
+    instagramVisibility: "nobody",
+    storyViewerListVisibility: "friends_only",
+  });
+  assert.ok(statements[0].includes("FOR UPDATE"));
+});
