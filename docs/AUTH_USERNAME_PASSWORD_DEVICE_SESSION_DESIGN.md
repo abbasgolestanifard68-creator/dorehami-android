@@ -124,14 +124,17 @@ Use foreign keys, unique constraints and indexes to enforce invariants. Never st
 
 ## 8. API surface (contract to be finalized in OpenAPI)
 
-- `POST /auth/username/register`
-- `POST /auth/username/login`
-- `POST /auth/device-keys/enroll`
-- `POST /auth/device-login/challenge`
-- `POST /auth/device-login/verify`
-- `POST /auth/device-keys/revoke`
-- `POST /auth/session/refresh`
-- `POST /auth/session/logout`
+- `POST /auth/register` — username/password registration with DOB, profile fields and terms acceptance
+- `POST /auth/username/login` — username/password login
+- `POST /auth/device-credentials/challenge` — authenticated device-key registration challenge
+- `POST /auth/device-credentials/register` — authenticated public-key registration
+- `POST /auth/device-credentials/revoke` — authenticated device-key revocation
+- `POST /auth/device-login/challenge` — username-bound biometric challenge
+- `POST /auth/device-login/verify` — signature verification and session issuance
+- `POST /auth/session/refresh` — refresh-token rotation
+- `POST /auth/session/logout` — authenticated session revocation
+
+Legacy `/auth/otp/request` and `/auth/otp/verify` routes return HTTP 503 while no provider is configured; they are not part of the current signup flow.
 
 The authenticated user identity must come from the verified session/token, never from a client-supplied user ID in the request body. Every endpoint must validate DTOs, apply rate limits and emit privacy-safe audit events.
 
