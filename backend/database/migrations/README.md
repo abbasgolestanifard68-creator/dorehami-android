@@ -23,6 +23,7 @@ Production migration execution requires a reviewed change, backup and explicit o
 ## Friendships and privacy
 
 - `017_friendships_privacy.sql` adds in-app friendship requests, directional blocks and friend-request visibility.
+- `018_friend_request_visibility_length.sql` widens the visibility column to `varchar(32)` so it can store `friends_of_friends` without truncation.
 - New accounts and accounts without a settings row use `everyone` as the friend-request visibility default.
 - Only accepted, non-blocked relationships qualify as mutual friends for future Stories access.
 - Applying migrations to a live database requires the normal reviewed migration, backup and explicit owner approval.

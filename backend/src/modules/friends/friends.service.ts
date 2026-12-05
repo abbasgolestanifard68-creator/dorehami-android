@@ -120,14 +120,12 @@ export class FriendsService {
     if (!username) throw new BadRequestException({ code: "INVALID_USERNAME" });
 
     return this.db.transaction(async (client) => {
-      const sender = await client.query(
-        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
-        [userId],
-      );
-      if (!sender.rowCount) throw new NotFoundException({ code: "ACCOUNT_NOT_FOUND" });
-
+      // Resolve the target without taking row locks first. Every relationship
+      // mutation must acquire the pair advisory lock before locking user rows;
+      // otherwise reciprocal sends can each hold one user row and deadlock
+      // while the winner inserts against the other's uncommitted unique key.
       const target = await client.query<{ id: string }>(
-        "SELECT id FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL",
+        "SELECT id FROM users WHERE lower(username) = $1",
         [username],
       );
       const targetId = target.rows[0]?.id;
@@ -136,6 +134,21 @@ export class FriendsService {
       }
 
       await this.lockPair(client, userId, targetId);
+
+      // Lock both participants in a deterministic order after the pair lock,
+      // then revalidate account eligibility under those row locks.
+      const participants = await client.query<{ id: string }>(
+        `SELECT id FROM users
+         WHERE id = ANY($1::uuid[])
+           AND status = 'active'
+           AND age_verified_at IS NOT NULL
+         ORDER BY id
+         FOR UPDATE`,
+        [[userId, targetId]],
+      );
+      const activeIds = new Set(participants.rows.map((row) => row.id));
+      if (!activeIds.has(userId)) throw new NotFoundException({ code: "ACCOUNT_NOT_FOUND" });
+      if (!activeIds.has(targetId)) throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
       const blocked = await client.query(
         `SELECT 1 FROM user_blocks
          WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
@@ -268,7 +281,9 @@ export class FriendsService {
       const nextStatus = action === "accept" ? "accepted" : action === "reject" ? "rejected" : "canceled";
       await client.query(
         `UPDATE friendship_requests
-         SET status = $2, updated_at = now(), accepted_at = CASE WHEN $2 = 'accepted' THEN now() ELSE NULL END
+         SET status = $2::varchar,
+             updated_at = now(),
+             accepted_at = CASE WHEN $2::varchar = 'accepted'::varchar THEN now() ELSE NULL::timestamptz END
          WHERE id = $1 AND status = 'pending'`,
         [requestId, nextStatus],
       );
@@ -327,10 +342,17 @@ export class FriendsService {
   }
 
   async unblockUser(userId: string, blockedUserId: string) {
-    const result = await this.db.transaction((client) => client.query(
-      "DELETE FROM user_blocks WHERE blocker_user_id = $1 AND blocked_user_id = $2 RETURNING blocked_user_id",
-      [userId, blockedUserId],
-    ));
+    if (userId === blockedUserId) throw new BadRequestException({ code: "INVALID_USER" });
+    const result = await this.db.transaction(async (client) => {
+      // Serialize unblock with send/accept/remove/block for this pair. Without
+      // the shared lock, a concurrent block can interleave its relationship
+      // cleanup with this DELETE and leave a pending edge behind a block.
+      await this.lockPair(client, userId, blockedUserId);
+      return client.query(
+        "DELETE FROM user_blocks WHERE blocker_user_id = $1 AND blocked_user_id = $2 RETURNING blocked_user_id",
+        [userId, blockedUserId],
+      );
+    });
     if (!result.rowCount) throw new NotFoundException({ code: "BLOCK_NOT_FOUND" });
     return { status: "user_unblocked" as const };
   }

@@ -14,7 +14,7 @@ function serviceWithQuery(handler: (sql: string, values?: unknown[]) => Promise<
 test("sending a friend request creates one pending request", async () => {
   const service = serviceWithQuery(async (sql) => {
     if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
-    if (sql.includes("SELECT id FROM users WHERE id")) return { rows: [{ id: "sender" }], rowCount: 1 };
+    if (sql.includes("WHERE id = ANY($1::uuid[])")) return { rows: [{ id: "sender" }, { id: "target" }], rowCount: 2 };
     if (sql.includes("SELECT id FROM users WHERE lower(username)")) return { rows: [{ id: "target" }], rowCount: 1 };
     if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
     if (sql.includes("SELECT friend_request_visibility")) return { rows: [], rowCount: 0 };
@@ -31,7 +31,7 @@ test("sending a friend request creates one pending request", async () => {
 test("a reverse pending request is not silently auto-accepted", async () => {
   const service = serviceWithQuery(async (sql) => {
     if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
-    if (sql.includes("SELECT id FROM users WHERE id")) return { rows: [{ id: "sender" }], rowCount: 1 };
+    if (sql.includes("WHERE id = ANY($1::uuid[])")) return { rows: [{ id: "sender" }, { id: "target" }], rowCount: 2 };
     if (sql.includes("SELECT id FROM users WHERE lower(username)")) return { rows: [{ id: "target" }], rowCount: 1 };
     if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
     if (sql.includes("SELECT friend_request_visibility")) return { rows: [], rowCount: 0 };
@@ -51,7 +51,7 @@ test("a reverse pending request is not silently auto-accepted", async () => {
 test("friend request privacy set to nobody hides request eligibility", async () => {
   const service = serviceWithQuery(async (sql) => {
     if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
-    if (sql.includes("SELECT id FROM users WHERE id")) return { rows: [{ id: "sender" }], rowCount: 1 };
+    if (sql.includes("WHERE id = ANY($1::uuid[])")) return { rows: [{ id: "sender" }, { id: "target" }], rowCount: 2 };
     if (sql.includes("SELECT id FROM users WHERE lower(username)")) return { rows: [{ id: "target" }], rowCount: 1 };
     if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
     if (sql.includes("SELECT friend_request_visibility")) return { rows: [{ friend_request_visibility: "nobody" }], rowCount: 1 };
@@ -101,7 +101,7 @@ test("acceptance rechecks blocks while holding the pair lock", async () => {
 test("friends-of-friends privacy requires an unblocked mutual friend", async () => {
   const service = serviceWithQuery(async (sql) => {
     if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
-    if (sql.includes("SELECT id FROM users WHERE id")) return { rows: [{ id: "sender" }], rowCount: 1 };
+    if (sql.includes("WHERE id = ANY($1::uuid[])")) return { rows: [{ id: "sender" }, { id: "target" }], rowCount: 2 };
     if (sql.includes("SELECT id FROM users WHERE lower(username)")) return { rows: [{ id: "target" }], rowCount: 1 };
     if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
     if (sql.includes("SELECT friend_request_visibility")) return { rows: [{ friend_request_visibility: "friends_of_friends" }], rowCount: 1 };
@@ -151,4 +151,36 @@ test("blocked-user list is scoped to the authenticated blocker", async () => {
   assert.deepEqual(await service.listBlockedUsers("owner-1"), {
     blockedUsers: [{ id: "blocked-1", username: "blocked_user" }],
   });
+});
+
+
+test("unblocking serializes on the friendship pair lock", async () => {
+  const seen: string[] = [];
+  const service = serviceWithQuery(async (sql, values) => {
+    seen.push(sql);
+    if (sql.includes("pg_advisory_xact_lock")) {
+      assert.deepEqual(values, ["owner", "blocked"]);
+      return { rows: [], rowCount: 1 };
+    }
+    if (sql.includes("DELETE FROM user_blocks")) {
+      return { rows: [{ blocked_user_id: "blocked" }], rowCount: 1 };
+    }
+    throw new Error("Unexpected query: " + sql);
+  });
+
+  assert.deepEqual(await service.unblockUser("owner", "blocked"), { status: "user_unblocked" });
+  assert.equal(seen.length, 2);
+  assert.ok(seen[0].includes("pg_advisory_xact_lock"));
+  assert.ok(seen[1].includes("DELETE FROM user_blocks"));
+});
+
+test("a user cannot unblock themselves", async () => {
+  const service = serviceWithQuery(async () => {
+    throw new Error("No database query should run");
+  });
+
+  await assert.rejects(
+    () => service.unblockUser("same-user", "same-user"),
+    (error: unknown) => typeof error === "object" && error !== null && "status" in error && error.status === 400,
+  );
 });
