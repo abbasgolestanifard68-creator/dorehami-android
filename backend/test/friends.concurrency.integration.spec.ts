@@ -117,7 +117,7 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
       `INSERT INTO friendship_requests
        (requester_user_id, addressee_user_id, status, accepted_at)
        VALUES ($1, $2, 'accepted', now()), ($3, $2, 'accepted', now())`,
-      [fofSender.id, commonFriend.id, fofTarget.id, commonFriend.id],
+      [fofSender.id, commonFriend.id, fofTarget.id],
     );
     await friends.setFriendRequestVisibility(fofTarget.id, "friends_of_friends");
     const eligible = await friends.sendRequest(fofSender.id, fofTarget.username);
