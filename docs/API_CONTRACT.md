@@ -24,7 +24,7 @@ Base URL: `{API_BASE}/v1`
 - endpointهای حساس rate limit داشته باشند؛ پاسخ‌ها نباید وجود/عدم وجود حساب را برای مهاجم افشا کنند.
 - همه endpointها باید OpenAPI داشته باشند و schema درخواست/پاسخ در تست قرارداد بررسی شود.
 
-## 1) احراز هویت OTP
+## 1) احراز هویت OTP (تاریخی و غیرفعال — برای توسعه جدید استفاده نشود)
 
 ### 1.1 درخواست کد
 
@@ -240,15 +240,15 @@ Base URL: `{API_BASE}/v1`
 - `NOT_FOUND`
 - `APP_UPDATE_REQUIRED`
 
-## 7) وضعیت کلاینت فعلی و شکاف‌ها
+## 7) وضعیت کلاینت و شکاف‌های واقعی
 
-در شاخه `main` کلاینت فعلی هنوز:
-- `POST /auth/login` با password را صدا می‌زند.
-- `POST /auth/register` با password و profile fields را صدا می‌زند.
-- `POST /auth/refresh` را با شکل پاسخ tokens فرض می‌کند.
-- هیچ flow تأیید OTP یا تکمیل پروفایل مبتنی بر OTP در UI/API client فعلی تأیید نشده است.
-
-بنابراین این سند یک قرارداد هدف است، نه توصیف رفتار عملیاتی فعلی. مهاجرت کلاینت باید در PR جداگانه، همراه با تست و بدون حذف امکان بازگشت انجام شود.
+- Android از `POST /auth/username/login` استفاده می‌کند و ثبت‌نام با `POST /auth/register` انجام می‌شود.
+- کلید دستگاه پس از ورود رمز از مسیرهای `/auth/device-credentials/challenge` و `/register` ثبت می‌شود؛ ورود بیومتریک از `/auth/device-login/challenge` و `/verify` استفاده می‌کند.
+- Refresh کلاینت از `POST /auth/session/refresh` استفاده می‌کند؛ خروج از نشست از `POST /auth/session/logout` است.
+- `Config.USE_FAKE_CHAT` فعلاً `true` است؛ API متنی چت فقط پس از میزبانی HTTPS، اجرای migrationها و تست end-to-end فعال خواهد شد.
+- APIهای OTP پاسخ 503 می‌دهند و مسیر password-setup به grant تلفنی وابسته است؛ این‌ها مسیر جاری محصول نیستند و باید به‌عنوان legacy بازبینی شوند.
+- ورود بیومتریک به معنی ارسال یا ذخیره اثر انگشت/چهره نیست؛ فقط امضای چالش با کلید خصوصی Keystore انجام می‌شود.
+- تست روی دستگاه واقعی و E2E staging هنوز معیار پذیرش باز هستند.
 
 ## 8) معیار پذیرش Backend
 
