@@ -1,26 +1,58 @@
-# قرارداد API (پیش‌نویس)
+# قرارداد API دورهمی
 
-پایه: `{API_BASE}/v1`، بدنه JSON، هدر `Authorization: Bearer <accessToken>` برای مسیرهای نیازمند ورود.
-خطا: `{ "code": "...", "message": "..." }` با کد وضعیت HTTP مناسب.
+پایه همه مسیرها: `{API_BASE}/v1`. بدنه JSON و پاسخ‌های خطا با شکل `{ "code": "...", "message": "..." }` هستند. مسیرهای محافظت‌شده از `Authorization: Bearer <accessToken>` استفاده می‌کنند.
 
-## موجود در کلاینت فعلی
-| مسیر | بدنه | پاسخ |
-|------|------|------|
-| `POST /auth/login` | `phone` یا `username`، `password` | `{ user:{firstName,lastName}, tokens:{accessToken,refreshToken} }` |
-| `POST /auth/register` | `firstName,lastName,username,phone,password,gender,birthDate,acceptTerms,instagramId?` | مثل ورود |
+## احراز هویت جاری
 
-شمارهٔ موبایل اکنون به شکل `09123456789` ارسال می‌شود و تاریخ تولد `YYYY-MM-DD` میلادی (کاربر در اپ تاریخ شمسی را از تقویم انتخاب می‌کند و اپ آن را به میلادی تبدیل می‌کند). **بک‌اند باید تأیید کند.**
+| مسیر | بدنه | پاسخ موفق |
+|---|---|---|
+| `POST /auth/register` | `firstName,lastName,username,password,dateOfBirth,installationId,termsAccepted,termsVersion` و `gender?`, `instagramId?` | `{status:"registered", userId}` |
+| `POST /auth/username/login` | `username,password,installationId` | `{status,username,firstName,lastName,sessionId,accessToken,refreshToken,tokenType,accessExpiresAt,refreshExpiresAt}` |
+| `POST /auth/device-credentials/challenge` | `installationId` (Bearer لازم) | challenge ثبت کلید دستگاه |
+| `POST /auth/device-credentials/register` | `challengeId,challenge,publicKeyBase64,signatureBase64` (Bearer لازم) | `{status:"registered"}` |
+| `POST /auth/device-credentials/revoke` | `installationId` (Bearer لازم) | `{status:"credential_revoked"}` |
+| `POST /auth/device-login/challenge` | `username,installationId` | challenge یک‌بارمصرف سه‌دقیقه‌ای |
+| `POST /auth/device-login/verify` | `challengeId,installationId,challenge,signatureBase64` | پاسخ نشست با توکن‌های جدید |
+| `POST /auth/session/refresh` | `refreshToken` | `{status:"authenticated",accessToken,refreshToken,...}` |
+| `POST /auth/session/logout` | بدون بدنه (Bearer لازم) | ابطال نشست جاری |
 
-## پیشنهادی — نیازمند تأیید تیم بک‌اند
-- `POST /auth/refresh` ← `{refreshToken}` ⇒ `{tokens}` (کلاینت همین را فرض کرده است)
-- `POST /auth/logout` ← ابطال refreshToken در سرور
-- `GET /conversations`، `GET /conversations/{id}/messages?before=`، `POST /conversations/{id}/messages`
-- WebSocket `/v1/ws` برای پیام لحظه‌ای و وضعیت تحویل
-- `POST /devices` برای ثبت توکن FCM
+### قواعد ثبت‌نام
+- شماره تلفن و OTP برای حساب جدید لازم نیست.
+- نام کاربری یکتا و رمز عبور حداقل ۱۲ نویسه است.
+- تاریخ تولد از تقویم شمسی کلاینت به تاریخ ISO میلادی `YYYY-MM-DD` تبدیل می‌شود؛ شرط ۱۸ سال در سرور و با تاریخ تقویمی تهران محاسبه می‌شود.
+- `instagramId` اختیاری، یکتا به‌صورت case-insensitive و بدون تأیید مالکیت است.
+- `gender` در صورت ارسال باید `male` یا `female` باشد.
+- `termsAccepted=true` و `termsVersion="1.0"` الزامی‌اند.
 
-## شکل پاسخ‌های چت که کلاینت فرض کرده است (پیش‌نویس)
-- `GET /conversations` ⇒ `{ "conversations": [ { "id", "title", "lastMessage", "lastMessageAt" (میلی‌ثانیه), "unread" } ] }`
-- `GET /conversations/{id}/messages` ⇒ `{ "messages": [ { "id", "text", "mine" (بولی), "createdAt" (میلی‌ثانیه), "status" (sending|sent|delivered|read|failed) } ] }`
-- `POST /conversations/{id}/messages` با `{ "text" }` ⇒ `{ "message": { ...همان شکل بالا } }`
+مسیرهای قدیمی `/auth/otp/request` و `/auth/otp/verify` برای سازگاری تاریخی وجود دارند، اما در این محیط غیرفعال‌اند و پاسخ 503 می‌دهند. آن‌ها روش ثبت‌نام جاری نیستند.
 
-کلاینت این‌ها را در `ApiChatRepository` پیاده کرده؛ با `Config.USE_FAKE_CHAT = false` فعال می‌شود.
+## دوستان و حریم خصوصی
+
+| مسیر | روش | توضیح |
+|---|---|---|
+| `/friends` | GET | فهرست دوستان پذیرفته‌شده |
+| `/friends/requests/incoming` | GET | درخواست‌های دریافتی |
+| `/friends/requests/outgoing` | GET | درخواست‌های ارسالی |
+| `/friends/requests` | POST | ارسال درخواست با `username` |
+| `/friends/requests/:id/accept` | POST | پذیرش درخواست |
+| `/friends/requests/:id/reject` | POST | رد درخواست |
+| `/friends/requests/:id/cancel` | POST | لغو درخواست ارسالی |
+| `/friends/:userId` | DELETE | حذف دوستی |
+| `/users/:userId/block` | POST | مسدودسازی |
+| `/users/:userId/block` | DELETE | رفع مسدودی |
+| `/users/blocked` | GET | فهرست مسدودها |
+| `/friends/privacy` | GET/PATCH | تنظیم دریافت درخواست: `everyone`, `friends_of_friends`, `nobody` |
+
+هویت درخواست‌کننده از AccessTokenGuard استخراج می‌شود و شناسه کاربر ارسالی از کلاینت مبنای مجوز نیست.
+
+## پیام‌رسانی (وضعیت فعلی)
+- API متنی و کنترل عضویت گفتگو در بک‌اند وجود دارد؛ کلاینت هنوز با `Config.USE_FAKE_CHAT = true` روی داده نمونه است.
+- پیام‌رسانی بلادرنگ، رسید تحویل/خواندن و اتصال کامل Android به API هنوز نیازمند Staging و E2E است.
+- ارسال لینک/دامنه/IP/ایمیل در متن پیام طبق سیاست امنیتی رد می‌شود.
+
+## شکل پاسخ‌های چت (قرارداد فعلی)
+- `GET /conversations` ⇒ `{ "conversations": [ { "id", "title", "lastMessage", "lastMessageAt", "unread" } ] }`
+- `GET /conversations/{id}/messages?before=` ⇒ `{ "messages": [ { "id", "text", "mine", "createdAt", "status" } ] }`
+- `POST /conversations/{id}/messages` با `{ "text" }` ⇒ `{ "message": { ... } }`
+
+اتصال واقعی چت و دوستان فقط پس از HTTPS Staging، دیتابیس ایزوله و موفقیت آزمون‌های E2E فعال می‌شود.
