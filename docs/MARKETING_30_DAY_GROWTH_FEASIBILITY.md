@@ -1,14 +1,14 @@
-# Dorehami — 30-Day Growth Feasibility & Launch Readiness Model
+# Dorehami — Six-Month Growth Feasibility & Launch Readiness Model
 
 **Date:** 2026-11-30  
 **Status:** Planning model; assumptions are placeholders until validated.  
-**Owner objective:** 500,000 verified registered accounts in 30 days.  
+**Owner objective:** 500,000 verified registered accounts in the first six months.  
 **Related:** Marketing charter, agent allocation, Issue #25, map policy in Issue #18.  
 **Branch:** `codex/30-day-growth-feasibility-2026-11-30`
 
 ## 1. Executive decision
 
-Treat 500,000 verified registrations in 30 days as an owner-directed stretch target, not a forecast. The required average is 16,667 verified registrations/day, 694/hour, or 11.6/minute across 30 days. A credible go/no-go decision requires measured funnel conversion, channel supply, creator inventory, available budget, app distribution, OTP throughput, support/moderation capacity and retention quality.
+Treat 500,000 verified registrations in 30 days as an owner-directed stretch target, not a forecast. Using a 180-day planning window, the average pace is approximately 2,778 verified registrations/day, 116/hour, or 1.93/minute. Actual monthly pacing should account for launch ramp-up and measured channel capacity. A credible go/no-go decision requires measured funnel conversion, channel supply, creator inventory, available budget, app distribution, registration and authentication throughput, support/moderation capacity and retention quality.
 
 No public launch, Instagram account creation, publishing, influencer outreach, booking, contract, purchase or ad spend is authorized by this planning document. Each requires explicit owner approval.
 
@@ -16,11 +16,11 @@ No public launch, Instagram account creation, publishing, influencer outreach, b
 
 | Metric | Required pace |
 |---|---:|
-| Verified registrations over 30 days | 500,000 |
-| Average per day | 16,667 |
-| Average per hour | 694 |
-| Average per minute | 11.6 |
-| Average per second | 0.193 |
+| Verified registrations over six months | 500,000 |
+| Average per day | 2,778 |
+| Average per hour | 116 |
+| Average per minute | 1.93 |
+| Average per second | 0.032 |
 
 Daily pacing should be adjusted for ramp-up and channel delivery. Do not interpret the average as a requirement for perfectly uniform traffic.
 
@@ -28,7 +28,7 @@ Daily pacing should be adjusted for ramp-up and channel delivery. Do not interpr
 
 A simple acquisition funnel is:
 
-Qualified campaign impressions → landing/profile click → app install → phone OTP verified registration.
+Qualified campaign impressions → landing/profile click → app install → account created and age-verified.
 
 | Scenario | Impression-to-click | Click-to-install | Install-to-verified | Overall impression-to-verified | Impressions needed |
 |---|---:|---:|---:|---:|---:|
@@ -124,16 +124,16 @@ Minimum event sequence:
 - `app_store_click`
 - `install_attributed` (where technically and legally available)
 - `registration_started`
-- `otp_request_succeeded`
-- `phone_verified`
+- `account_creation_succeeded`
+- `age_verified_account_created`
 - `profile_completed`
 - `first_friend_action`
 - `first_message_or_group_action`
 - `retained_d1`, `retained_d7`, `retained_d30`
 
-Required dimensions: campaign, channel, creator/referral code, creative, date cohort, platform, app version and coarse geography only where lawful and necessary. Avoid collecting unnecessary personal data. Never put phone numbers, OTP values, access tokens or raw device identifiers into analytics events.
+Required dimensions: campaign, channel, creator/referral code, creative, date cohort, platform, app version and coarse geography only where lawful and necessary. Avoid collecting unnecessary personal data. Never put phone numbers, authentication values, access tokens or raw device identifiers into analytics events.
 
-Server-side verified registration is the north-star conversion. Deduplicate attribution using a documented precedence rule and keep organic, paid, creator and referral attribution separately visible. Define an attribution window before the pilot.
+Server-side account creation with age eligibility verified is the north-star conversion. Deduplicate attribution using a documented precedence rule and keep organic, paid, creator and referral attribution separately visible. Define an attribution window before the pilot.
 
 ## 9. Product and operations readiness gates
 
@@ -145,12 +145,12 @@ The target must not be pursued by driving users into a broken or unsafe onboardi
 - Crash-free sessions, app startup and low-end Android performance baselines.
 - Mandatory update behavior and support process.
 
-### OTP and account security
-- Production-grade provider, deliverability tests and fallback/retry policy.
-- Rate limits by phone and source; abuse and enumeration protections.
-- Verified-phone uniqueness, age 18+ enforcement, session lifecycle and recovery.
-- Load test at expected peak request rate with provider quota confirmed.
-- OTP pilot currently has provider delivery disabled; CI passing is not proof of live SMS delivery or production readiness.
+### Account and device security
+- Username uniqueness, Argon2id password hashing and server-side 18+ enforcement.
+- Rate limits by account and source; abuse, enumeration and credential-stuffing protections.
+- Device-bound biometric authentication using Android Keystore keys and server-verified challenges; password fallback and account recovery.
+- Session lifecycle, refresh-token rotation, lockout and audit logging.
+- Load test registration/login bursts and challenge verification; no SMS provider is required by the approved authentication design.
 
 ### Support and moderation
 - Forecast tickets per 1,000 registrations and staffed response capacity.
@@ -179,10 +179,10 @@ Do not scale a creator or paid channel merely because it generates views or inst
 - Cost per verified registration is within an owner-approved ceiling.
 - D7 retention and activation are not materially worse than the organic baseline.
 - Fraud, spam, complaints and moderation load remain within agreed guardrails.
-- Support, OTP and infrastructure capacity have headroom.
+- Support, authentication and infrastructure capacity have headroom.
 - Creative and claims pass brand, privacy and legal review.
 
-Pause a channel if attribution fails, traffic quality is suspicious, OTP delivery degrades, support backlog breaches the agreed threshold, or actual CAC exceeds the approved ceiling. Exact numeric stop thresholds must be set after baseline measurement and budget approval.
+Pause a channel if attribution fails, traffic quality is suspicious, authentication delivery degrades, support backlog breaches the agreed threshold, or actual CAC exceeds the approved ceiling. Exact numeric stop thresholds must be set after baseline measurement and budget approval.
 
 ## 12. First seven-day deliverables
 
@@ -206,18 +206,18 @@ The above are assigned role responsibilities, not proof that the agents have run
 4. Approve creator outreach and the pilot shortlist.
 5. Approve total campaign budget and maximum CAC per verified registration.
 6. Approve referral rewards, if any, and associated terms.
-7. Approve release/launch readiness after OTP, app distribution, support, moderation, security and capacity gates pass.
+7. Approve release/launch readiness after authentication, app distribution, support, moderation, security and capacity gates pass.
 
 ## 14. Current status and limitations
 
-- [x] 500,000 / 30-day objective recorded as a stretch target.
+- [x] 500,000 / six-month objective recorded as a planning target.
 - [x] Instagram and blogger channels included in the marketing charter.
 - [x] Map-free-period rule recorded.
 - [x] This sensitivity model and launch-readiness checklist drafted.
 - [ ] Validate market-specific conversion and creator-rate assumptions with current evidence.
 - [ ] Complete market research and positioning.
 - [ ] Implement and validate analytics instrumentation.
-- [ ] Verify live OTP delivery and load capacity.
+- [ ] Verify authentication, device-key challenge and load capacity.
 - [ ] Complete support/moderation and infrastructure readiness.
 - [ ] Observe a real preview Eve run; agent definitions alone do not prove execution.
 - [ ] Obtain explicit owner approvals before any external/public or paid activity.
