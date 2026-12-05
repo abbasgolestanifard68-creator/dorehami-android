@@ -1,0 +1,15 @@
+import { ApiProperty } from "@nestjs/swagger";
+import { IsString, Length, Matches } from "class-validator";
+
+export class DeviceLoginChallengeDto {
+  @ApiProperty({ minLength: 3, maxLength: 30, example: "dorehami_user" })
+  @IsString()
+  @Length(3, 30)
+  @Matches(/^[A-Za-z0-9_]{3,30}$/)
+  username!: string;
+
+  @ApiProperty({ example: "2f0f8b25-2c7d-4c7f-9f2d-2f7e4c9f8c1a" })
+  @IsString()
+  @Matches(/^[a-zA-Z0-9_-]{8,64}$/)
+  installationId!: string;
+}

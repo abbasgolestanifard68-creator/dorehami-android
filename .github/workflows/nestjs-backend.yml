@@ -1,0 +1,82 @@
+name: NestJS Backend CI
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/nestjs-backend.yml'
+  push:
+    branches:
+      - main
+      - 'feat/nestjs-backend-clean-port-v2-2026-12-05'
+    paths:
+      - 'backend/**'
+      - '.github/workflows/nestjs-backend.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nestjs-backend-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: dorehami_test
+          POSTGRES_USER: dorehami
+          POSTGRES_PASSWORD: test-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dorehami -d dorehami_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://dorehami:test-only-password@localhost:5432/dorehami_test
+      NODE_ENV: test
+      REDIS_URL: redis://localhost:6379
+      RATE_LIMIT_KEY_SECRET: ci-only-test-secret-do-not-use-in-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install locked dependencies
+        working-directory: backend
+        run: npm ci --no-audit --no-fund
+      - name: Apply migrations twice (idempotency)
+        working-directory: backend
+        run: |
+          npm run migrate
+          npm run migrate
+      - name: Verify database schema
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users'), to_regclass('public.sessions'), to_regclass('public.audit_logs'), to_regclass('public.auth_device_challenges'), to_regclass('public.user_device_credentials'), to_regclass('public.schema_migrations');"
+      - name: Typecheck
+        working-directory: backend
+        run: npm run typecheck
+      - name: Unit and integration tests
+        working-directory: backend
+        run: npm test
+      - name: Build
+        working-directory: backend
+        run: npm run build
