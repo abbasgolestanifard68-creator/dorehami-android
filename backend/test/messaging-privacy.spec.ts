@@ -31,8 +31,8 @@ function createDirectHandler(options: {
   const statements: string[] = [];
   const handler: QueryHandler = async (sql) => {
     statements.push(sql);
-    if (sql.includes("SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE")) {
-      return { rows: [{ id: "recipient" }], rowCount: 1 };
+    if (sql.includes("WHERE id = ANY($1::uuid[])")) {
+      return { rows: [{ id: "sender" }, { id: "recipient" }], rowCount: 2 };
     }
     if (sql.includes("SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL")) {
       return { rows: [{ id: "sender" }], rowCount: 1 };
@@ -97,7 +97,7 @@ test("sending to an existing direct conversation rechecks recipient privacy and 
     if (sql.includes("AS restricted")) return { rows: [{ restricted: false }], rowCount: 1 };
     if (sql.includes("SELECT conversation.kind")) return { rows: [{ kind: "direct" }], rowCount: 1 };
     if (sql.includes("SELECT user_id FROM conversation_members")) return { rows: [{ user_id: "recipient" }], rowCount: 1 };
-    if (sql.includes("SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE")) return { rows: [{ id: "recipient" }], rowCount: 1 };
+    if (sql.includes("WHERE id = ANY($1::uuid[])")) return { rows: [{ id: "sender" }, { id: "recipient" }], rowCount: 2 };
     if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
     if (sql.includes("SELECT direct_message_visibility")) return { rows: [{ direct_message_visibility: "nobody" }], rowCount: 1 };
     throw new Error("Unexpected query: " + sql);
