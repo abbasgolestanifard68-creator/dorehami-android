@@ -22,7 +22,7 @@ class DeviceKeyManager(accountKey: String = "") {
     private val keyAlias: String = KEY_ALIAS_PREFIX + MessageDigest.getInstance("SHA-256")
         .digest(accountKey.trim().lowercase().toByteArray(Charsets.UTF_8))
         .take(16)
-        .joinToString("") { "%02x".format(it) }
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private fun keyStore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
