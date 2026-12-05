@@ -1,8 +1,22 @@
 # قرارداد API دورهمی — نسخه 1
 
-وضعیت: قرارداد پیشنهادی برای پیاده‌سازی؛ تا زمان پیاده‌سازی و تست end-to-end، هیچ endpoint عملیاتی فرض نمی‌شود.
+> **وضعیت جاری (۱۴۰۵/۰۹/۱۴):** قرارداد احراز هویت فعال بر پایه نام کاربری یکتا + رمز عبور و ورود بیومتریک دستگاه است. شماره تلفن و OTP شرط ثبت‌نام یا ورود نیستند. مسیرهای OTP فعلاً پاسخ 503 می‌دهند و مسیرهای قدیمی `/auth/password/setup` و `/auth/password/login` با HTTP 410 غیرفعال شده‌اند. بخش‌های OTP و تلفنی پایین‌تر فقط تاریخچه/نیازمندی قدیمی‌اند و مبنای توسعه جدید نیستند.
+>
+> وضعیت اجرایی و اولویت‌های فنی در [برنامه آمادگی فنی](TECHNICAL_READINESS_PLAN_FA.md) ثبت شده است.
 
 Base URL: `{API_BASE}/v1`
+
+## مسیرهای احراز هویت فعال در کد
+
+- `POST /auth/register`: ثبت‌نام با `username`، `password`، `dateOfBirth`، `termsAccepted=true`، `termsVersion="1.0"` و `installationId`. سن ۱۸+ و پذیرش قوانین سمت سرور بررسی می‌شوند؛ شماره تلفن لازم نیست.
+- `POST /auth/username/login`: ورود با نام کاربری و رمز عبور.
+- `POST /auth/device-credentials/challenge` و `/register`: ثبت کلید عمومی دستگاه پس از ورود رمز و اثبات مالکیت کلید.
+- `POST /auth/device-login/challenge` و `/verify`: ورود با امضای چالش توسط کلید خصوصی محافظت‌شده در Android Keystore و احراز زیست‌سنجی محلی.
+- `POST /auth/device-credentials/revoke`: لغو اعتبارنامه بیومتریک نصب جاری.
+- `POST /auth/session/refresh`: چرخش refresh token.
+- `POST /auth/session/logout`: لغو نشست جاری با Bearer access token.
+- `POST /auth/otp/request` و `/verify`: فعلاً HTTP 503؛ سرویس OTP پیکربندی نشده و این مسیرها نشست ایجاد نمی‌کنند.
+- `POST /auth/password/setup` و `/password/login`: مسیرهای قدیمی مبتنی بر تلفن، HTTP 410 و غیرفعال.
 
 ## اصول عمومی
 
@@ -19,12 +33,11 @@ Base URL: `{API_BASE}/v1`
   }
   ```
 - تاریخ‌ها در API به ISO-8601 UTC؛ تاریخ تولد به صورت `YYYY-MM-DD`.
-- شماره تلفن در API به شکل E.164 و canonical: `+989123456789`. کلاینت می‌تواند ورودی فارسی/عربی را نرمال کند، اما اعتبارسنجی نهایی با سرور است.
 - شناسه‌های منابع opaque و غیرقابل حدس باشند.
 - endpointهای حساس rate limit داشته باشند؛ پاسخ‌ها نباید وجود/عدم وجود حساب را برای مهاجم افشا کنند.
 - همه endpointها باید OpenAPI داشته باشند و schema درخواست/پاسخ در تست قرارداد بررسی شود.
 
-## 1) احراز هویت OTP
+## 1) احراز هویت OTP (تاریخی و غیرفعال — برای توسعه جدید استفاده نشود)
 
 ### 1.1 درخواست کد
 
@@ -240,21 +253,22 @@ Base URL: `{API_BASE}/v1`
 - `NOT_FOUND`
 - `APP_UPDATE_REQUIRED`
 
-## 7) وضعیت کلاینت فعلی و شکاف‌ها
+## 7) وضعیت کلاینت و شکاف‌های واقعی
 
-در شاخه `main` کلاینت فعلی هنوز:
-- `POST /auth/login` با password را صدا می‌زند.
-- `POST /auth/register` با password و profile fields را صدا می‌زند.
-- `POST /auth/refresh` را با شکل پاسخ tokens فرض می‌کند.
-- هیچ flow تأیید OTP یا تکمیل پروفایل مبتنی بر OTP در UI/API client فعلی تأیید نشده است.
-
-بنابراین این سند یک قرارداد هدف است، نه توصیف رفتار عملیاتی فعلی. مهاجرت کلاینت باید در PR جداگانه، همراه با تست و بدون حذف امکان بازگشت انجام شود.
+- Android از `POST /auth/username/login` استفاده می‌کند و ثبت‌نام با `POST /auth/register` انجام می‌شود.
+- کلید دستگاه پس از ورود رمز از مسیرهای `/auth/device-credentials/challenge` و `/register` ثبت می‌شود؛ ورود بیومتریک از `/auth/device-login/challenge` و `/verify` استفاده می‌کند.
+- Refresh کلاینت از `POST /auth/session/refresh` استفاده می‌کند؛ خروج از نشست از `POST /auth/session/logout` است.
+- `Config.USE_FAKE_CHAT` فعلاً `true` است؛ API متنی چت فقط پس از میزبانی HTTPS، اجرای migrationها و تست end-to-end فعال خواهد شد.
+- APIهای OTP پاسخ 503 می‌دهند؛ مسیرهای قدیمی `/auth/password/setup` و `/auth/password/login` با HTTP 410 غیرفعال‌اند. مسیرهای جاری فقط username/password و device-signature هستند.
+- ورود بیومتریک به معنی ارسال یا ذخیره اثر انگشت/چهره نیست؛ فقط امضای چالش با کلید خصوصی Keystore انجام می‌شود.
+- تست روی دستگاه واقعی و E2E staging هنوز معیار پذیرش باز هستند.
 
 ## 8) معیار پذیرش Backend
 
-- تست‌های OTP: انقضا، یک‌بارمصرفی، محدودیت تلاش، resend cooldown و جلوگیری از enumeration.
-- تست unique phone و جلوگیری از ساخت دو حساب با یک شماره verified.
-- تست سن ۱۸+ سمت سرور.
+- تست ثبت‌نام با نام کاربری یکتا، پذیرش قوانین و سن ۱۸+ سمت سرور.
+- تست Argon2id، قفل سه تلاش ناموفق برای پنج ساعت و پاسخ عمومی خطای ورود.
+- تست ثبت/لغو کلید P-256، چالش یک‌بارمصرف، انقضا، replay و race condition.
+- تست HTTP 410 برای مسیرهای قدیمی password/setup و password/login و HTTP 503 برای OTP.
 - تست refresh rotation، reuse detection و logout revocation.
 - تست session single-active و ثبت رخدادهای مشکوک.
 - OpenAPI به‌روز و تست contract در CI.
