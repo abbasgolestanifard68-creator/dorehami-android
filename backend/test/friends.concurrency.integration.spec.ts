@@ -21,7 +21,6 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
 
   const pool = new Pool({ connectionString: databaseUrl, max: 12 });
   let database: DatabaseService | undefined;
-  let userIds: string[] = [];
 
   try {
     for (let iteration = 0; iteration < 5; iteration += 1) {
@@ -40,10 +39,12 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
         userIds = inserted.rows.map((row) => row.id);
         assert.equal(userIds.length, 9);
     
-        const config = {
-          get: (key: string) => key === "DATABASE_URL" ? databaseUrl : undefined,
-        } as unknown as ConfigService;
-        database = new DatabaseService(config);
+        if (!database) {
+          const config = {
+            get: (key: string) => key === "DATABASE_URL" ? databaseUrl : undefined,
+          } as unknown as ConfigService;
+          database = new DatabaseService(config);
+        }
         const friends = new FriendsService(database);
     
         // Two reciprocal sends must serialize to one pending relationship, not two rows.
@@ -147,8 +148,6 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
             await pool.query("DELETE FROM user_privacy_settings WHERE user_id = ANY($1::uuid[])", [userIds]);
             await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [userIds]);
           }
-          await database?.onModuleDestroy();
-          await pool.end();
       }
     }
   } finally {
