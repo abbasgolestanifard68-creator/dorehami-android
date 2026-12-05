@@ -174,7 +174,7 @@ fun HomeScreen(
                             1 -> HomeTabHeader("گروه‌ها", "سیاست مصوب نگهداری محتوای گروه ۲۴ ساعت است؛ اجرای خودکار پس از تکمیل backend فعال می‌شود.") {
                                 ChatListScreen(repo, refresh, ConversationKind.GROUP) { open = it }
                             }
-                            else -> UtilityPlaceholder("تیک‌ها", "درخواست‌های پشتیبانی و پیگیری پاسخ‌ها در این بخش قرار می‌گیرند.", "🎫")
+                            else -> UtilityPlaceholder("تیکت‌ها", "درخواست‌های پشتیبانی و پیگیری پاسخ‌ها در این بخش قرار می‌گیرند.", "🎫")
                         }
                     }
                 }
