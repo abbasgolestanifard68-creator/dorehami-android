@@ -184,3 +184,41 @@ test("a user cannot unblock themselves", async () => {
     (error: unknown) => typeof error === "object" && error !== null && "status" in error && error.status === 400,
   );
 });
+
+test("privacy updates lock the account row before changing request visibility", async () => {
+  const seen: string[] = [];
+  const service = serviceWithQuery(async (sql, values) => {
+    seen.push(sql);
+    if (sql.includes("SELECT id FROM users WHERE id = $1 FOR UPDATE")) {
+      assert.deepEqual(values, ["owner"]);
+      return { rows: [{ id: "owner" }], rowCount: 1 };
+    }
+    if (sql.includes("INSERT INTO user_privacy_settings")) {
+      assert.deepEqual(values, ["owner", "nobody"]);
+      return { rows: [], rowCount: 1 };
+    }
+    throw new Error("Unexpected query: " + sql);
+  });
+
+  assert.deepEqual(await service.setFriendRequestVisibility("owner", "nobody"), {
+    friendRequestVisibility: "nobody",
+  });
+  assert.equal(seen.length, 2);
+  assert.ok(seen[0].includes("FOR UPDATE"));
+  assert.ok(seen[1].includes("INSERT INTO user_privacy_settings"));
+});
+
+test("privacy update fails closed when the account row is missing", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("SELECT id FROM users WHERE id = $1 FOR UPDATE")) {
+      return { rows: [], rowCount: 0 };
+    }
+    throw new Error("Privacy upsert must not run for a missing account");
+  });
+
+  await assert.rejects(
+    () => service.setFriendRequestVisibility("missing-user", "nobody"),
+    (error: unknown) => typeof error === "object" && error !== null && "status" in error && error.status === 404,
+  );
+});
+
