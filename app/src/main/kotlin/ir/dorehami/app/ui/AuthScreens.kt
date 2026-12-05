@@ -231,7 +231,7 @@ fun LoginScreen(onLoggedIn: (String, String, String, String) -> Unit, installati
                                             pendingLogin = PendingLogin(access, refresh, name, username.ifBlank { id.trim().lowercase() })
                                             showEnrollmentOffer = true
                                         } else {
-                                            onLoggedIn(access, refresh, name)
+                                            onLoggedIn(access, refresh, name, username.ifBlank { id.trim().lowercase() })
                                         }
                                     },
                             ) { error = it }
