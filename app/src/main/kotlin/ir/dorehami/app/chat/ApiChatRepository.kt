@@ -5,6 +5,7 @@ import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 /**
  * پیاده‌سازی بر اساس پیش‌نویس docs/API_CONTRACT.md؛ همهٔ مسیرها و نام فیلدها باید با بک‌اند تأیید شوند.
@@ -16,7 +17,7 @@ class ApiChatRepository(private val store: SessionStore) : ChatRepository {
         val arr = ok(Api.getAuthed("/conversations", store)).optJSONArray("conversations") ?: JSONArray()
         return (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
-            Conversation(o.getString("id"), o.optString("title"), o.optString("lastMessage"), o.optLong("lastMessageAt"), o.optInt("unread"))
+            Conversation(o.getString("id"), o.optString("title"), o.optString("lastMessage"), o.optLong("lastMessageAt"), o.optInt("unread"), if (o.optString("kind") == "group") ConversationKind.GROUP else ConversationKind.DIRECT)
         }
     }
 
@@ -26,7 +27,7 @@ class ApiChatRepository(private val store: SessionStore) : ChatRepository {
     }
 
     override suspend fun send(conversationId: String, text: String): Message {
-        val j = ok(Api.postAuthed("/conversations/$conversationId/messages", JSONObject().put("text", text), store))
+        val j = ok(Api.postAuthed("/conversations/$conversationId/messages", JSONObject().put("clientMessageId", UUID.randomUUID().toString()).put("text", text), store))
         val o = j.optJSONObject("message") ?: throw ChatException("پاسخ سرور نامعتبر بود.")
         return parse(o, conversationId)
     }
