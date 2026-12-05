@@ -21,7 +21,7 @@ import ir.dorehami.app.data.SessionStore
 import kotlinx.coroutines.launch
 
 private enum class HomeSection(val title: String) {
-    PRIVATE("چت خصوصی"), GROUPS("گروه‌ها"), TICKETS("تیک‌ها")
+    PRIVATE("چت خصوصی"), GROUPS("گروه‌ها"), TICKETS("تیکت‌ها")
 }
 private enum class BottomSection(val title: String, val icon: String) {
     MAP("نقشه", "📍"), FRIENDS("دوستان", "👥"), CALLS("تماس‌ها", "📞"), MORE("بیشتر", "☷")
