@@ -46,7 +46,7 @@ class MainActivity : FragmentActivity() {
                             }
                             when (screen) {
                                 "login" -> LoginScreen(done, store.installationId) { screen = "register" }
-                                "register" -> RegisterScreen { screen = "login" }
+                                "register" -> RegisterScreen(store.installationId) { screen = "login" }
                                 else -> {
                                     val scope = rememberCoroutineScope()
                                     HomeScreen(

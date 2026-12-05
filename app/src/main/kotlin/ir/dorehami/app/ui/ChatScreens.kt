@@ -113,7 +113,7 @@ fun ChatScreen(repo: ChatRepository, conversation: Conversation, onBack: () -> U
     LaunchedEffect(conversation.id) { messages = repo.messages(conversation.id) }
     LaunchedEffect(messages.size) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -142,7 +142,31 @@ fun ChatScreen(repo: ChatRepository, conversation: Conversation, onBack: () -> U
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(messages, key = { it.id }) { MessageBubble(it) }
+            if (messages.isEmpty()) {
+                item {
+                    Box(
+                        Modifier.fillParentMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("💬", style = MaterialTheme.typography.displaySmall)
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "هنوز پیامی در این گفتگو نیست",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                "اولین پیام را شما بفرستید",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(messages, key = { it.id }) { MessageBubble(it) }
+            }
         }
         Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
             Row(

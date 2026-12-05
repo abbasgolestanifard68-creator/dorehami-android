@@ -50,13 +50,13 @@ export class SessionService {
     const familyId = randomUUID();
 
     return this.database.transaction(async (client) => {
-      const userResult = await client.query<{ id: string; phone_verified_at: Date | null; age_verified_at: Date | null }>(
-        "SELECT id, phone_verified_at, age_verified_at FROM users WHERE id = $1 AND status = 'active' FOR UPDATE",
+      const userResult = await client.query<{ id: string; age_verified_at: Date | null }>(
+        "SELECT id, age_verified_at FROM users WHERE id = $1 AND status = 'active' FOR UPDATE",
         [userId],
       );
       const user = userResult.rows[0];
       if (!user) return { status: "account_unavailable" };
-      if (!user.phone_verified_at || !user.age_verified_at) return { status: "phone_or_age_unverified" };
+      if (!user.age_verified_at) return { status: "phone_or_age_unverified" };
 
       // Revalidate and lock the credential in the same transaction that
       // creates the session. This closes the race where a key is revoked
@@ -159,7 +159,7 @@ export class SessionService {
 
     return this.database.transaction(async (client) => {
       // Keep the global auth lock order: user -> refresh token -> session.
-      const user = await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE", [lookup]);
+      const user = await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE", [lookup]);
       if (!user.rowCount) return { status: "invalid_refresh_token" };
 
       const tokenResult = await client.query<{
@@ -229,7 +229,7 @@ export class SessionService {
     const accessHash = tokenHash(accessToken);
     return this.database.transaction(async (client) => {
       const result = await client.query<{ user_id: string; session_id: string }>(
-        "SELECT s.user_id, s.id AS session_id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.access_token_hash = $1 AND s.access_expires_at > now() AND s.expires_at > now() AND s.revoked_at IS NULL AND u.status = 'active' AND u.phone_verified_at IS NOT NULL AND u.age_verified_at IS NOT NULL",
+        "SELECT s.user_id, s.id AS session_id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.access_token_hash = $1 AND s.access_expires_at > now() AND s.expires_at > now() AND s.revoked_at IS NULL AND u.status = 'active' AND u.age_verified_at IS NOT NULL",
         [accessHash],
       );
       const row = result.rows[0];
@@ -239,7 +239,7 @@ export class SessionService {
 
   async logout(userId: string, sessionId: string): Promise<{ revoked: boolean }> {
     return this.database.transaction(async (client) => {
-      const user = await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' AND phone_verified_at IS NOT NULL AND age_verified_at IS NOT NULL FOR UPDATE", [userId]);
+      const user = await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE", [userId]);
       if (!user.rowCount) return { revoked: false };
       const result = await client.query(
         "UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revoke_reason = 'logout' WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id",

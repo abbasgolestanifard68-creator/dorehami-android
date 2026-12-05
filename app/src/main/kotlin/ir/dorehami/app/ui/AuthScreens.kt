@@ -2,6 +2,7 @@ package ir.dorehami.app.ui
 
 import android.util.Base64
 import androidx.biometric.BiometricManager
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +11,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import ir.dorehami.app.R
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -21,7 +25,6 @@ import ir.dorehami.app.data.BiometricDeviceAuthenticator
 import ir.dorehami.app.data.DeviceKeyManager
 import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
-import ir.dorehami.app.util.Validators
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -33,11 +36,12 @@ private data class PendingLogin(
 
 private fun errorText(f: ApiResult.Fail): String = when (f.code) {
     "VALIDATION_ERROR" -> "اطلاعات واردشده را بررسی کنید."
-    "INVALID_CREDENTIALS", "UNAUTHORIZED" -> "شماره موبایل یا رمز عبور صحیح نیست."
+    "INVALID_CREDENTIALS", "UNAUTHORIZED" -> "نام کاربری یا رمز عبور صحیح نیست."
     "INVALID_DEVICE_PROOF" -> "ورود با اثر انگشت تأیید نشد؛ با رمز عبور وارد شوید."
     "ACCOUNT_TEMPORARILY_LOCKED" -> "به دلیل سه تلاش ناموفق، ورود موقتاً قفل شده است."
     "SESSION_ALREADY_ACTIVE" -> "این حساب در دستگاه دیگری نشست فعال دارد. ابتدا از آن دستگاه خارج شوید."
     "RATE_LIMITED" -> "تعداد درخواست‌ها بیش از حد مجاز است. کمی بعد دوباره تلاش کنید."
+    "TERMS_ACCEPTANCE_REQUIRED" -> "برای ساخت حساب، پذیرش قوانین و مقررات نسخه جاری الزامی است."
     "OTP_PROVIDER_NOT_CONFIGURED" -> "ثبت‌نام تا فعال‌شدن روش امن تأیید شماره تلفن موقتاً غیرفعال است."
     else -> f.message
 }
@@ -156,15 +160,12 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(82.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("د", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
-            }
-        }
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher_round),
+            contentDescription = "لوگوی دورهمی",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(104.dp),
+        )
         Spacer(Modifier.height(18.dp))
         Text("دورهمی", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.ExtraBold)
         Text("آدم‌ها، نزدیک‌تر از همیشه", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -182,8 +183,9 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                 Spacer(Modifier.height(22.dp))
                 OutlinedTextField(
                     id, { id = it },
-                    label = { Text("شماره موبایل") },
+                    label = { Text("نام کاربری") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -205,17 +207,12 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                         busy = true
                         error = null
                         scope.launch {
-                            val localPhone = Validators.normalizePhone(id.trim())
-                            if (localPhone == null) {
-                                error = "شماره موبایل معتبر نیست."
-                            } else {
-                                val e164 = "+98" + localPhone.drop(1)
-                                val body = JSONObject()
-                                    .put("phone", e164)
-                                    .put("password", pass)
-                                    .put("installationId", installationId)
-                                handleAuth(
-                                    Api.post("/auth/password/login", body),
+                            val body = JSONObject()
+                                .put("username", id.trim())
+                                .put("password", pass)
+                                .put("installationId", installationId)
+                            handleAuth(
+                                    Api.post("/auth/username/login", body),
                                     { access, refresh, name ->
                                         if (biometricAvailable && !deviceKeyReady && activity != null) {
                                             pendingLogin = PendingLogin(access, refresh, name)
@@ -224,8 +221,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                                             onLoggedIn(access, refresh, name)
                                         }
                                     },
-                                ) { error = it }
-                            }
+                            ) { error = it }
                             busy = false
                         }
                     },
@@ -241,16 +237,9 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                             busy = true
                             error = null
                             scope.launch {
-                                val localPhone = Validators.normalizePhone(id.trim())
-                                if (localPhone == null) {
-                                    error = "شماره موبایل معتبر نیست."
-                                    busy = false
-                                    return@launch
-                                }
-                                val e164 = "+98" + localPhone.drop(1)
                                 val challengeResult = Api.post(
                                     "/auth/device-login/challenge",
-                                    JSONObject().put("phone", e164).put("installationId", installationId),
+                                    JSONObject().put("username", id.trim()).put("installationId", installationId),
                                 )
                                 val challengeJson = (challengeResult as? ApiResult.Ok)?.json
                                 val challengeId = challengeJson?.optString("challengeId").orEmpty()
@@ -295,7 +284,7 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
                         },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().height(50.dp),
-                    ) { Text(if (busy) "در حال بررسی…" else "ورود با اثر انگشت") }
+                    ) { Text(if (busy) "در حال بررسی…" else "ورود زیست‌سنجی") }
                 }
                 TextButton(onClick = onRegister, modifier = Modifier.fillMaxWidth()) { Text("ساخت حساب کاربری") }
             }
@@ -307,8 +296,8 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
     if (showEnrollmentOffer && pendingLogin != null) {
         AlertDialog(
             onDismissRequest = { if (!enrolling) finishPendingLogin() },
-            title = { Text("فعال‌سازی ورود با اثر انگشت") },
-            text = { Text("می‌خواهید این دستگاه را برای ورود سریع و امن با اثر انگشت ثبت کنید؟ رمز عبور همچنان روش جایگزین شما خواهد بود.") },
+            title = { Text("فعال‌سازی ورود زیست‌سنجی") },
+            text = { Text("می‌خواهید این دستگاه را برای ورود سریع و امن با اثر انگشت یا تشخیص چهره ثبت کنید؟ روش‌های قابل استفاده به قابلیت‌های امنیتی گوشی بستگی دارد. رمز عبور همچنان روش جایگزین شما خواهد بود.") },
             confirmButton = {
                 TextButton(enabled = !enrolling, onClick = startEnrollment) {
                     Text(if (enrolling) "در حال آماده‌سازی…" else "فعال‌سازی")
@@ -322,26 +311,43 @@ fun LoginScreen(onLoggedIn: (String, String, String) -> Unit, installationId: St
 }
 
 @Composable
-fun RegisterScreen(onBack: () -> Unit) {
+fun RegisterScreen(installationId: String, onBack: () -> Unit) {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var dateOfBirth by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var success by remember { mutableStateOf(false) }
+    var termsAccepted by remember { mutableStateOf(false) }
+    var showTerms by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val termsText = remember {
+        runCatching {
+            context.resources.openRawResource(R.raw.terms_of_service_fa).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrElse { "متن قوانین در حال حاضر در دسترس نیست. لطفاً بعداً دوباره تلاش کنید." }
+    }
+    val scope = rememberCoroutineScope()
+
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 28.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 28.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(78.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("د", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.ExtraBold)
-            }
-        }
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher_round),
+            contentDescription = "لوگوی دورهمی",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(96.dp),
+        )
         Spacer(Modifier.height(18.dp))
-        Text("به دورهمی خوش آمدی", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text("ساخت حساب دورهمی", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
-            "برای ساخت حساب، ابتدا باید مالکیت شماره موبایل به روش امن تأیید شود.",
+            "با نام کاربری و رمز عبور ثبت‌نام کن؛ نیازی به شماره موبایل یا کد پیامکی نیست.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -353,18 +359,138 @@ fun RegisterScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.padding(18.dp)) {
-                Text("ثبت‌نام موقتاً غیرفعال است", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "به‌محض آماده‌شدن سرویس تأیید شماره تلفن، امکان ساخت حساب فعال می‌شود. هر شماره موبایل تأییدشده فقط به یک حساب اختصاص پیدا می‌کند.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                OutlinedTextField(
+                    username, { username = it },
+                    label = { Text("نام کاربری (انگلیسی)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    password, { password = it },
+                    label = { Text("رمز عبور (حداقل ۱۲ کاراکتر)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    confirmPassword, { confirmPassword = it },
+                    label = { Text("تکرار رمز عبور") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    dateOfBirth, { dateOfBirth = it },
+                    label = { Text("تاریخ تولد (میلادی: YYYY-MM-DD)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "تاریخ تولد فقط برای بررسی شرط سنی ۱۸ سال در سرور استفاده می‌شود و روش ورود به حساب نیست.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = termsAccepted,
+                        onCheckedChange = { termsAccepted = it },
+                        enabled = !busy && !success,
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text("قوانین و مقررات دورهمی را می‌پذیرم", style = MaterialTheme.typography.bodyMedium)
+                        TextButton(
+                            onClick = { showTerms = true },
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            Text("مطالعه قوانین و مقررات نسخه ۱.۰")
+                        }
+                    }
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 10.dp)) }
+                if (success) {
+                    Text("حساب ساخته شد. اکنون با نام کاربری و رمز عبور وارد شو.", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
+                }
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    enabled = !busy && !success && username.isNotBlank() && password.length >= 12 && confirmPassword.isNotEmpty() && dateOfBirth.isNotBlank() && termsAccepted,
+                    onClick = {
+                        error = null
+                        if (!username.matches(Regex("^[A-Za-z0-9_]{3,30}$"))) {
+                            error = "نام کاربری باید ۳ تا ۳۰ حرف انگلیسی، عدد یا زیرخط باشد."
+                            return@Button
+                        }
+                        if (password != confirmPassword) {
+                            error = "تکرار رمز عبور با رمز اصلی یکسان نیست."
+                            return@Button
+                        }
+                        if (!dateOfBirth.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) {
+                            error = "تاریخ تولد را با قالب YYYY-MM-DD وارد کن."
+                            return@Button
+                        }
+                        busy = true
+                        scope.launch {
+                            val result = Api.post(
+                                "/auth/register",
+                                JSONObject()
+                                    .put("username", username.trim())
+                                    .put("password", password)
+                                    .put("dateOfBirth", dateOfBirth.trim())
+                                    .put("installationId", installationId)
+                                    .put("termsAccepted", true)
+                                    .put("termsVersion", "1.0"),
+                            )
+                            when (result) {
+                                is ApiResult.Ok -> success = true
+                                is ApiResult.Fail -> error = when (result.code) {
+                                    "USERNAME_UNAVAILABLE" -> "این نام کاربری قبلاً انتخاب شده است."
+                                    "AGE_REQUIREMENT_NOT_MET" -> "برای ساخت حساب باید حداقل ۱۸ سال داشته باشی."
+                                    else -> result.message
+                                }
+                            }
+                            busy = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text(if (busy) "در حال ساخت حساب…" else "ساخت حساب") }
             }
         }
         Spacer(Modifier.height(24.dp))
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp)) {
-            Text("بازگشت به ورود")
+            Text(if (success) "رفتن به صفحه ورود" else "بازگشت به ورود")
         }
+    }
+
+    if (showTerms) {
+        AlertDialog(
+            onDismissRequest = { showTerms = false },
+            title = { Text("قوانین و مقررات دورهمی — نسخه ۱.۰") },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 480.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(end = 4.dp),
+                ) {
+                    Text(termsText, style = MaterialTheme.typography.bodyMedium)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTerms = false }) { Text("بستن") }
+            },
+        )
     }
 }
