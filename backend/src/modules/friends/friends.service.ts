@@ -26,6 +26,45 @@ export class FriendsService {
     return { friendRequestVisibility: result.rows[0]?.friend_request_visibility ?? "everyone" };
   }
 
+  async getMessagingVisibility(userId: string) {
+    const result = await this.db.transaction((client) => client.query<{
+      direct_message_visibility: "everyone" | "friends_only" | "nobody";
+      call_visibility: "everyone" | "friends_only" | "nobody";
+    }>(
+      "SELECT direct_message_visibility, call_visibility FROM user_privacy_settings WHERE user_id = $1",
+      [userId],
+    ));
+    return {
+      directMessageVisibility: result.rows[0]?.direct_message_visibility ?? "everyone",
+      callVisibility: result.rows[0]?.call_visibility ?? "everyone",
+    };
+  }
+
+  async setMessagingVisibility(
+    userId: string,
+    directMessageVisibility: "everyone" | "friends_only" | "nobody",
+    callVisibility: "everyone" | "friends_only" | "nobody",
+  ) {
+    await this.db.transaction(async (client) => {
+      // The same account-row lock is taken by direct-message authorization.
+      const account = await client.query(
+        "SELECT id FROM users WHERE id = $1 FOR UPDATE",
+        [userId],
+      );
+      if (!account.rowCount) throw new NotFoundException({ code: "ACCOUNT_NOT_FOUND" });
+      await client.query(
+        `INSERT INTO user_privacy_settings (user_id, direct_message_visibility, call_visibility, updated_at)
+         VALUES ($1, $2, $3, now())
+         ON CONFLICT (user_id) DO UPDATE
+         SET direct_message_visibility = EXCLUDED.direct_message_visibility,
+             call_visibility = EXCLUDED.call_visibility,
+             updated_at = now()`,
+        [userId, directMessageVisibility, callVisibility],
+      );
+    });
+    return { directMessageVisibility, callVisibility };
+  }
+
   async listBlockedUsers(userId: string) {
     const result = await this.db.transaction((client) => client.query(
       `SELECT u.id, u.username, b.created_at AS "blockedAt"
