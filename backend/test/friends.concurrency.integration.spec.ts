@@ -27,7 +27,7 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
       let userIds: string[] = [];
       try {
         const suffix = randomUUID().replace(/-/g, "").slice(0, 18);
-        const usernames = Array.from({ length: 9 }, (_, index) => `r${index}_${suffix}`);
+        const usernames = Array.from({ length: 11 }, (_, index) => `r${index}_${suffix}`);
         const inserted = await pool.query(
           `INSERT INTO users (username, age_verified_at, age_policy_version)
            SELECT username, now(), 'test'
@@ -133,6 +133,36 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
           () => friends.sendRequest(fofSender.id, fofTarget.username),
           (error: unknown) => httpStatus(error) === 404,
         );
+
+        // Block-vs-unblock must serialize as one of the two valid sequential
+        // outcomes. The friendship must remain removed in either ordering.
+        const [raceOwner, raceTarget] = usernames.slice(9, 11).map((name) => users.get(name)!);
+        await pool.query(
+          `INSERT INTO friendship_requests
+           (requester_user_id, addressee_user_id, status, accepted_at)
+           VALUES ($1, $2, 'accepted', now())`,
+          [raceOwner.id, raceTarget.id],
+        );
+        const [racingBlock, racingUnblock] = await Promise.allSettled([
+          friends.blockUser(raceOwner.id, raceTarget.id),
+          friends.unblockUser(raceOwner.id, raceTarget.id),
+        ]);
+        assert.equal(racingBlock.status, "fulfilled");
+        if (racingUnblock.status === "rejected") {
+          assert.equal(httpStatus(racingUnblock.reason), 404);
+        }
+        const raceBlockState = await pool.query(
+          "SELECT 1 FROM user_blocks WHERE blocker_user_id = $1 AND blocked_user_id = $2",
+          [raceOwner.id, raceTarget.id],
+        );
+        assert.ok([0, 1].includes(raceBlockState.rowCount ?? 0));
+        const raceFriendshipState = await pool.query(
+          `SELECT status FROM friendship_requests
+           WHERE requester_user_id = $1 AND addressee_user_id = $2`,
+          [raceOwner.id, raceTarget.id],
+        );
+        assert.equal(raceFriendshipState.rowCount, 1);
+        assert.equal(raceFriendshipState.rows[0].status, "removed");
       } finally {
           if (userIds.length) {
             await pool.query(
