@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Get, Param, Patch, Post, Req, UseGuards, ValidationPipe, Sse, MessageEvent, Query,
+  BadRequestException, Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards, ValidationPipe, Sse, MessageEvent, Query,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
@@ -7,6 +7,8 @@ import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLeng
 import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { SupportSafetyService } from "./support-safety.service";
+import { GroupWordFilterService } from "./group-word-filter.service";
+import { CreateBlockedTermDto } from "./dto/create-blocked-term.dto";
 import { Observable, interval, from } from "rxjs";
 import { concatMap, map, startWith } from "rxjs/operators";
 
@@ -45,7 +47,7 @@ class StaffReplyDto extends MessageDto {
 @UseGuards(AccessTokenGuard)
 @Controller()
 export class SupportSafetyController {
-  constructor(private readonly service:SupportSafetyService) {}
+  constructor(private readonly service:SupportSafetyService, private readonly wordFilter:GroupWordFilterService) {}
   private user(req:AuthenticatedRequest){return req.auth!.userId;}
 
   @Post("support/tickets")
@@ -105,6 +107,19 @@ export class SupportSafetyController {
   @Get("safety/notices/mine") myNotices(@Req() req:AuthenticatedRequest){return this.service.listMyModerationNotices(this.user(req));}
   @Get("safety/decisions/mine") myDecisions(@Req() req:AuthenticatedRequest){return this.service.listMyDecisions(this.user(req));}
   @Post("safety/decisions/:id/appeals") appeal(@Req() req:AuthenticatedRequest,@Param("id") id:string,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:AppealDto){return this.service.appeal(this.user(req),id,body.explanation);}
+
+  @Get("staff/moderation/blocked-terms")
+  listBlockedTerms(@Req() req:AuthenticatedRequest){return this.wordFilter.listTerms(this.user(req));}
+
+  @Post("staff/moderation/blocked-terms")
+  addBlockedTerm(@Req() req:AuthenticatedRequest,@Body(new ValidationPipe({whitelist:true,forbidNonWhitelisted:true,transform:true})) body:CreateBlockedTermDto){
+    return this.wordFilter.addTerm(this.user(req),body.term);
+  }
+
+  @Delete("staff/moderation/blocked-terms/:id")
+  deactivateBlockedTerm(@Req() req:AuthenticatedRequest,@Param("id",new ParseUUIDPipe()) id:string){
+    return this.wordFilter.deactivateTerm(this.user(req),id);
+  }
 
   @Get("staff/safety/capabilities") staffCapabilities(@Req() req:AuthenticatedRequest){return this.service.staffCapabilities(this.user(req));}
   @Get("staff/support/tickets") staffTickets(@Req() req:AuthenticatedRequest){return this.service.staffTicketQueue(this.user(req));}
