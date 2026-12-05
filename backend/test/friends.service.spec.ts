@@ -13,6 +13,7 @@ function serviceWithQuery(handler: (sql: string, values?: unknown[]) => Promise<
 
 test("sending a friend request creates one pending request", async () => {
   const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
     if (sql.includes("SELECT id FROM users WHERE id")) return { rows: [{ id: "sender" }], rowCount: 1 };
     if (sql.includes("SELECT id FROM users WHERE lower(username)")) return { rows: [{ id: "target" }], rowCount: 1 };
     if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
@@ -29,6 +30,7 @@ test("sending a friend request creates one pending request", async () => {
 
 test("a reverse pending request is not silently auto-accepted", async () => {
   const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
     if (sql.includes("SELECT id FROM users WHERE id")) return { rows: [{ id: "sender" }], rowCount: 1 };
     if (sql.includes("SELECT id FROM users WHERE lower(username)")) return { rows: [{ id: "target" }], rowCount: 1 };
     if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
@@ -48,6 +50,7 @@ test("a reverse pending request is not silently auto-accepted", async () => {
 
 test("friend request privacy set to nobody hides request eligibility", async () => {
   const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
     if (sql.includes("SELECT id FROM users WHERE id")) return { rows: [{ id: "sender" }], rowCount: 1 };
     if (sql.includes("SELECT id FROM users WHERE lower(username)")) return { rows: [{ id: "target" }], rowCount: 1 };
     if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
