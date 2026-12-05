@@ -45,6 +45,7 @@ fun ChatListScreen(
     var loaded by remember { mutableStateOf<List<Conversation>?>(null) }
     var failed by remember { mutableStateOf<String?>(null) }
     var retry by remember { mutableStateOf(0) }
+    var query by remember { mutableStateOf("") }
     LaunchedEffect(repo,refreshKey,retry) {
         failed=null
         loaded=null
@@ -53,6 +54,12 @@ fun ChatListScreen(
         }
     }
     val list=loaded?.filter { it.kind==kind }
+    val normalizedQuery=query.trim()
+    val filteredList=list?.filter {
+        normalizedQuery.isBlank() ||
+            it.title.contains(normalizedQuery,ignoreCase=true) ||
+            it.lastMessage.contains(normalizedQuery,ignoreCase=true)
+    }
     when {
         failed!=null -> Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
             Column(horizontalAlignment=Alignment.CenterHorizontally) {
@@ -63,66 +70,92 @@ fun ChatListScreen(
         list==null -> Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
             CircularProgressIndicator()
         }
-        list.isEmpty() -> Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-            Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                Text(if(kind==ConversationKind.GROUP) "👥" else "💬",style=MaterialTheme.typography.displaySmall)
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    if(kind==ConversationKind.GROUP) "هنوز عضو گروهی نیستید" else "هنوز گفتگوی خصوصی ندارید",
-                    style=MaterialTheme.typography.titleMedium,
-                    fontWeight=FontWeight.Bold,
-                )
-                Text(
-                    if(kind==ConversationKind.GROUP) "گروه‌های شما اینجا نمایش داده می‌شوند" else "گفتگوهای خصوصی شما اینجا نمایش داده می‌شوند",
-                    color=MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        else -> LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=16.dp),
-            verticalArrangement=Arrangement.spacedBy(9.dp),
-        ) {
-            items(list,key={it.id}) { conversation ->
-                Surface(
-                    onClick={onOpen(conversation)},
-                    shape=RoundedCornerShape(18.dp),
-                    color=MaterialTheme.colorScheme.surface,
-                    tonalElevation=1.dp,
-                    modifier=Modifier.fillMaxWidth(),
+        else -> Column(Modifier.fillMaxSize()) {
+            OutlinedTextField(
+                value=query,
+                onValueChange={query=it},
+                modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),
+                singleLine=true,
+                shape=RoundedCornerShape(16.dp),
+                placeholder={Text(if(kind==ConversationKind.GROUP) "جست‌وجو در گروه‌ها" else "جست‌وجوی گفتگوهای خصوصی")},
+                leadingIcon={Text("⌕",style=MaterialTheme.typography.titleLarge)},
+                trailingIcon={
+                    if(query.isNotEmpty()) {
+                        IconButton(onClick={query=""}) { Text("×") }
+                    }
+                },
+            )
+            when {
+                filteredList.isNullOrEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
+                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                        Text(if(list.isEmpty()) { if(kind==ConversationKind.GROUP) "👥" else "💬" } else "⌕",style=MaterialTheme.typography.displaySmall)
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            when {
+                                list.isEmpty() && kind==ConversationKind.GROUP -> "هنوز عضو گروهی نیستید"
+                                list.isEmpty() -> "هنوز گفتگوی خصوصی ندارید"
+                                else -> "نتیجه‌ای پیدا نشد"
+                            },
+                            style=MaterialTheme.typography.titleMedium,
+                            fontWeight=FontWeight.Bold,
+                        )
+                        Text(
+                            when {
+                                list.isEmpty() && kind==ConversationKind.GROUP -> "گروه‌های شما اینجا نمایش داده می‌شوند"
+                                list.isEmpty() -> "گفتگوهای خصوصی شما اینجا نمایش داده می‌شوند"
+                                else -> "عبارت جست‌وجو را تغییر دهید."
+                            },
+                            color=MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                else -> LazyColumn(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding=PaddingValues(start=16.dp,end=16.dp,bottom=16.dp),
+                    verticalArrangement=Arrangement.spacedBy(9.dp),
                 ) {
-                    Row(
-                        Modifier.padding(horizontal=14.dp,vertical=13.dp),
-                        verticalAlignment=Alignment.CenterVertically,
-                    ) {
+                    items(filteredList,key={it.id}) { conversation ->
                         Surface(
-                            shape=CircleShape,
-                            color=MaterialTheme.colorScheme.primaryContainer,
-                            modifier=Modifier.size(48.dp),
+                            onClick={onOpen(conversation)},
+                            shape=RoundedCornerShape(18.dp),
+                            color=MaterialTheme.colorScheme.surface,
+                            tonalElevation=1.dp,
+                            modifier=Modifier.fillMaxWidth(),
                         ) {
-                            Box(contentAlignment=Alignment.Center) {
-                                Text(
-                                    conversation.title.take(1).ifBlank { "د" },
-                                    color=MaterialTheme.colorScheme.primary,
-                                    style=MaterialTheme.typography.titleLarge,
-                                    fontWeight=FontWeight.Bold,
-                                )
+                            Row(
+                                Modifier.padding(horizontal=14.dp,vertical=13.dp),
+                                verticalAlignment=Alignment.CenterVertically,
+                            ) {
+                                Surface(
+                                    shape=CircleShape,
+                                    color=MaterialTheme.colorScheme.primaryContainer,
+                                    modifier=Modifier.size(48.dp),
+                                ) {
+                                    Box(contentAlignment=Alignment.Center) {
+                                        Text(
+                                            conversation.title.take(1).ifBlank { "د" },
+                                            color=MaterialTheme.colorScheme.primary,
+                                            style=MaterialTheme.typography.titleLarge,
+                                            fontWeight=FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(conversation.title,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        conversation.lastMessage,
+                                        style=MaterialTheme.typography.bodyMedium,
+                                        color=MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines=1,
+                                        overflow=TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Text(formatTime(conversation.timeMillis),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(conversation.title,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                conversation.lastMessage,
-                                style=MaterialTheme.typography.bodyMedium,
-                                color=MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines=1,
-                                overflow=TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(formatTime(conversation.timeMillis),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
