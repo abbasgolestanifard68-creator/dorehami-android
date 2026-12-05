@@ -63,3 +63,70 @@ test("friend request privacy set to nobody hides request eligibility", async () 
     (error: unknown) => typeof error === "object" && error !== null && "status" in error && error.status === 404,
   );
 });
+
+
+test("only the addressee can accept a pending request", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("SELECT id, requester_user_id, addressee_user_id, status FROM friendship_requests WHERE id = $1")) {
+      return { rows: [{ id: "request-2", requester_user_id: "sender", addressee_user_id: "recipient", status: "pending" }], rowCount: 1 };
+    }
+    throw new Error("Unexpected query: " + sql);
+  });
+
+  await assert.rejects(
+    () => service.acceptRequest("sender", "request-2"),
+    (error: unknown) => typeof error === "object" && error !== null && "status" in error && error.status === 404,
+  );
+});
+
+test("acceptance rechecks blocks while holding the pair lock", async () => {
+  const seen: string[] = [];
+  const service = serviceWithQuery(async (sql) => {
+    seen.push(sql);
+    if (sql.includes("SELECT id, requester_user_id, addressee_user_id, status FROM friendship_requests WHERE id = $1")) {
+      if (sql.includes("FOR UPDATE")) return { rows: [{ id: "request-3", requester_user_id: "sender", addressee_user_id: "recipient", status: "pending" }], rowCount: 1 };
+      return { rows: [{ id: "request-3", requester_user_id: "sender", addressee_user_id: "recipient", status: "pending" }], rowCount: 1 };
+    }
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("UPDATE friendship_requests")) return { rows: [], rowCount: 1 };
+    throw new Error("Unexpected query: " + sql);
+  });
+
+  assert.deepEqual(await service.acceptRequest("recipient", "request-3"), { status: "friends" });
+  assert.ok(seen.findIndex((sql) => sql.includes("pg_advisory_xact_lock")) < seen.findIndex((sql) => sql.includes("FOR UPDATE")));
+  assert.ok(seen.some((sql) => sql.includes("FROM user_blocks")));
+});
+
+test("friends-of-friends privacy requires an unblocked mutual friend", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT id FROM users WHERE id")) return { rows: [{ id: "sender" }], rowCount: 1 };
+    if (sql.includes("SELECT id FROM users WHERE lower(username)")) return { rows: [{ id: "target" }], rowCount: 1 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT friend_request_visibility")) return { rows: [{ friend_request_visibility: "friends_of_friends" }], rowCount: 1 };
+    if (sql.includes("FROM friendship_requests sender_edge")) return { rows: [], rowCount: 0 };
+    throw new Error("Unexpected query: " + sql);
+  });
+
+  await assert.rejects(
+    () => service.sendRequest("sender", "target"),
+    (error: unknown) => typeof error === "object" && error !== null && "status" in error && error.status === 404,
+  );
+});
+
+test("blocking a user removes accepted friendship and cancels pending requests", async () => {
+  const statements: string[] = [];
+  const service = serviceWithQuery(async (sql) => {
+    statements.push(sql);
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("SELECT id FROM users WHERE id")) return { rows: [{ id: "target" }], rowCount: 1 };
+    if (sql.includes("INSERT INTO user_blocks")) return { rows: [], rowCount: 1 };
+    if (sql.includes("UPDATE friendship_requests")) return { rows: [], rowCount: 1 };
+    throw new Error("Unexpected query: " + sql);
+  });
+
+  assert.deepEqual(await service.blockUser("sender", "target"), { status: "user_blocked" });
+  assert.equal(statements.filter((sql) => sql.includes("UPDATE friendship_requests")).length, 2);
+  assert.ok(statements.indexOf(statements.find((sql) => sql.includes("pg_advisory_xact_lock"))!) < statements.indexOf(statements.find((sql) => sql.includes("INSERT INTO user_blocks"))!));
+});
