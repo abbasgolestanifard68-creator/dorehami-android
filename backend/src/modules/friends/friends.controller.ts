@@ -8,6 +8,7 @@ import { AccessTokenGuard } from "../auth/access-token.guard";
 import { SendFriendRequestDto } from "./dto/send-friend-request.dto";
 import { UpdateFriendPrivacyDto } from "./dto/update-friend-privacy.dto";
 import { UpdateMessagingPrivacyDto } from "./dto/update-messaging-privacy.dto";
+import { UpdateProfilePrivacyDto } from "./dto/update-profile-privacy.dto";
 import { FriendsService } from "./friends.service";
 
 @ApiTags("Friends")
@@ -24,6 +25,25 @@ export class FriendsController {
   @Get("friends/privacy")
   getPrivacy(@Req() request: AuthenticatedRequest) {
     return this.friends.getFriendRequestVisibility(this.user(request));
+  }
+
+  @Get("users/privacy/profile")
+  getProfilePrivacy(@Req() request: AuthenticatedRequest) {
+    return this.friends.getProfileVisibility(this.user(request));
+  }
+
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Patch("users/privacy/profile")
+  updateProfilePrivacy(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })) body: UpdateProfilePrivacyDto,
+  ) {
+    return this.friends.setProfileVisibility(
+      this.user(request),
+      body.onlineStatusVisibility,
+      body.instagramVisibility,
+      body.storyViewerListVisibility,
+    );
   }
 
   @Get("users/privacy/messaging")
