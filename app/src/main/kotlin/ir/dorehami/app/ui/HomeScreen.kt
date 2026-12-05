@@ -11,10 +11,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import ir.dorehami.app.Config
 import ir.dorehami.app.chat.ChatRepository
 import ir.dorehami.app.chat.Conversation
 import ir.dorehami.app.chat.ConversationKind
 import ir.dorehami.app.data.SessionStore
+import ir.dorehami.app.ui.FriendsScreen
 import kotlinx.coroutines.launch
 
 private enum class HomeSection(val title:String) {
@@ -163,7 +165,7 @@ fun HomeScreen(
                         onLogout=onLogout,
                     )
                     utilityPage=="نقشه" -> UtilityPlaceholder("نقشه","بخش نقشه با مجوز صریح مکان‌یابی و فقط هنگام استفاده فعال خواهد شد.","📍")
-                    utilityPage=="دوستان" -> UtilityPlaceholder("دوستان","فهرست دوستان و مدیریت درخواست‌های دوستی در این بخش قرار می‌گیرد.","👥")
+                    utilityPage=="دوستان" -> if (Config.USE_FRIENDS_API) FriendsScreen(store) else UtilityPlaceholder("دوستان","رابط مدیریت دوستان آماده‌سازی شده است؛ اتصال شبکه تا استقرار API در محیط آزمایشی غیرفعال می‌ماند.","👥")
                     utilityPage=="استوری" -> UtilityPlaceholder("استوری","استوری‌ها با محدودیت مخاطبان مصوب و انقضای ۲۴ ساعته در این بخش نمایش داده می‌شوند.","⭕")
                     utilityPage=="تماس‌ها" -> UtilityPlaceholder("تماس‌ها","تماس صوتی و تصویری پس از تکمیل زیرساخت امن تماس فعال می‌شود.","📞")
                     utilityPage=="پشتیبانی" -> SupportSafetyScreen(store)
