@@ -153,6 +153,7 @@ export class MapSubscriptionPaymentService {
           version: number;
           amount_minor: string;
           vat_amount_minor: string;
+          commission_base_amount_minor: string;
           currency_code: string;
         }>(
           `SELECT
@@ -162,6 +163,7 @@ export class MapSubscriptionPaymentService {
              version,
              amount_minor::text AS amount_minor,
              vat_amount_minor::text AS vat_amount_minor,
+             commission_base_amount_minor::text AS commission_base_amount_minor,
              currency_code
            FROM map_subscription_plans
            WHERE product_code = 'map_subscription'
@@ -211,7 +213,8 @@ export class MapSubscriptionPaymentService {
 
         const amount = BigInt(plan.amount_minor);
         const vat = BigInt(plan.vat_amount_minor);
-        if (amount <= 0n || vat < 0n || vat > amount) {
+        const commissionBase = BigInt(plan.commission_base_amount_minor);
+        if (amount <= 0n || vat < 0n || vat > amount || commissionBase < 0n || commissionBase > amount) {
           throw new ConflictException({
             code: "INVALID_SERVER_SUBSCRIPTION_PRICE",
             message: "The configured subscription price is invalid.",
@@ -245,7 +248,7 @@ export class MapSubscriptionPaymentService {
             plan.duration_months,
             amount.toString(),
             vat.toString(),
-            (amount - vat).toString(),
+            commissionBase.toString(),
             plan.currency_code,
             acquisitionLinkId,
             attributionId,
