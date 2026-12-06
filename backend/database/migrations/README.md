@@ -42,7 +42,9 @@ Production migration execution requires a reviewed change, backup and explicit o
 ## Role-based access control
 
 - `021_role_capabilities_assignments.sql` adds system roles, explicit role-to-capability grants, auditable user-role assignments, and immutable assignment history with one-way revocation.
+- `022_role_revocation_audit.sql` records the authenticated revocation actor and mandatory reason; revocation remains a one-way update.
 - Existing and future accounts receive only the low-privilege `member` role. The migration does not assign `owner`, `finance_manager` or `acquisition_manager` to any account.
 - `finance_manager` is read/report/control-only; it receives no price-change, refund, payout, bank, or role-assignment capability.
 - `acquisition_manager` receives self-scoped finance capabilities only. Endpoint services must enforce the manager scope in SQL, not merely hide fields in the UI.
-- Privileged role assignment requires a future owner-authorized workflow; no such endpoint is included in this migration.
+- The owner-only `/v1/admin/access/role-assignments` API can assign or revoke only `finance_manager` and `acquisition_manager`; it cannot grant or revoke the `owner` role.
+- The initial owner is assigned only through the explicit `npm run bootstrap:owner` command, requiring a target account UUID and confirmation phrase. Production requires a second explicit approval phrase. The script aborts if an active owner already exists and is never run at application startup.
