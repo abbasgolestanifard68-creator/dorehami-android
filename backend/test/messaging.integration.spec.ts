@@ -127,6 +127,10 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
     }
 
     const queue = await moderation.listReports("pending");
+    const bobReports = await moderation.listReportsAgainstMe(bob.id);
+    assert.equal(bobReports.reports.length, 0, "pending reports must not be exposed as appealable");
+    const carolReports = await moderation.listReportsAgainstMe(carol.id);
+    assert.equal(carolReports.reports.length, 0, "a different account must not see reports against Bob");
     assert.ok(reportIds.every((id) => queue.reports.some((report: { id: string }) => report.id === id)));
 
     await moderation.decideReport(alice.id, reportIds[0], "confirmed", "Confirmed after moderator review");
@@ -136,6 +140,9 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       (error: unknown) => httpStatus(error) === 400 &&
         httpCode(error) === "RESTRICTION_DURATION_REQUIRED",
     );
+    const appealableReports = await moderation.listReportsAgainstMe(bob.id);
+    assert.equal(appealableReports.reports.length, 3);
+    assert.ok(appealableReports.reports.every((report: { reportId: string }) => report.reportId));
     const thirdDecision = await moderation.decideReport(
       alice.id,
       reportIds[2],
@@ -162,6 +169,9 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       "این پیام در بافت گفتگو توهین‌آمیز نبوده و درخواست بازبینی مستقل دارم.",
     );
     const myAppeals = await moderation.listMyAppeals(bob.id);
+    const reportWithAppeal = (await moderation.listReportsAgainstMe(bob.id)).reports
+      .find((report: { reportId: string }) => report.reportId === reportIds[2]);
+    assert.equal(reportWithAppeal?.appealStatus, "pending");
     assert.equal(myAppeals.appeals.length, 1);
     assert.equal(myAppeals.appeals[0].id, appeal.appeal.id);
     assert.equal(myAppeals.appeals[0].status, "pending");
@@ -194,6 +204,9 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
     assert.equal(appealDecision.appeal.status, "overturned");
     assert.equal(appealDecision.confirmedViolationCount, 2);
     const resolvedAppeals = await moderation.listMyAppeals(bob.id);
+    const resolvedReport = (await moderation.listReportsAgainstMe(bob.id)).reports
+      .find((report: { reportId: string }) => report.reportId === reportIds[2]);
+    assert.equal(resolvedReport?.appealStatus, "overturned");
     assert.equal(resolvedAppeals.appeals[0].status, "overturned");
     assert.match(resolvedAppeals.appeals[0].decisionReason, /Independent review/);
     assert.equal(appealDecision.liftedRestrictionIds.length, 1);
