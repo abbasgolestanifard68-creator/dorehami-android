@@ -79,7 +79,7 @@ async function main(): Promise<void> {
     );
 
     await client.query("COMMIT");
-    process.stdout.write("Initial owner role assigned successfully. No other role was modified.\\n");
+    process.stdout.write("Initial owner role assigned successfully. No other role was modified.\n");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
@@ -90,6 +90,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  process.stderr.write((error instanceof Error ? error.message : "Owner bootstrap failed") + "\\n");
+  process.stderr.write((error instanceof Error ? error.message : "Owner bootstrap failed") + "\n");
   process.exitCode = 1;
 });
