@@ -189,6 +189,34 @@ export class ReferralCommissionLedgerService {
    */
   async recordConfirmedRefund(refundId: string) {
     return this.db.transaction(async (client) => {
+      // Read the order reference without locking the refund. All finance
+      // mutation paths lock order -> payment/refund to keep one lock order.
+      const refundReference = await client.query<{ order_id: string }>(
+        "SELECT order_id FROM payment_refunds WHERE id = $1",
+        [refundId],
+      );
+      const refundOrderId = refundReference.rows[0]?.order_id;
+      if (!refundOrderId) throw new NotFoundException({ code: "PAYMENT_REFUND_NOT_FOUND" });
+
+      const orderResult = await client.query<{
+        id: string;
+        amount_minor: string;
+        commission_base_amount_minor: string;
+        currency_code: string;
+      }>(
+        `SELECT
+           id,
+           amount_minor::text AS amount_minor,
+           commission_base_amount_minor::text AS commission_base_amount_minor,
+           currency_code
+         FROM subscription_orders
+         WHERE id = $1
+         FOR UPDATE`,
+        [refundOrderId],
+      );
+      const order = orderResult.rows[0];
+      if (!order) throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND" });
+
       const refundResult = await client.query<{
         id: string;
         order_id: string;
@@ -207,9 +235,9 @@ export class ReferralCommissionLedgerService {
            r.status,
            r.confirmed_at
          FROM payment_refunds r
-         WHERE r.id = $1
+         WHERE r.id = $1 AND r.order_id = $2
          FOR UPDATE`,
-        [refundId],
+        [refundId, refundOrderId],
       );
       const refund = refundResult.rows[0];
       if (!refund) throw new NotFoundException({ code: "PAYMENT_REFUND_NOT_FOUND" });
@@ -228,25 +256,6 @@ export class ReferralCommissionLedgerService {
       if (refund.status !== "confirmed" || !refund.confirmed_at) {
         throw new ConflictException({ code: "REFUND_NOT_SERVER_CONFIRMED" });
       }
-
-      const orderResult = await client.query<{
-        id: string;
-        amount_minor: string;
-        commission_base_amount_minor: string;
-        currency_code: string;
-      }>(
-        `SELECT
-           id,
-           amount_minor::text AS amount_minor,
-           commission_base_amount_minor::text AS commission_base_amount_minor,
-           currency_code
-         FROM subscription_orders
-         WHERE id = $1
-         FOR UPDATE`,
-        [refund.order_id],
-      );
-      const order = orderResult.rows[0];
-      if (!order) throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND" });
 
       const paymentResult = await client.query<PaymentRow>(
         `SELECT
