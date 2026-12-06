@@ -148,6 +148,7 @@
 
 - انجام‌شده: مشخصات محصول در finance-referral-revenue-share.md؛ طراحی فنی این سند؛ migration افزایشی 020 در مخزن؛ محاسبه‌گر سهم با BigInt؛ FinanceModule؛ سرویس ثبت فروش که سفارش paid و تراکنش confirmed/verified را در همان دیتابیس کنترل می‌کند؛ تست‌های واحد برای محاسبه و ثبت دفترکل.
 - سرویس ثبت فروش هنوز به درگاه یا webhook واقعی متصل نشده و هیچ controller عمومی برای آن وجود ندارد.
-- انجام‌نشده: اجرای migration روی PostgreSQL آزمایشی/واقعی، اتصال provider و webhook واقعی، entitlement اشتراک نقشه، refund service، authorization مبتنی بر role/capability، APIهای داشبورد و فاکتور، PDF/Excel و deployment.
-- تست‌های جدید نوشته شده‌اند؛ اجرای واقعی TypeScript/CI در این مرحله هنوز تأیید نشده است.
+- RBAC پایه نیز اضافه شده است: نقش‌های member، owner، finance_manager و acquisition_manager، capability mapping، انتساب/لغو قابل ممیزی و CapabilityGuard. finance_manager فقط گزارش‌خوانی/کنترل دارد؛ acquisition_manager مجوزهای self-scope دارد. هیچ حسابی به نقش حساس ارتقا داده نشده است.
+- انجام‌نشده: اجرای migrationها روی PostgreSQL آزمایشی/واقعی در خارج از CI، اتصال provider و webhook واقعی، entitlement اشتراک نقشه، refund service، APIهای داشبورد و فاکتور، PDF/Excel، فرایند امن انتساب نقش‌ها و deployment.
+- تست‌های واحد محاسبه، ثبت دفترکل و CapabilityGuard نوشته شده‌اند. CI روی PR پیش‌نویس، در commit قبلی migration 020، اجرای دوباره migrationها، schema check، Typecheck، تست‌ها و Build را با موفقیت گذرانده است؛ migration 021 و RBAC در مرحله اجرای مجدد CI هستند.
 - هیچ migration روی دیتابیس واقعی اجرا نشده و هیچ پرداخت/تسویه‌ای انجام نشده است.
