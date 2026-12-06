@@ -104,9 +104,28 @@ jobs:
 
             IF NOT EXISTS (
               SELECT 1 FROM schema_migrations
-              WHERE name IN ('020_subscription_referral_finance.sql', '021_role_capabilities_assignments.sql')
+              WHERE name = '020_subscription_referral_finance.sql'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM schema_migrations
+              WHERE name = '021_role_capabilities_assignments.sql'
             ) THEN
-              RAISE EXCEPTION 'Finance migration 020 was not recorded as applied';
+              RAISE EXCEPTION 'Finance and RBAC migrations were not both recorded as applied';
+            END IF;
+
+            IF NOT EXISTS (SELECT 1 FROM role_capabilities WHERE role_key = 'finance_manager' AND capability_key = 'finance.reports.generate_all') THEN
+              RAISE EXCEPTION 'Finance manager report capability is missing';
+            END IF;
+
+            IF NOT EXISTS (SELECT 1 FROM role_capabilities WHERE role_key = 'acquisition_manager' AND capability_key = 'finance.dashboard.read_self') THEN
+              RAISE EXCEPTION 'Acquisition manager self-scope capability is missing';
+            END IF;
+
+            IF EXISTS (
+              SELECT 1 FROM role_capabilities
+              WHERE role_key IN ('finance_manager', 'acquisition_manager')
+                AND capability_key IN ('finance.policy.manage', 'finance.invoices.issue', 'finance.payout.execute', 'finance.bank.read')
+            ) THEN
+              RAISE EXCEPTION 'A restricted finance role received a privileged capability';
             END IF;
           END
           $finance$;
