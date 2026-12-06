@@ -13,6 +13,7 @@ import { AppVersionModule } from "./modules/app-version/app-version.module";
 import { FriendsModule } from "./modules/friends/friends.module";
 import { FinanceModule } from "./modules/finance/finance.module";
 import { MessagingModule } from "./modules/messaging/messaging.module";
+import { ModerationModule } from "./modules/moderation/moderation.module";
 import { AuthorizationModule } from "./common/security/authorization.module";
 
 @Module({
@@ -63,6 +64,7 @@ import { AuthorizationModule } from "./common/security/authorization.module";
     FriendsModule,
     FinanceModule,
     MessagingModule,
+    ModerationModule,
     AuthorizationModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
