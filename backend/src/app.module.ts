@@ -12,6 +12,7 @@ import { HealthModule } from "./modules/health/health.module";
 import { AppVersionModule } from "./modules/app-version/app-version.module";
 import { FriendsModule } from "./modules/friends/friends.module";
 import { FinanceModule } from "./modules/finance/finance.module";
+import { AuthorizationModule } from "./common/security/authorization.module";
 
 @Module({
   imports: [
@@ -60,6 +61,7 @@ import { FinanceModule } from "./modules/finance/finance.module";
     AppVersionModule,
     FriendsModule,
     FinanceModule,
+    AuthorizationModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
