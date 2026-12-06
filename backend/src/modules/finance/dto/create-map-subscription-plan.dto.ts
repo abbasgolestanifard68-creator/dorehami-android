@@ -35,3 +35,9 @@ export class CreateMapSubscriptionPlanDto {
   @Length(5, 240)
   reason!: string;
 }
+
+export class DisableMapSubscriptionPlanDto {
+  @IsString()
+  @Length(5, 240)
+  reason!: string;
+}
