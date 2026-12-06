@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS subscription_orders (
   CHECK (vat_amount_minor <= amount_minor),
   CHECK (commission_base_amount_minor <= amount_minor),
   CHECK (paid_at IS NULL OR paid_at >= created_at),
-  CHECK (expires_at IS NULL OR paid_at IS NOT NULL)
+  CHECK (expires_at IS NULL OR paid_at IS NOT NULL),
+  CHECK (status NOT IN ('paid', 'partially_refunded', 'refunded') OR paid_at IS NOT NULL)
 );
 
 CREATE INDEX IF NOT EXISTS idx_subscription_orders_user_created
@@ -77,7 +78,8 @@ CREATE TABLE IF NOT EXISTS payment_transactions (
     CHECK (status IN ('pending', 'confirmed', 'failed', 'cancelled')),
   created_at timestamptz NOT NULL DEFAULT now(),
   verified_at timestamptz,
-  CHECK (verified_at IS NULL OR verified_at >= created_at)
+  CHECK (verified_at IS NULL OR verified_at >= created_at),
+  CHECK (status <> 'confirmed' OR verified_at IS NOT NULL)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_transactions_provider_transaction
@@ -118,7 +120,8 @@ CREATE TABLE IF NOT EXISTS payment_refunds (
   reason_code varchar(64),
   created_at timestamptz NOT NULL DEFAULT now(),
   confirmed_at timestamptz,
-  CHECK (confirmed_at IS NULL OR confirmed_at >= created_at)
+  CHECK (confirmed_at IS NULL OR confirmed_at >= created_at),
+  CHECK (status <> 'confirmed' OR confirmed_at IS NOT NULL)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_payment_refunds_provider_refund
@@ -194,7 +197,8 @@ CREATE TABLE IF NOT EXISTS referral_invoices (
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by_user_id uuid REFERENCES users(id) ON DELETE RESTRICT,
   CHECK (period_end >= period_start),
-  CHECK (issued_at IS NULL OR issued_at >= created_at)
+  CHECK (issued_at IS NULL OR issued_at >= created_at),
+  CHECK (status <> 'issued' OR issued_at IS NOT NULL)
 );
 
 CREATE INDEX IF NOT EXISTS idx_referral_invoices_manager_period
@@ -240,3 +244,37 @@ COMMENT ON COLUMN subscription_orders.commission_base_amount_minor IS
   'Server-calculated commission base snapshot, separate from the total amount paid and separately identified VAT.';
 COMMENT ON COLUMN subscription_orders.vat_amount_minor IS
   'Separately identified VAT amount when applicable; never inferred from the manager 10% withholding setting.';
+
+-- Attribution identity and history are immutable. Disable a link instead of
+-- changing its owner/code, and append a new attribution rather than rewriting history.
+CREATE OR REPLACE FUNCTION prevent_acquisition_link_identity_change()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF NEW.manager_user_id IS DISTINCT FROM OLD.manager_user_id
+     OR NEW.code IS DISTINCT FROM OLD.code THEN
+    RAISE EXCEPTION 'acquisition link owner and code are immutable';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_acquisition_link_identity_immutable ON acquisition_links;
+CREATE TRIGGER trg_acquisition_link_identity_immutable
+  BEFORE UPDATE ON acquisition_links
+  FOR EACH ROW EXECUTE FUNCTION prevent_acquisition_link_identity_change();
+
+CREATE OR REPLACE FUNCTION prevent_acquisition_attribution_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  RAISE EXCEPTION 'acquisition attributions are append-only; record a correction instead';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_acquisition_attribution_immutable ON acquisition_attributions;
+CREATE TRIGGER trg_acquisition_attribution_immutable
+  BEFORE UPDATE OR DELETE ON acquisition_attributions
+  FOR EACH ROW EXECUTE FUNCTION prevent_acquisition_attribution_mutation();
