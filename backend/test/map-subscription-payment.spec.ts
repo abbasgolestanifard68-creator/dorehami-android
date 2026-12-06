@@ -490,3 +490,52 @@ test("payment amount mismatch fails the webhook and prevents commission or entit
   assert.equal(fixture.seen.some(x => x.sql.includes("INSERT INTO user_map_subscriptions")), false);
   assert.ok(fixture.seen.some(x => x.sql.includes("processing_status = 'failed'")));
 });
+
+
+test("map access endpoint reads entitlement only for the authenticated account and server-active time window", async () => {
+  const fixture = makeService({
+    query: async (sql, values) => {
+      assert.ok(sql.includes("user_id = $1::uuid"));
+      assert.ok(sql.includes("starts_at <= now()"));
+      assert.ok(sql.includes("expires_at > now()"));
+      assert.deepEqual(values, ["authenticated-user-1"]);
+      return {
+        rows: [{
+          id: "entitlement-active-1",
+          plan_code: "map_subscription",
+          duration_months: 3,
+          starts_at: "2026-12-01T00:00:00.000Z",
+          expires_at: "2027-03-01T00:00:00.000Z",
+        }],
+        rowCount: 1,
+      };
+    },
+  });
+
+  const result = await fixture.service.getMyMapAccess("authenticated-user-1");
+
+  assert.equal(result.hasMapAccess, true);
+  assert.deepEqual(result.subscription, {
+    id: "entitlement-active-1",
+    planCode: "map_subscription",
+    durationMonths: 3,
+    startsAt: "2026-12-01T00:00:00.000Z",
+    expiresAt: "2027-03-01T00:00:00.000Z",
+  });
+  assert.ok(result.checkedAt instanceof Date);
+});
+
+test("map access endpoint returns false when no server-active entitlement exists", async () => {
+  const fixture = makeService({
+    query: async (_sql, values) => {
+      assert.deepEqual(values, ["authenticated-user-2"]);
+      return { rows: [], rowCount: 0 };
+    },
+  });
+
+  const result = await fixture.service.getMyMapAccess("authenticated-user-2");
+
+  assert.deepEqual(result.subscription, null);
+  assert.equal(result.hasMapAccess, false);
+  assert.ok(result.checkedAt instanceof Date);
+});
