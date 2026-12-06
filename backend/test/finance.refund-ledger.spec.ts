@@ -72,6 +72,7 @@ function confirmedRefundHandler(options: {
   payment?: Record<string, unknown>;
   sale?: Record<string, unknown> | null;
   refundedTotal?: string;
+  priorRefundedTotal?: string;
   onInsert?: (values?: unknown[]) => void;
   onOrderUpdate?: (values?: unknown[]) => void;
 } = {}): QueryHandler {
@@ -98,7 +99,10 @@ function confirmedRefundHandler(options: {
     }
     if (sql.includes("SUM(amount_minor)") && sql.includes("FROM payment_refunds")) {
       return {
-        rows: [{ total_refunded_amount_minor: options.refundedTotal ?? "50000" }],
+        rows: [{
+          prior_refunded_amount_minor: options.priorRefundedTotal ?? "0",
+          total_refunded_amount_minor: options.refundedTotal ?? "50000",
+        }],
         rowCount: 1,
       };
     }
@@ -216,6 +220,7 @@ test("cumulative refund apportionment removes rounding drift across multiple par
     },
     payment: { amount_minor: "103" },
     refundedTotal: "103",
+    priorRefundedTotal: "51",
     onInsert: (values) => { ledgerValues = values; },
   }));
 
@@ -228,4 +233,33 @@ test("cumulative refund apportionment removes rounding drift across multiple par
   assert.equal(ledgerValues?.[9], "-26");
   assert.equal(ledgerValues?.[11], "-2");
   assert.equal(ledgerValues?.[12], "-23");
+});
+
+
+test("partial refund apportionment is deterministic even when workers process refunds out of order", async () => {
+  let earlierRefundLedger: unknown[] | undefined;
+  let laterRefundLedger: unknown[] | undefined;
+
+  const laterRefund = serviceWithQuery(confirmedRefundHandler({
+    refund: { id: "refund-later", amount_minor: "52", confirmed_at: "2026-12-06T12:00:00.000Z" },
+    refundedTotal: "103",
+    priorRefundedTotal: "51",
+    onInsert: (values) => { laterRefundLedger = values; },
+  }));
+  const earlierRefund = serviceWithQuery(confirmedRefundHandler({
+    refund: { id: "refund-earlier", amount_minor: "51", confirmed_at: "2026-12-06T11:00:00.000Z" },
+    refundedTotal: "103",
+    priorRefundedTotal: "0",
+    onInsert: (values) => { earlierRefundLedger = values; },
+  }));
+
+  await laterRefund.service.recordConfirmedRefund("refund-later");
+  await earlierRefund.service.recordConfirmedRefund("refund-earlier");
+
+  assert.equal(earlierRefundLedger?.[5], "-50");
+  assert.equal(laterRefundLedger?.[5], "-51");
+  assert.equal(
+    BigInt(String(earlierRefundLedger?.[5])) + BigInt(String(laterRefundLedger?.[5])),
+    -101n,
+  );
 });
