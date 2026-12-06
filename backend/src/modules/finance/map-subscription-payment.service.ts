@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -7,14 +8,11 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DatabaseService } from "../database/database.service";
 import { ReferralCommissionLedgerService } from "./referral-commission-ledger.service";
 import type { MapSubscriptionCheckoutDto } from "./dto/map-subscription-checkout.dto";
-import type {
-  PaymentGateway,
-  SandboxPaymentEvent,
-} from "./payment-gateway";
+import { PAYMENT_GATEWAY, type PaymentGateway, type SandboxPaymentEvent } from "./payment-gateway";
 
 type CreatedCheckout = {
   paymentTransactionId: string;
@@ -50,7 +48,7 @@ export class MapSubscriptionPaymentService {
     private readonly database: DatabaseService,
     private readonly config: ConfigService,
     private readonly ledger: ReferralCommissionLedgerService,
-    private readonly gateway: PaymentGateway,
+    @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
   ) {}
 
   private ensureSandboxEnabled(): void {
@@ -125,7 +123,7 @@ export class MapSubscriptionPaymentService {
       });
     }
 
-    const orderNumber = "DOR-" + cryptoRandomUuid();
+    const orderNumber = "DOR-" + randomUUID();
     let created: CreatedCheckout;
 
     try {
@@ -690,7 +688,4 @@ export class MapSubscriptionPaymentService {
     });
   }
 }
-
-function cryptoRandomUuid(): string {
-  return require("node:crypto").randomUUID() as string;
-}
+\n
