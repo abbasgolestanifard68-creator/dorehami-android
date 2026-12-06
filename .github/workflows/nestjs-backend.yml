@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - main
+      - "feat/**"
     paths:
       - 'backend/**'
       - '.github/workflows/nestjs-backend.yml'
