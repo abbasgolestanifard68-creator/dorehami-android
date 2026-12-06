@@ -265,3 +265,71 @@ test("missing eligible account on checkout is denied", async () => {
     (error: unknown) => error instanceof UnauthorizedException,
   );
 });
+
+
+test("checkout retries with the same key return the existing pending checkout", async () => {
+  const fixture = makeService({
+    query: async (sql) => {
+      if (sql.includes("FROM payment_transactions pt")) {
+        return {
+          rows: [{
+            userId: "user-1",
+            paymentTransactionId: "payment-1",
+            orderNumber: "DOR-123e4567-e89b-42d3-a456-426614174001",
+            status: "pending",
+            checkoutUrl: "sandbox://checkout/existing",
+            checkoutExpiresAt: "2026-12-06T12:15:00.000Z",
+          }],
+          rowCount: 1,
+        };
+      }
+      throw new Error("No new order or payment should be inserted");
+    },
+  });
+
+  const result = await fixture.service.createMapSubscriptionCheckout(
+    "user-1",
+    { durationMonths: 3 },
+    "map-checkout-key-003",
+  );
+  assert.deepEqual(result, {
+    status: "pending",
+    orderNumber: "DOR-123e4567-e89b-42d3-a456-426614174001",
+    paymentTransactionId: "payment-1",
+    checkoutUrl: "sandbox://checkout/existing",
+    checkoutExpiresAt: "2026-12-06T12:15:00.000Z",
+    sandbox: true,
+  });
+  assert.equal(fixture.seen.length, 1);
+});
+
+test("an idempotency key used by another account cannot reveal or reuse that checkout", async () => {
+  const fixture = makeService({
+    query: async (sql) => {
+      if (sql.includes("FROM payment_transactions pt")) {
+        return {
+          rows: [{
+            userId: "another-user",
+            paymentTransactionId: "payment-private",
+            orderNumber: "DOR-123e4567-e89b-42d3-a456-426614174001",
+            status: "pending",
+            checkoutUrl: "sandbox://checkout/private",
+            checkoutExpiresAt: "2026-12-06T12:15:00.000Z",
+          }],
+          rowCount: 1,
+        };
+      }
+      throw new Error("No additional query should run");
+    },
+  });
+
+  await assert.rejects(
+    () => fixture.service.createMapSubscriptionCheckout(
+      "user-1",
+      { durationMonths: 3 },
+      "map-checkout-key-004",
+    ),
+    (error: unknown) => error instanceof ConflictException,
+  );
+  assert.equal(fixture.seen.length, 1);
+});
