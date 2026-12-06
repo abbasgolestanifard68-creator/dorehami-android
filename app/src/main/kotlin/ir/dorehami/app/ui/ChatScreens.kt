@@ -20,6 +20,7 @@ import ir.dorehami.app.chat.ChatRepository
 import ir.dorehami.app.chat.Conversation
 import ir.dorehami.app.chat.ConversationKind
 import ir.dorehami.app.chat.Message
+import ir.dorehami.app.chat.ModerationReport
 import ir.dorehami.app.chat.MessageStatus
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -171,6 +172,13 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
     var text by remember { mutableStateOf("") }
     val scope=rememberCoroutineScope()
     val listState=rememberLazyListState()
+    var reportTarget by remember { mutableStateOf<Message?>(null) }
+    var reportDetails by remember { mutableStateOf("") }
+    var appealReports by remember { mutableStateOf<List<ModerationReport>?>(null) }
+    var selectedAppeal by remember { mutableStateOf<ModerationReport?>(null) }
+    var appealReason by remember { mutableStateOf("") }
+    var actionBusy by remember { mutableStateOf(false) }
+    var actionFeedback by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(conversation.id) { messages=repo.messages(conversation.id) }
     LaunchedEffect(messages.size) { if(messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
@@ -192,7 +200,23 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                     Text(conversation.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                     Text(if(conversation.kind==ConversationKind.GROUP) "گروه" else "چت خصوصی",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    enabled=!actionBusy,
+                    onClick={
+                        scope.launch {
+                            actionBusy=true
+                            actionFeedback=null
+                            try { appealReports=repo.reportsAgainstMe() }
+                            catch(error:Exception) { actionFeedback=error.message ?: "دریافت وضعیت اعتراض‌ها ناموفق بود." }
+                            finally { actionBusy=false }
+                        }
+                    },
+                ) { Text("اعتراض‌ها") }
             }
+        }
+        if(actionFeedback!=null) {
+            Text(actionFeedback!!,modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),color=MaterialTheme.colorScheme.secondary)
         }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
@@ -211,7 +235,9 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                         }
                     }
                 }
-            } else items(messages,key={it.id}) { MessageBubble(it) }
+            } else items(messages,key={it.id}) {
+                MessageBubble(it, onReport={ if(!it.mine) { reportTarget=it; reportDetails="" } })
+            }
         }
         Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=3.dp) {
             Row(
@@ -239,10 +265,128 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
             }
         }
     }
+
+    if(appealReports!=null) {
+        AlertDialog(
+            onDismissRequest={appealReports=null},
+            title={Text("گزارش‌های تأییدشده علیه حساب شما")},
+            text={
+                Column {
+                    val reports=appealReports.orEmpty()
+                    if(reports.isEmpty()) Text("گزارش تأییدشده‌ای برای اعتراض وجود ندارد.")
+                    reports.forEach { report ->
+                        Column(Modifier.fillMaxWidth().padding(vertical=6.dp)) {
+                            Text(report.messageText,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold)
+                            Text("دلیل تصمیم: "+report.decisionReason,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            when(report.appealStatus) {
+                                null -> TextButton(
+                                    enabled=!actionBusy,
+                                    onClick={ selectedAppeal=report; appealReason=""; appealReports=null },
+                                ) { Text("ثبت اعتراض") }
+                                "pending" -> Text("اعتراض در انتظار بررسی است.",color=MaterialTheme.colorScheme.secondary)
+                                "upheld" -> Text("اعتراض پذیرفته نشد: "+(report.appealDecisionReason ?: "تصمیم نهایی ثبت شده است."))
+                                "overturned" -> Text("تصمیم قبلی لغو شده است: "+(report.appealDecisionReason ?: ""))
+                                else -> Text("وضعیت اعتراض: "+report.appealStatus)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+            confirmButton={ TextButton(onClick={appealReports=null}) { Text("بستن") } },
+        )
+    }
+
+    if(selectedAppeal!=null) {
+        AlertDialog(
+            onDismissRequest={ if(!actionBusy) selectedAppeal=null },
+            title={Text("ثبت درخواست بازبینی مستقل")},
+            text={
+                Column {
+                    Text(selectedAppeal!!.messageText,style=MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value=appealReason,
+                        onValueChange={appealReason=it.take(1000)},
+                        label={Text("دلیل اعتراض")},
+                        placeholder={Text("حداقل ۱۰ نویسه توضیح دهید")},
+                        minLines=3,
+                        maxLines=5,
+                    )
+                }
+            },
+            confirmButton={
+                TextButton(
+                    enabled=!actionBusy && appealReason.trim().length in 10..1000,
+                    onClick={
+                        val reportId=selectedAppeal!!.reportId
+                        val reason=appealReason.trim()
+                        scope.launch {
+                            actionBusy=true
+                            try {
+                                repo.submitAppeal(reportId,reason)
+                                actionFeedback="اعتراض ثبت شد و برای بررسی مستقل ارسال شد."
+                                appealReports=repo.reportsAgainstMe()
+                            } catch(error:Exception) {
+                                actionFeedback=error.message ?: "ثبت اعتراض ناموفق بود."
+                            } finally {
+                                actionBusy=false
+                                selectedAppeal=null
+                            }
+                        }
+                    },
+                ) { Text(if(actionBusy) "در حال ثبت…" else "ارسال اعتراض") }
+            },
+            dismissButton={TextButton(enabled=!actionBusy,onClick={selectedAppeal=null}) { Text("انصراف") }},
+        )
+    }
+
+    if(reportTarget!=null) {
+        AlertDialog(
+            onDismissRequest={ if(!actionBusy) reportTarget=null },
+            title={Text("گزارش پیام")},
+            text={
+                Column {
+                    Text(reportTarget!!.text,style=MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value=reportDetails,
+                        onValueChange={reportDetails=it.take(1000)},
+                        label={Text("دلیل گزارش")},
+                        placeholder={Text("توضیح دهید چه موردی را گزارش می‌کنید")},
+                        minLines=2,
+                        maxLines=4,
+                    )
+                }
+            },
+            confirmButton={
+                TextButton(
+                    enabled=!actionBusy && reportDetails.trim().isNotEmpty(),
+                    onClick={
+                        val target=reportTarget!!
+                        val details=reportDetails.trim()
+                        scope.launch {
+                            actionBusy=true
+                            try {
+                                repo.reportMessage(conversation.id,target.id,"other",details)
+                                actionFeedback="گزارش شما برای بررسی ثبت شد."
+                            } catch(error:Exception) {
+                                actionFeedback=error.message ?: "ثبت گزارش ناموفق بود."
+                            } finally {
+                                actionBusy=false
+                                reportTarget=null
+                            }
+                        }
+                    },
+                ) { Text(if(actionBusy) "در حال ثبت…" else "ثبت گزارش") }
+            },
+            dismissButton={TextButton(enabled=!actionBusy,onClick={reportTarget=null}) { Text("انصراف") }},
+        )
+    }
 }
 
 @Composable
-private fun MessageBubble(message:Message) {
+private fun MessageBubble(message:Message,onReport:()->Unit) {
     val scheme=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(),horizontalArrangement=if(message.mine) Arrangement.Start else Arrangement.End) {
         Surface(
@@ -273,6 +417,11 @@ private fun MessageBubble(message:Message) {
                 }
                 Spacer(Modifier.height(3.dp))
                 Text(message.text)
+                if(!message.mine) {
+                    TextButton(onClick=onReport,contentPadding=PaddingValues(horizontal=4.dp,vertical=0.dp)) {
+                        Text("گزارش پیام",style=MaterialTheme.typography.labelSmall)
+                    }
+                }
                 Text(
                     formatTime(message.timeMillis)+(if(message.mine) " "+statusMark(message.status) else ""),
                     style=MaterialTheme.typography.labelSmall,
