@@ -96,9 +96,12 @@ export class FinanceReportingService {
       client.query(
         `SELECT
            l.currency_code AS "currencyCode",
-           COALESCE(SUM(l.eligible_base_amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS "grossSalesAmountMinor",
-           COALESCE(-SUM(l.eligible_base_amount_minor) FILTER (WHERE l.event_type = 'refund'), 0)::text AS "refundAmountMinor",
-           COALESCE(SUM(l.eligible_base_amount_minor), 0)::text AS "netSalesAmountMinor",
+           COALESCE(SUM(o.amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS "grossSalesAmountMinor",
+           COALESCE(SUM(pr.amount_minor) FILTER (WHERE l.event_type = 'refund'), 0)::text AS "refundAmountMinor",
+           (COALESCE(SUM(o.amount_minor) FILTER (WHERE l.event_type = 'sale'), 0) -
+            COALESCE(SUM(pr.amount_minor) FILTER (WHERE l.event_type = 'refund'), 0))::text AS "netSalesAmountMinor",
+           COALESCE(SUM(o.vat_amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS "vatAmountMinor",
+           COALESCE(SUM(l.eligible_base_amount_minor), 0)::text AS "commissionBaseAmountMinor",
            COALESCE(SUM(l.manager_gross_share_minor), 0)::text AS "managerGrossShareAmountMinor",
            COALESCE(SUM(l.dorehami_gross_share_minor), 0)::text AS "dorehamiGrossShareAmountMinor",
            COALESCE(SUM(l.manager_tax_amount_minor), 0)::text AS "managerDeductionAmountMinor",
@@ -109,6 +112,7 @@ export class FinanceReportingService {
            MAX(l.created_at) AS "lastUpdatedAt"
          FROM referral_commission_ledger l
          JOIN subscription_orders o ON o.id = l.order_id
+         LEFT JOIN payment_refunds pr ON pr.id = l.refund_id
          ${where.clause}
          GROUP BY l.currency_code
          ORDER BY l.currency_code`,
@@ -171,9 +175,11 @@ export class FinanceReportingService {
           "al.disabled_at AS \"disabledAt\", " +
           "COALESCE(signups.\"attributedSignupCount\", 0)::int AS \"attributedSignupCount\", " +
           "COALESCE(MIN(l.currency_code), 'IRR')::char(3) AS \"currencyCode\", " +
-          "COALESCE(SUM(l.eligible_base_amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS \"grossSalesAmountMinor\", " +
-          "COALESCE(-SUM(l.eligible_base_amount_minor) FILTER (WHERE l.event_type = 'refund'), 0)::text AS \"refundAmountMinor\", " +
-          "COALESCE(SUM(l.eligible_base_amount_minor), 0)::text AS \"netSalesAmountMinor\", " +
+          "COALESCE(SUM(o.amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS \"grossSalesAmountMinor\", " +
+          "COALESCE(SUM(pr.amount_minor) FILTER (WHERE l.event_type = 'refund'), 0)::text AS \"refundAmountMinor\", " +
+          "(COALESCE(SUM(o.amount_minor) FILTER (WHERE l.event_type = 'sale'), 0) - COALESCE(SUM(pr.amount_minor) FILTER (WHERE l.event_type = 'refund'), 0))::text AS \"netSalesAmountMinor\", " +
+          "COALESCE(SUM(o.vat_amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS \"vatAmountMinor\", " +
+          "COALESCE(SUM(l.eligible_base_amount_minor), 0)::text AS \"commissionBaseAmountMinor\", " +
           "COALESCE(SUM(l.manager_gross_share_minor), 0)::text AS \"managerGrossShareAmountMinor\", " +
           "COALESCE(SUM(l.dorehami_gross_share_minor), 0)::text AS \"dorehamiGrossShareAmountMinor\", " +
           "COALESCE(SUM(l.manager_tax_amount_minor), 0)::text AS \"managerDeductionAmountMinor\", " +
@@ -182,6 +188,8 @@ export class FinanceReportingService {
         "FROM acquisition_links al JOIN users u ON u.id = al.manager_user_id " +
         "LEFT JOIN referral_commission_ledger l ON l.acquisition_link_id = al.id " +
           (ledgerConditions.length ? "AND " + ledgerConditions.join(" AND ") + " " : "") +
+        "LEFT JOIN subscription_orders o ON o.id = l.order_id " +
+        "LEFT JOIN payment_refunds pr ON pr.id = l.refund_id " +
         "LEFT JOIN LATERAL (SELECT COUNT(*)::int AS \"attributedSignupCount\" " +
           "FROM user_acquisition_attribution ua WHERE ua.acquisition_link_id = al.id " +
           (signupConditions.length ? "AND " + signupConditions.join(" AND ") + " " : "") +
@@ -215,6 +223,9 @@ export class FinanceReportingService {
            l.acquisition_link_id AS "acquisitionLinkId",
            al.code AS "linkCode",
            l.eligible_base_amount_minor::text AS "eligibleBaseAmountMinor",
+           o.amount_minor::text AS "grossOrderAmountMinor",
+           o.vat_amount_minor::text AS "orderVatAmountMinor",
+           pr.amount_minor::text AS "refundAmountMinor",
            l.currency_code AS "currencyCode",
            l.manager_share_rate_bps AS "managerShareRateBps",
            l.manager_gross_share_minor::text AS "managerGrossShareAmountMinor",
@@ -229,6 +240,7 @@ export class FinanceReportingService {
          FROM referral_commission_ledger l
          JOIN subscription_orders o ON o.id = l.order_id
          LEFT JOIN acquisition_links al ON al.id = l.acquisition_link_id
+         LEFT JOIN payment_refunds pr ON pr.id = l.refund_id
          ${where.clause}
          ORDER BY l.created_at DESC, l.id DESC
          LIMIT $${where.values.length + 1}
@@ -244,4 +256,5 @@ export class FinanceReportingService {
       rows: result.rows,
     };
   }
+
 }

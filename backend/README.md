@@ -96,3 +96,12 @@ These endpoints cannot grant or revoke the `owner` role. The finance manager rem
 - Username registration accepts an optional `acquisitionLinkCode` captured from the signup deep link. A valid code is bound to the new account in the registration transaction.
 - `user_acquisition_attribution` stores exactly one canonical first-touch assignment per user. Legacy clients may establish it at their first checkout; later link codes are ignored and cannot redirect commission.
 - Migration `027_immutable_first_touch_attribution.sql` preserves prior attribution history and backfills the earliest recorded assignment.
+
+
+### Finance report amount semantics
+- `grossSalesAmountMinor`: successful order totals including VAT.
+- `refundAmountMinor`: successful gross refund amounts.
+- `netSalesAmountMinor`: gross sales less successful refunds.
+- `vatAmountMinor`: VAT recorded on gross successful sales.
+- `commissionBaseAmountMinor`: net eligible base used for the 50/50 share and the 10% manager deduction.
+- Acquisition breakdown includes every link, including zero-sale links, and signup attribution counts. Manager reports remain scoped to the authenticated manager.
