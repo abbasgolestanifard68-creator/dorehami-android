@@ -70,7 +70,7 @@ jobs:
       - name: Verify database schema
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $finance$
           DECLARE
             missing_tables text[];
           BEGIN
@@ -106,7 +106,7 @@ jobs:
               RAISE EXCEPTION 'Finance migration 020 was not recorded as applied';
             END IF;
           END
-          $;
+          $finance$;
           SQL
       - name: Typecheck
         working-directory: backend
