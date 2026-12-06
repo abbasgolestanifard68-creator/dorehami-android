@@ -18,6 +18,7 @@ import ir.dorehami.app.chat.ChatRepository
 import ir.dorehami.app.chat.Conversation
 import ir.dorehami.app.chat.ConversationKind
 import ir.dorehami.app.data.SessionStore
+import ir.dorehami.app.maps.MapSubscriptionScreen
 import kotlinx.coroutines.launch
 
 private enum class HomeSection(val title: String) {
@@ -157,7 +158,7 @@ fun HomeScreen(
                         onRemoveBiometric = { confirmBiometricRemoval = true },
                         onLogout = onLogout,
                     )
-                    utilityPage == "نقشه" -> UtilityPlaceholder("نقشه", "نقشه فقط با اجازه صریح و هنگام استفاده فعال خواهد شد؛ مکان‌یابی پس‌زمینه فعال نیست.", "📍")
+                    utilityPage == "نقشه" -> MapSubscriptionScreen(store)
                     utilityPage == "دوستان" -> if (Config.USE_FRIENDS_API) FriendsScreen(store) else {
                         UtilityPlaceholder("دوستان", "رابط و API دوستان آماده‌اند؛ اتصال شبکه پس از HTTPS Staging و موفقیت E2E فعال می‌شود.", "👥")
                     }
