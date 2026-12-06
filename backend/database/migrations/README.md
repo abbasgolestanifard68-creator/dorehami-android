@@ -43,6 +43,7 @@ Production migration execution requires a reviewed change, backup and explicit o
 
 - `021_role_capabilities_assignments.sql` adds system roles, explicit role-to-capability grants, auditable user-role assignments, and immutable assignment history with one-way revocation.
 - `022_role_revocation_audit.sql` records the authenticated revocation actor and mandatory reason; revocation remains a one-way update.
+- `023_single_confirmed_payment_per_order.sql` enforces at most one confirmed payment transaction per subscription order while preserving failed/pending attempts.
 - Existing and future accounts receive only the low-privilege `member` role. The migration does not assign `owner`, `finance_manager` or `acquisition_manager` to any account.
 - `finance_manager` is read/report/control-only; it receives no price-change, refund, payout, bank, or role-assignment capability.
 - `acquisition_manager` receives self-scoped finance capabilities only. Endpoint services must enforce the manager scope in SQL, not merely hide fields in the UI.
