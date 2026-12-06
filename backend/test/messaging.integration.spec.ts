@@ -175,6 +175,8 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
     assert.equal(myAppeals.appeals.length, 1);
     assert.equal(myAppeals.appeals[0].id, appeal.appeal.id);
     assert.equal(myAppeals.appeals[0].status, "pending");
+    const carolAppeals = await moderation.listMyAppeals(carol.id);
+    assert.equal(carolAppeals.appeals.length, 0, "appeal history must be scoped to the authenticated user");
     await assert.rejects(
       () => moderation.submitAppeal(
         bob.id,
