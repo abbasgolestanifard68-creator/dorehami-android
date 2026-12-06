@@ -119,8 +119,11 @@ jobs:
             ) OR NOT EXISTS (
               SELECT 1 FROM schema_migrations
               WHERE name = '024_payment_sandbox_and_map_entitlements.sql'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM schema_migrations
+              WHERE name = '025_immutable_map_subscription_plan_versions.sql'
             ) THEN
-              RAISE EXCEPTION 'Finance, RBAC and payment/entitlement migrations were not all recorded as applied';
+              RAISE EXCEPTION 'Finance, RBAC, payment and plan-version migrations were not all recorded as applied';
             END IF;
 
             IF NOT EXISTS (SELECT 1 FROM role_capabilities WHERE role_key = 'finance_manager' AND capability_key = 'finance.reports.generate_all') THEN
@@ -161,6 +164,14 @@ jobs:
                 AND column_name = 'revocation_reason'
             ) THEN
               RAISE EXCEPTION 'Role revocation audit columns are missing';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_trigger
+              WHERE tgname = 'trg_map_subscription_plan_immutable'
+                AND NOT tgisinternal
+            ) THEN
+              RAISE EXCEPTION 'Immutable map subscription plan trigger is missing';
             END IF;
 
             IF EXISTS (
