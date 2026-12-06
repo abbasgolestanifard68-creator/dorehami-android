@@ -19,13 +19,23 @@ import { AccessTokenGuard } from "../auth/access-token.guard";
 import { MapSubscriptionCheckoutDto } from "./dto/map-subscription-checkout.dto";
 import { MapSubscriptionPaymentService } from "./map-subscription-payment.service";
 import { ConfigService } from "@nestjs/config";
+import { MapSubscriptionPlanService } from "./map-subscription-plan.service";
 
 @ApiTags("Map Subscription Payments")
 @ApiBearerAuth()
 @UseGuards(AccessTokenGuard)
 @Controller("map-subscriptions")
 export class MapSubscriptionCheckoutController {
-  constructor(private readonly payments: MapSubscriptionPaymentService) {}
+  constructor(
+    private readonly payments: MapSubscriptionPaymentService,
+    private readonly plans: MapSubscriptionPlanService,
+  ) {}
+
+  @Get("plans")
+  @ApiOperation({ summary: "List currently available paid map subscription plans" })
+  listAvailablePlans() {
+    return this.plans.listAvailable();
+  }
 
   @Get("me")
   @ApiOperation({
