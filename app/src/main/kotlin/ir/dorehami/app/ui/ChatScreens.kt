@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -251,6 +252,26 @@ private fun MessageBubble(message:Message) {
             modifier=Modifier.widthIn(max=280.dp),
         ) {
             Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(
+                        message.senderUsername.ifBlank { if (message.mine) "شما" else "کاربر" },
+                        style=MaterialTheme.typography.labelSmall,
+                        fontWeight=FontWeight.SemiBold,
+                    )
+                    if (message.senderIsVerified) {
+                        Spacer(Modifier.width(5.dp))
+                        Surface(
+                            shape=CircleShape,
+                            color=Color(0xFF1688E8),
+                            modifier=Modifier.size(15.dp),
+                        ) {
+                            Box(contentAlignment=Alignment.Center) {
+                                Text("✓", color=Color.White, style=MaterialTheme.typography.labelSmall, fontWeight=FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
                 Text(message.text)
                 Text(
                     formatTime(message.timeMillis)+(if(message.mine) " "+statusMark(message.status) else ""),
