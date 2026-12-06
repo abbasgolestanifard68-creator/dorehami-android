@@ -119,7 +119,7 @@ test("confirmed sandbox payment processes receipt, commission and entitlement in
       if (sql.includes("INSERT INTO payment_webhook_receipts")) {
         return { rows: [{ id: "receipt-1" }], rowCount: 1 };
       }
-      if (sql.includes("SELECT order_id FROM payment_transactions")) {
+      if (sql.includes("SELECT order_id") && sql.includes("FROM payment_transactions")) {
         return { rows: [{ order_id: "order-1" }], rowCount: 1 };
       }
       if (sql.includes("FROM subscription_orders") && sql.includes("FOR UPDATE") &&
@@ -401,7 +401,7 @@ test("a failed sandbox payment does not create a commission or map entitlement",
       if (sql.includes("INSERT INTO payment_webhook_receipts")) {
         return { rows: [{ id: "receipt-failed-1" }], rowCount: 1 };
       }
-      if (sql.includes("SELECT order_id FROM payment_transactions")) {
+      if (sql.includes("SELECT order_id") && sql.includes("FROM payment_transactions")) {
         return { rows: [{ order_id: "order-1" }], rowCount: 1 };
       }
       if (sql.includes("SELECT id, status, order_number FROM subscription_orders")) {
@@ -450,7 +450,7 @@ test("payment amount mismatch fails the webhook and prevents commission or entit
       if (sql.includes("INSERT INTO payment_webhook_receipts")) {
         return { rows: [{ id: "receipt-mismatch-1" }], rowCount: 1 };
       }
-      if (sql.includes("SELECT order_id FROM payment_transactions")) {
+      if (sql.includes("SELECT order_id") && sql.includes("FROM payment_transactions")) {
         return { rows: [{ order_id: "order-1" }], rowCount: 1 };
       }
       if (sql.includes("FROM subscription_orders") && sql.includes("order_number")) {
