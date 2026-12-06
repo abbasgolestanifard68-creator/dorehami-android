@@ -16,6 +16,8 @@ import { AccessTokenGuard } from "../auth/access-token.guard";
 import { CapabilityGuard } from "../../common/security/capability.guard";
 import { RequireCapabilities } from "../../common/security/require-capabilities.decorator";
 import { DecideReportDto } from "./dto/decide-report.dto";
+import { DecideAppealDto } from "./dto/decide-appeal.dto";
+import { ListAppealsQueryDto } from "./dto/list-appeals-query.dto";
 import { ListReportsQueryDto } from "./dto/list-reports-query.dto";
 import { ModerationService } from "./moderation.service";
 
@@ -33,6 +35,31 @@ export class ModerationController {
     query: ListReportsQueryDto,
   ) {
     return this.moderation.listReports(query.status);
+  }
+
+  @Get("appeals")
+  @RequireCapabilities("moderation.appeals.read")
+  listAppeals(
+    @Query(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    query: ListAppealsQueryDto,
+  ) {
+    return this.moderation.listAppeals(query.status);
+  }
+
+  @Post("appeals/:appealId/decision")
+  @RequireCapabilities("moderation.appeals.decide")
+  decideAppeal(
+    @Req() request: AuthenticatedRequest,
+    @Param("appealId", new ParseUUIDPipe()) appealId: string,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    body: DecideAppealDto,
+  ) {
+    return this.moderation.decideAppeal(
+      request.auth!.userId,
+      appealId,
+      body.status,
+      body.reason,
+    );
   }
 
   @Post(":reportId/decision")
