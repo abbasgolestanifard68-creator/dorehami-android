@@ -205,6 +205,7 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
   } finally {
     if (userIds.length) {
       await pool.query("DELETE FROM user_message_restrictions WHERE user_id = ANY($1::uuid[]) OR created_by_user_id = ANY($1::uuid[]) OR lifted_by_user_id = ANY($1::uuid[])", [userIds]);
+      await pool.query("DELETE FROM message_moderation_appeals WHERE appellant_user_id = ANY($1::uuid[]) OR report_id IN (SELECT id FROM message_moderation_reports WHERE reporter_user_id = ANY($1::uuid[]) OR target_user_id = ANY($1::uuid[]))", [userIds]);
       await pool.query("DELETE FROM message_moderation_reports WHERE reporter_user_id = ANY($1::uuid[]) OR target_user_id = ANY($1::uuid[])", [userIds]);
     }
     if (conversationIds.length) {
