@@ -59,6 +59,7 @@ CI فایل package-lock.json را تولید می‌کند، با npm ci آن �
 - Payment mode defaults to `disabled`. The current adapter is test-only: it returns a `sandbox://` reference, cannot collect money and is rejected in Production. No real payment provider has been connected.
 - Plan pricing is server-owned and versioned. VAT and `commission_base_amount_minor` are configured separately; the commission base is never assumed to be `price - VAT` and must be explicitly approved for each plan version.
 - Canonical currency for the current Iran product is `IRR` and all integer `amount_minor` fields are **Rial**, not Toman. Example: 50,000 Toman is stored as 500,000 IRR. If the app displays Toman, convert only at the presentation boundary by dividing the Rial integer by 10; never use floating-point numbers for ledger calculations.
+- Migration `026_money_units_and_paid_plan_terms.sql` records this currency-unit convention in PostgreSQL comments and enforces only the approved 3- and 6-month map subscription durations.
 - Plans are disabled by default and none are seeded. The owner-only `GET/POST /v1/admin/finance/map-subscription-plans` endpoints list plans and create immutable price versions; `POST /v1/admin/finance/map-subscription-plans/:planId/disable` retires an active version. Every change requires a reason and audit record. A new enabled version retires the previous active version for that duration.
 - The plan API supports paid 3- and 6-month durations. Free subscription mode, real production provider/webhook, refund gateway workflow, invoice PDF/Excel and settlement are not active yet.
 - CI schema verification includes the finance/payment tables and repeats migrations for idempotency. Apply migrations only to disposable/test databases for validation; production remains blocked pending review, backup, restore verification and explicit owner approval.
@@ -87,3 +88,11 @@ After the initial owner can authenticate, the owner-only endpoints are:
 - `POST /v1/admin/access/role-assignments/:assignmentId/revoke` — revoke a managed role with a mandatory reason and authenticated revocation actor.
 
 These endpoints cannot grant or revoke the `owner` role. The finance manager remains report/control-only; the acquisition manager remains self-scoped. Role history is append-only except for one-way revocation, and both actor and reason are audited.
+
+
+## Acquisition link ownership and first-touch attribution
+- The owner-only `GET/POST /v1/admin/acquisition-links` endpoints list and create acquisition links; `POST /v1/admin/acquisition-links/:linkId/disable` disables a link without deleting its history.
+- A link can be created only for an active account with an active `acquisition_manager` role. Link ownership and code are immutable.
+- Username registration accepts an optional `acquisitionLinkCode` captured from the signup deep link. A valid code is bound to the new account in the registration transaction.
+- `user_acquisition_attribution` stores exactly one canonical first-touch assignment per user. Legacy clients may establish it at their first checkout; later link codes are ignored and cannot redirect commission.
+- Migration `027_immutable_first_touch_attribution.sql` preserves prior attribution history and backfills the earliest recorded assignment.

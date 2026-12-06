@@ -17,6 +17,8 @@ import {
 import { MapSubscriptionPlanController } from "./map-subscription-plan.controller";
 import { MapSubscriptionPaymentService } from "./map-subscription-payment.service";
 import { MapSubscriptionPlanService } from "./map-subscription-plan.service";
+import { AcquisitionLinkController } from "./acquisition-link.controller";
+import { AcquisitionLinkService } from "./acquisition-link.service";
 import {
   PAYMENT_GATEWAY,
   SandboxPaymentGateway,
@@ -30,6 +32,7 @@ import {
     MapSubscriptionCheckoutController,
     SandboxPaymentWebhookController,
     MapSubscriptionPlanController,
+    AcquisitionLinkController,
   ],
   providers: [
     CommissionCalculatorService,
@@ -37,6 +40,7 @@ import {
     FinanceReportingService,
     MapSubscriptionPaymentService,
     MapSubscriptionPlanService,
+    AcquisitionLinkService,
     {
       provide: PAYMENT_GATEWAY,
       inject: [ConfigService],
@@ -50,6 +54,7 @@ import {
     FinanceReportingService,
     MapSubscriptionPaymentService,
     MapSubscriptionPlanService,
+    AcquisitionLinkService,
   ],
 })
 export class FinanceModule {}

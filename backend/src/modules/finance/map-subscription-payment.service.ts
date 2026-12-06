@@ -182,33 +182,36 @@ export class MapSubscriptionPaymentService {
           });
         }
 
+        // First-touch attribution is immutable; subsequent link codes cannot redirect commission.
         let acquisitionLinkId: string | null = null;
         let attributionId: string | null = null;
-        if (input.acquisitionLinkCode) {
+        const existingAttribution = await client.query<{ attributionId: string; acquisitionLinkId: string }>(
+          `SELECT attribution_id AS "attributionId", acquisition_link_id AS "acquisitionLinkId"
+           FROM user_acquisition_attribution WHERE user_id = $1::uuid FOR SHARE`,
+          [userId],
+        );
+        if (existingAttribution.rows[0]) {
+          attributionId = existingAttribution.rows[0].attributionId;
+          acquisitionLinkId = existingAttribution.rows[0].acquisitionLinkId;
+        } else if (input.acquisitionLinkCode) {
           const linkResult = await client.query<{ id: string }>(
-            `SELECT id
-             FROM acquisition_links
-             WHERE code = $1 AND disabled_at IS NULL
-             FOR SHARE`,
+            `SELECT id FROM acquisition_links WHERE code = $1 AND disabled_at IS NULL FOR SHARE`,
             [input.acquisitionLinkCode],
           );
           const link = linkResult.rows[0];
-          if (!link) {
-            throw new BadRequestException({
-              code: "INVALID_ACQUISITION_LINK",
-              message: "The acquisition link is invalid or disabled.",
-            });
-          }
+          if (!link) throw new BadRequestException({ code: "INVALID_ACQUISITION_LINK", message: "The acquisition link is invalid or disabled." });
           acquisitionLinkId = link.id;
           const attribution = await client.query<{ id: string }>(
-            `INSERT INTO acquisition_attributions (
-               user_id, acquisition_link_id, attribution_method, policy_version
-             )
-             VALUES ($1::uuid, $2::uuid, 'referral_link', 'referral-v1')
-             RETURNING id`,
+            `INSERT INTO acquisition_attributions (user_id, acquisition_link_id, attribution_method, policy_version)
+             VALUES ($1::uuid, $2::uuid, 'referral_link', 'referral-v1') RETURNING id`,
             [userId, acquisitionLinkId],
           );
           attributionId = attribution.rows[0].id;
+          await client.query(
+            `INSERT INTO user_acquisition_attribution (user_id, attribution_id, acquisition_link_id)
+             VALUES ($1::uuid, $2::uuid, $3::uuid)`,
+            [userId, attributionId, acquisitionLinkId],
+          );
         }
 
         const amount = BigInt(plan.amount_minor);

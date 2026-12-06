@@ -85,6 +85,7 @@ jobs:
               'schema_migrations',
               'acquisition_links',
               'acquisition_attributions',
+              'user_acquisition_attribution',
               'subscription_orders',
               'payment_transactions',
               'payment_webhook_receipts',
@@ -125,6 +126,9 @@ jobs:
             ) OR NOT EXISTS (
               SELECT 1 FROM schema_migrations
               WHERE name = '026_money_units_and_paid_plan_terms.sql'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM schema_migrations
+              WHERE name = '027_immutable_first_touch_attribution.sql'
             ) THEN
               RAISE EXCEPTION 'Finance, RBAC, payment, plan-version and money-unit migrations were not all recorded as applied';
             END IF;
