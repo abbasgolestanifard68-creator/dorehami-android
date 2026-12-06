@@ -14,6 +14,15 @@ function httpStatus(error: unknown): number | undefined {
   return value.getStatus?.() ?? value.status;
 }
 
+function httpCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const value = error as { getResponse?: () => unknown };
+  const response = value.getResponse?.();
+  return typeof response === "object" && response !== null && "code" in response
+    ? String((response as { code: unknown }).code)
+    : undefined;
+}
+
 test("messaging enforces membership, direct blocks, link policy and server-derived owner badge", {
   skip: !databaseUrl,
 }, async () => {
@@ -107,7 +116,7 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       (error: unknown) => httpStatus(error) === 403 &&
         typeof error === "object" && error !== null &&
         "response" in error &&
-        (error as { response?: { code?: string } }).response?.code === "MESSAGE_SENDING_RESTRICTED",
+        httpCode(error) === "MESSAGE_SENDING_RESTRICTED",
     );
 
     await pool.query(
