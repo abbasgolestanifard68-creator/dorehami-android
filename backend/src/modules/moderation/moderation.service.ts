@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -43,6 +44,93 @@ export class ModerationService {
     return { reports: result.rows };
   }
 
+  async submitAppeal(appellantUserId: string, reportId: string, appealReason: string) {
+    try {
+      return await this.database.transaction(async (client) => {
+        const account = await client.query(
+          `SELECT id FROM users WHERE id = $1::uuid AND status = 'active' AND age_verified_at IS NOT NULL FOR SHARE`,
+          [appellantUserId],
+        );
+        if (!account.rowCount) throw new ForbiddenException({ code: "ACCOUNT_NOT_ELIGIBLE" });
+        const report = await client.query(
+          `SELECT id FROM message_moderation_reports WHERE id = $1::uuid AND target_user_id = $2::uuid AND status = 'confirmed' FOR SHARE`,
+          [reportId, appellantUserId],
+        );
+        if (!report.rowCount) throw new NotFoundException({ code: "APPEAL_NOT_AVAILABLE" });
+        const inserted = await client.query(
+          `INSERT INTO message_moderation_appeals (report_id, appellant_user_id, appeal_reason) VALUES ($1::uuid, $2::uuid, $3) RETURNING id, report_id AS "reportId", status, created_at AS "createdAt"`,
+          [reportId, appellantUserId, appealReason.trim()],
+        );
+        return { appeal: inserted.rows[0] };
+      });
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && (error as { code?: unknown }).code === "23505") {
+        throw new ConflictException({ code: "APPEAL_ALREADY_SUBMITTED" });
+      }
+      throw error;
+    }
+  }
+
+  async listAppeals(status?: "pending" | "upheld" | "overturned") {
+    const result = await this.database.transaction((client) => client.query(
+      `SELECT a.id, a.report_id AS "reportId", a.appellant_user_id AS "appellantUserId", appellant.username AS "appellantUsername", r.target_user_id AS "targetUserId", target.username AS "targetUsername", r.message_id AS "messageId", m.body AS "messageText", r.reason_key AS "reportReasonKey", r.details AS "reportDetails", a.appeal_reason AS "appealReason", a.status, a.decision_reason AS "decisionReason", a.decided_at AS "decidedAt", a.created_at AS "createdAt"
+       FROM message_moderation_appeals a
+       JOIN message_moderation_reports r ON r.id = a.report_id
+       JOIN users appellant ON appellant.id = a.appellant_user_id
+       JOIN users target ON target.id = r.target_user_id
+       JOIN messages m ON m.id = r.message_id
+       WHERE ($1::varchar IS NULL OR a.status = $1)
+       ORDER BY CASE WHEN a.status = 'pending' THEN 0 ELSE 1 END, a.created_at ASC LIMIT 100`,
+      [status ?? null],
+    ));
+    return { appeals: result.rows };
+  }
+
+  async decideAppeal(actorUserId: string, appealId: string, status: "upheld" | "overturned", decisionReason: string) {
+    return this.database.transaction(async (client) => {
+      const selected = await client.query<{ id: string; report_id: string; target_user_id: string; original_decider_user_id: string; status: "pending" | "upheld" | "overturned" }>(
+        `SELECT a.id, a.report_id, r.target_user_id, r.decided_by_user_id AS original_decider_user_id, a.status
+         FROM message_moderation_appeals a JOIN message_moderation_reports r ON r.id = a.report_id
+         WHERE a.id = $1::uuid FOR UPDATE OF a, r`,
+        [appealId],
+      );
+      const appeal = selected.rows[0];
+      if (!appeal) throw new NotFoundException({ code: "MODERATION_APPEAL_NOT_FOUND" });
+      if (appeal.status !== "pending") throw new ConflictException({ code: "MODERATION_APPEAL_ALREADY_DECIDED" });
+      if (appeal.original_decider_user_id === actorUserId) {
+        throw new ForbiddenException({ code: "APPEAL_REVIEWER_MUST_BE_INDEPENDENT", message: "اعتراض باید توسط مالک یا ناظری غیر از تصمیم‌گیرنده اولیه بررسی شود." });
+      }
+      await client.query("SELECT id FROM users WHERE id = $1::uuid FOR UPDATE", [appeal.target_user_id]);
+      const authority = await client.query(
+        `SELECT 1 FROM user_role_assignments WHERE user_id = $1::uuid AND role_key IN ('owner', 'moderator') AND revoked_at IS NULL LIMIT 1`,
+        [actorUserId],
+      );
+      if (!authority.rowCount) throw new ForbiddenException({ code: "INSUFFICIENT_PERMISSIONS" });
+      const updated = await client.query(
+        `UPDATE message_moderation_appeals SET status = $2, decided_by_user_id = $3::uuid, decision_reason = $4, decided_at = now() WHERE id = $1::uuid AND status = 'pending' RETURNING id, report_id AS "reportId", status, decided_at AS "decidedAt"`,
+        [appealId, status, actorUserId, decisionReason.trim()],
+      );
+      if (!updated.rowCount) throw new ConflictException({ code: "MODERATION_APPEAL_ALREADY_DECIDED" });
+      const count = await client.query<{ confirmed_count: string }>(
+        `SELECT count(DISTINCT r.message_id)::text AS confirmed_count
+         FROM message_moderation_reports r
+         WHERE r.target_user_id = $1::uuid AND r.status = 'confirmed'
+         AND NOT EXISTS (SELECT 1 FROM message_moderation_appeals a WHERE a.report_id = r.id AND a.status = 'overturned')`,
+        [appeal.target_user_id],
+      );
+      const confirmedViolationCount = Number(count.rows[0]?.confirmed_count ?? 0);
+      let liftedRestrictionIds: string[] = [];
+      if (status === "overturned" && confirmedViolationCount < 3) {
+        const lifted = await client.query<{ id: string }>(
+          `UPDATE user_message_restrictions SET lifted_at = now(), lifted_by_user_id = $2::uuid, lift_reason = $3
+           WHERE user_id = $1::uuid AND source_report_id IS NOT NULL AND lifted_at IS NULL AND starts_at <= now() AND ends_at > now() RETURNING id`,
+          [appeal.target_user_id, actorUserId, `Restriction lifted after appeal ${appealId} overturned a confirmed report`],
+        );
+        liftedRestrictionIds = lifted.rows.map((row) => row.id);
+      }
+      return { appeal: updated.rows[0], confirmedViolationCount, liftedRestrictionIds };
+    });
+  }
   async decideReport(
     actorUserId: string,
     reportId: string,
@@ -96,7 +184,8 @@ export class ModerationService {
         `SELECT count(DISTINCT message_id)::text AS confirmed_count
          FROM message_moderation_reports
          WHERE target_user_id = $1::uuid
-           AND status = 'confirmed'`,
+           AND status = 'confirmed'
+           AND NOT EXISTS (SELECT 1 FROM message_moderation_appeals a WHERE a.report_id = message_moderation_reports.id AND a.status = 'overturned')`,
         [report.target_user_id],
       );
       const confirmedViolationCount = Number(count.rows[0]?.confirmed_count ?? 0);
@@ -132,11 +221,11 @@ export class ModerationService {
         } else {
           const created = await client.query<{ id: string; ends_at: Date | string }>(
             `INSERT INTO user_message_restrictions (
-               user_id, created_by_user_id, reason, starts_at, ends_at
+               user_id, created_by_user_id, reason, starts_at, ends_at, source_report_id
              )
              VALUES (
                $1::uuid, $2::uuid, $3, now(),
-               now() + make_interval(mins => $4::int)
+               now() + make_interval(mins => $4::int), $5::uuid
              )
              RETURNING id, ends_at`,
             [
@@ -144,6 +233,7 @@ export class ModerationService {
               actorUserId,
               `Three distinct confirmed message violations; report ${reportId}`,
               restrictionDurationMinutes,
+              reportId,
             ],
           );
           restriction = {
