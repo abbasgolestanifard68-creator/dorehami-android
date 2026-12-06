@@ -71,6 +71,37 @@ export class ModerationService {
     }
   }
 
+  async listMyAppeals(userId: string) {
+    const result = await this.database.transaction(async (client) => {
+      const account = await client.query(
+        "SELECT id FROM users WHERE id = $1::uuid AND status = 'active' AND age_verified_at IS NOT NULL",
+        [userId],
+      );
+      if (!account.rowCount) throw new ForbiddenException({ code: "ACCOUNT_NOT_ELIGIBLE" });
+      return client.query(
+        `SELECT
+           a.id,
+           a.report_id AS "reportId",
+           r.message_id AS "messageId",
+           m.body AS "messageText",
+           r.reason_key AS "reportReasonKey",
+           a.appeal_reason AS "appealReason",
+           a.status,
+           a.decision_reason AS "decisionReason",
+           a.decided_at AS "decidedAt",
+           a.created_at AS "createdAt"
+         FROM message_moderation_appeals a
+         JOIN message_moderation_reports r ON r.id = a.report_id
+         JOIN messages m ON m.id = r.message_id
+         WHERE a.appellant_user_id = $1::uuid
+         ORDER BY a.created_at DESC
+         LIMIT 100`,
+        [userId],
+      );
+    });
+    return { appeals: result.rows };
+  }
+
   async listAppeals(status?: "pending" | "upheld" | "overturned") {
     const result = await this.database.transaction((client) => client.query(
       `SELECT a.id, a.report_id AS "reportId", a.appellant_user_id AS "appellantUserId", appellant.username AS "appellantUsername", r.target_user_id AS "targetUserId", target.username AS "targetUsername", r.message_id AS "messageId", m.body AS "messageText", r.reason_key AS "reportReasonKey", r.details AS "reportDetails", a.appeal_reason AS "appealReason", a.status, a.decision_reason AS "decisionReason", a.decided_at AS "decidedAt", a.created_at AS "createdAt"
