@@ -94,6 +94,30 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
     assert.equal(groupMessages.messages.length, 1);
     assert.equal(groupMessages.messages[0].senderIsVerified, true);
 
+    const restriction = await pool.query(
+      `INSERT INTO user_message_restrictions (
+         user_id, created_by_user_id, reason, ends_at
+       )
+       VALUES ($1::uuid, $2::uuid, 'Three confirmed policy violations', now() + interval '1 hour')
+       RETURNING id`,
+      [bob.id, alice.id],
+    );
+    await assert.rejects(
+      () => messaging.sendMessage(bob.id, group.conversation.id, "پیام در زمان محدودیت"),
+      (error: unknown) => httpStatus(error) === 403 &&
+        typeof error === "object" && error !== null &&
+        "response" in error &&
+        (error as { response?: { code?: string } }).response?.code === "MESSAGE_SENDING_RESTRICTED",
+    );
+
+    await pool.query(
+      `UPDATE user_message_restrictions
+       SET lifted_at = now(), lifted_by_user_id = $2::uuid, lift_reason = 'Restriction review completed'
+       WHERE id = $1::uuid`,
+      [restriction.rows[0].id, alice.id],
+    );
+    await messaging.sendMessage(bob.id, group.conversation.id, "پیام پس از رفع محدودیت");
+
     const outsider = await pool.query(
       `INSERT INTO users (username, age_verified_at, age_policy_version, status)
        VALUES ($1, now(), 'test', 'active')
@@ -112,6 +136,7 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       await pool.query("DELETE FROM conversations WHERE id = ANY($1::uuid[])", [conversationIds]);
     }
     if (userIds.length) {
+      await pool.query("DELETE FROM user_message_restrictions WHERE user_id = ANY($1::uuid[]) OR created_by_user_id = ANY($1::uuid[]) OR lifted_by_user_id = ANY($1::uuid[])", [userIds]);
       await pool.query("DELETE FROM user_blocks WHERE blocker_user_id = ANY($1::uuid[]) OR blocked_user_id = ANY($1::uuid[])", [userIds]);
       await pool.query("DELETE FROM user_role_assignments WHERE user_id = ANY($1::uuid[])", [userIds]);
       await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [userIds]);
