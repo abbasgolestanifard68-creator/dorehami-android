@@ -496,8 +496,8 @@ test("map access endpoint reads entitlement only for the authenticated account a
   const fixture = makeService({
     query: async (sql, values) => {
       assert.ok(sql.includes("user_id = $1::uuid"));
-      assert.ok(sql.includes("starts_at <= now()"));
-      assert.ok(sql.includes("expires_at > now()"));
+      assert.ok(sql.includes("starts_at <= clock.checked_at"));
+      assert.ok(sql.includes("expires_at > clock.checked_at"));
       assert.deepEqual(values, ["authenticated-user-1"]);
       return {
         rows: [{
