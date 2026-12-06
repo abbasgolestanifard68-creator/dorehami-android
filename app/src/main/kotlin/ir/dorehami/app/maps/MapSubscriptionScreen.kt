@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -133,7 +132,7 @@ fun MapSubscriptionScreen(store: SessionStore) {
                                     selected = selectedDuration == plan.durationMonths,
                                     onClick = { selectedDuration = plan.durationMonths; checkoutKey = null },
                                 )
-                                Column(Modifier.weight(1f)) {
+                                Column(Modifier.fillMaxWidth(0.8f)) {
                                     Text("${plan.durationMonths} ماهه", fontWeight = FontWeight.SemiBold)
                                     Text(
                                         MapMoneyFormatter.rialToToman(plan.amountRial),
