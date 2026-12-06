@@ -132,7 +132,7 @@ fun MapSubscriptionScreen(store: SessionStore) {
                                     selected = selectedDuration == plan.durationMonths,
                                     onClick = { selectedDuration = plan.durationMonths; checkoutKey = null },
                                 )
-                                Column(Modifier.weight(1f)) {
+                                Column(Modifier.fillMaxWidth(0.8f)) {
                                     Text("${plan.durationMonths} ماهه", fontWeight = FontWeight.SemiBold)
                                     Text(
                                         MapMoneyFormatter.rialToToman(plan.amountRial),
