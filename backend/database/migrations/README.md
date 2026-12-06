@@ -60,8 +60,12 @@ Production migration execution requires a reviewed change, backup and explicit o
 
 - `027_conversations_messages.sql` adds direct/group conversations, membership history and text-only messages. It is additive and is not run automatically at application startup.
 - Authenticated API routes list conversations, create direct conversations, create groups, read the latest 100 messages and send text messages. Reads and sends require active membership and an active 18+ account.
-- Direct conversations are unique per unordered account pair; both-direction blocks prevent creating or sending in a private conversation.
+- Direct conversations are unique per unordered account pair; both-direction blocks prevent creating, reading or sending in a private conversation.
 - URLs, domains, email addresses and IPv4 literals are rejected in message text, in line with the no-links product rule.
-- The server derives the verified sender flag from an active `owner` role assignment. Client payloads cannot set or override it. The Android UI still needs to consume and render this field.
-- This is a text-only foundation. Moderation-confirmation restrictions, message attachments/voice, delivery/read receipts, realtime transport, group membership management and pagination cursors remain separate follow-up work.
+- The server derives the verified sender flag from an active `owner` role assignment. Client payloads cannot set or override it.
+- `028_message_sending_restrictions.sql` adds the dedicated moderator role/capabilities and auditable, time-bounded messaging restrictions. Only active owner/moderator assignments can create or lift restrictions.
+- `029_message_moderation_reports.sql` adds user-submitted reports and immutable, reasoned decisions. Reports alone never punish an account; only distinct messages with confirmed decisions count toward the three-violation threshold.
+- `030_message_moderation_appeals.sql` adds one appeal per confirmed report. Only the reported account can appeal. An independent active owner/moderator (not the original decision maker) must decide with a reason.
+- An overturned report is excluded from the confirmed-violation count. If the count falls below three, active restrictions created by the threshold workflow are automatically lifted and audited. Manual restrictions without a source report are not automatically lifted.
+- This remains a text-only foundation. Media/voice, realtime transport, delivery/read receipts, group administration and cursor pagination remain separate follow-up work.
 - No migration has been applied to a live database, no chat feature flag has been enabled, and no Production deployment has occurred.
