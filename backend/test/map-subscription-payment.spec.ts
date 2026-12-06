@@ -344,6 +344,7 @@ test("checkout snapshots explicit server plan price, VAT and approved commission
       if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) {
         return { rows: [{ id: "user-1" }], rowCount: 1 };
       }
+      if (sql.includes("FROM user_acquisition_attribution")) return { rows: [], rowCount: 0 };
       if (sql.includes("FROM map_subscription_plans")) {
         return {
           rows: [{
@@ -539,4 +540,42 @@ test("map access endpoint returns false when no server-active entitlement exists
   assert.deepEqual(result.subscription, null);
   assert.equal(result.hasMapAccess, false);
   assert.equal(result.checkedAt, "2026-12-06T12:00:00.000Z");
+});
+
+
+test("checkout preserves the user's canonical first-touch link even if another code is supplied later", async () => {
+  let orderValues: unknown[] | undefined;
+  const fixture = makeService({
+    query: async (sql, values) => {
+      if (sql.includes("FROM payment_transactions pt")) return { rows: [], rowCount: 0 };
+      if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) return { rows: [{ id: "user-1" }], rowCount: 1 };
+      if (sql.includes("FROM map_subscription_plans")) {
+        return { rows: [{
+          id: "plan-3m-v1", product_code: "map_subscription", duration_months: 3,
+          version: 1, amount_minor: "1000000", vat_amount_minor: "0",
+          commission_base_amount_minor: "1000000", currency_code: "IRR",
+        }], rowCount: 1 };
+      }
+      if (sql.includes("FROM user_acquisition_attribution")) {
+        return { rows: [{ attributionId: "first-attribution", acquisitionLinkId: "first-link" }], rowCount: 1 };
+      }
+      if (sql.includes("INSERT INTO subscription_orders")) {
+        orderValues = values;
+        return { rows: [{ id: "order-first-touch" }], rowCount: 1 };
+      }
+      if (sql.includes("INSERT INTO payment_transactions")) return { rows: [{ id: "payment-first-touch" }], rowCount: 1 };
+      if (sql.includes("UPDATE payment_transactions")) return { rows: [], rowCount: 1 };
+      throw new Error("Unexpected SQL in first-touch test: " + sql);
+    },
+  });
+  const result = await fixture.service.createMapSubscriptionCheckout(
+    "user-1",
+    { durationMonths: 3, acquisitionLinkCode: "LINK_FROM_ANOTHER_MANAGER" } as any,
+    "map-checkout-key-first-touch",
+  );
+  assert.equal(result.status, "pending");
+  assert.equal(orderValues?.[8], "first-link");
+  assert.equal(orderValues?.[9], "first-attribution");
+  assert.equal(fixture.seen.some((entry) => entry.sql.includes("FROM acquisition_links")), false);
+  assert.equal(fixture.seen.some((entry) => entry.sql.includes("INSERT INTO acquisition_attributions")), false);
 });

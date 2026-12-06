@@ -54,4 +54,9 @@ export class UsernameRegistrationDto {
   @IsString()
   @Matches(/^[a-zA-Z0-9_-]{8,64}$/)
   installationId!: string;
+  @ApiProperty({ minLength: 6, maxLength: 64, required: false, description: "Optional acquisition link code captured from the signup deep link." })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{6,64}$/)
+  acquisitionLinkCode?: string;
 }

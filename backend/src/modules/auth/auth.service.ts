@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 
 // A non-secret Argon2id hash used to equalize unknown/unconfigured-account login work.
 const DUMMY_PASSWORD_HASH = '$argon2id$v=19$m=19456,t=2,p=1$lVliWfNS+5yg5vhezyPPaw$CYD1DuKv8dCNrikgvXJldakwVwCCF/PlJjQs07GGfjg';
@@ -50,11 +50,34 @@ export class AuthService {
     const passwordHash = await this.passwordHasher.hash(input.password);
     try {
       return await this.database.transaction(async (client) => {
+        let acquisitionLinkId: string | null = null;
+        if (input.acquisitionLinkCode) {
+          const linkResult = await client.query<{ id: string }>(
+            "SELECT id FROM acquisition_links WHERE code = $1 AND disabled_at IS NULL FOR SHARE",
+            [input.acquisitionLinkCode],
+          );
+          acquisitionLinkId = linkResult.rows[0]?.id ?? null;
+          if (!acquisitionLinkId) {
+            throw new BadRequestException({ code: "INVALID_ACQUISITION_LINK", message: "The acquisition link is invalid or disabled." });
+          }
+        }
         const created = await client.query<{ id: string }>(
           "INSERT INTO users (username, first_name, last_name, gender, instagram_id, date_of_birth, phone_e164, phone_verified_at, age_verified_at, age_policy_version, status, password_hash, password_changed_at) VALUES ($1, $2, $3, $4, $5, $6::date, NULL, NULL, now(), '18-plus-v1', 'active', $7, now()) RETURNING id",
           [username, input.firstName.trim(), input.lastName.trim(), input.gender ?? null, input.instagramId?.trim().replace(/^@/, "").toLowerCase() || null, input.dateOfBirth, passwordHash],
         );
         const userId = created.rows[0].id;
+        if (acquisitionLinkId) {
+          const attribution = await client.query<{ id: string }>(
+            `INSERT INTO acquisition_attributions (user_id, acquisition_link_id, attribution_method, policy_version)
+             VALUES ($1::uuid, $2::uuid, 'referral_link', 'referral-v1') RETURNING id`,
+            [userId, acquisitionLinkId],
+          );
+          await client.query(
+            `INSERT INTO user_acquisition_attribution (user_id, attribution_id, acquisition_link_id)
+             VALUES ($1::uuid, $2::uuid, $3::uuid)`,
+            [userId, attribution.rows[0].id, acquisitionLinkId],
+          );
+        }
         await client.query(
           "INSERT INTO user_terms_acceptances (user_id, terms_version, client_ip, user_agent) VALUES ($1::uuid, $2, $3, $4)",
           [userId, currentTermsVersion, context.ipAddress, context.userAgent?.slice(0, 512) ?? null],

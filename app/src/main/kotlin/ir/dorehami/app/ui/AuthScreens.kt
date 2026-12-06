@@ -330,7 +330,7 @@ fun LoginScreen(onLoggedIn: (String, String, String, String) -> Unit, installati
 }
 
 @Composable
-fun RegisterScreen(installationId: String, onBack: () -> Unit) {
+fun RegisterScreen(installationId: String, acquisitionLinkCode: String? = null, onBack: () -> Unit) {
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
@@ -448,12 +448,16 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
                         .put("termsAccepted", true)
                         .put("termsVersion", "1.0")
                     if (instagramId.isNotBlank()) body.put("instagramId", instagramId.trim().removePrefix("@"))
+                    acquisitionLinkCode?.takeIf { it.matches(Regex("^[A-Za-z0-9_-]{6,64}$")) }?.let {
+                        body.put("acquisitionLinkCode", it)
+                    }
                     when (val result = Api.post("/auth/register", body)) {
                         is ApiResult.Ok -> success = true
                         is ApiResult.Fail -> error = when (result.code) {
                             "USERNAME_UNAVAILABLE" -> "این نام کاربری قبلاً انتخاب شده است."
                             "INSTAGRAM_ID_UNAVAILABLE" -> "این آیدی اینستاگرام قبلاً ثبت شده است."
                             "AGE_REQUIREMENT_NOT_MET" -> "برای ساخت حساب باید حداقل ۱۸ سال داشته باشی."
+                            "INVALID_ACQUISITION_LINK" -> "لینک دعوت معتبر نیست یا غیرفعال شده است."
                             "TERMS_ACCEPTANCE_REQUIRED" -> "پذیرش قوانین نسخه جاری الزامی است."
                             else -> result.message
                         }
