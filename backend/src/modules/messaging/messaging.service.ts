@@ -79,7 +79,7 @@ export class MessagingService {
     const conversation = await this.db.transaction(async (client) => {
       await this.assertActiveAccount(client, userId);
       const targetResult = await client.query<{ id: string }>(
-        "SELECT id FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL",
+        "SELECT id FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR SHARE",
         [username],
       );
       const targetId = targetResult.rows[0]?.id;
@@ -156,7 +156,8 @@ export class MessagingService {
          FROM users
          WHERE lower(username) = ANY($1::text[])
            AND status = 'active'
-           AND age_verified_at IS NOT NULL`,
+           AND age_verified_at IS NOT NULL
+         FOR SHARE`
         [usernames],
       );
       const found = new Set(membersResult.rows.map((row) => row.username));
@@ -177,7 +178,7 @@ export class MessagingService {
       await client.query(
         `INSERT INTO conversation_members (conversation_id, user_id, member_role)
          SELECT $1::uuid, member_id, CASE WHEN member_id = $2::uuid THEN 'owner' ELSE 'member' END
-         FROM unnest($3::uuid[]) AS member_id`,
+         FROM unnest($3::uuid[]) AS members(member_id)`
         [conversationId, userId, memberIds],
       );
       return { conversation: { id: conversationId, kind: "group" as const, title: normalizedTitle } };
