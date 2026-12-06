@@ -46,7 +46,7 @@ function safeFailureCode(error: unknown): string {
 @Injectable()
 export class MapSubscriptionPaymentService {
   constructor(
-    private readonly database: DatabaseService,
+    @Inject(DatabaseService) private readonly database: DatabaseService,
     private readonly config: ConfigService,
     private readonly ledger: ReferralCommissionLedgerService,
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
