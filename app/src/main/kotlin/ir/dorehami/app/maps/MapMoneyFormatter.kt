@@ -8,11 +8,12 @@ import java.util.Locale
  * Money calculations and API values remain integer Rial.
  */
 object MapMoneyFormatter {
+    fun rialToTomanParts(rial: Long): Pair<Long, Int> = rial / 10L to kotlin.math.abs(rial % 10L).toInt()
+
     fun rialToToman(rial: Long): String {
-        val wholeToman = rial / 10L
-        val tenth = kotlin.math.abs(rial % 10L)
+        val (wholeToman, tenth) = rialToTomanParts(rial)
         val number = NumberFormat.getIntegerInstance(Locale("fa", "IR")).format(wholeToman)
-        return if (tenth == 0L) {
+        return if (tenth == 0) {
             "$number تومان"
         } else {
             val fraction = NumberFormat.getIntegerInstance(Locale("fa", "IR")).format(tenth)
