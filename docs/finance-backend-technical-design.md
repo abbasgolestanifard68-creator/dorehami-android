@@ -117,6 +117,9 @@
 - GET /v1/manager/finance/invoices/:invoiceId
 - دریافت PDF/Excel فقط برای سندهای متعلق به همان مدیر
 
+اشتراک نقشه:
+- GET /v1/map-subscriptions/me — وضعیت دسترسی حساب احراز‌شده؛ start/expiry با ساعت PostgreSQL مقایسه می‌شود.
+
 درگاه:
 - POST /v1/map-subscriptions/checkout — checkout آزمایشی با Idempotency-Key و قیمت فقط از plan فعال سمت سرور.
 - POST /v1/payments/webhooks/sandbox — مسیر عمومی non-production با HMAC روی raw body؛ این مسیر فعلاً test double است و پول واقعی جابه‌جا نمی‌کند.
