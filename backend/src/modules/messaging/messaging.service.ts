@@ -6,7 +6,7 @@ import {
 } from "@nestjs/common";
 import type { PoolClient } from "pg";
 import { DatabaseService } from "../database/database.service";
-
+const DISALLOWED_LINK = /(?:https?:\/\/|ftp:\/\/|www\.|\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|net|org|ir|io|co|me|app|dev|info|biz|xyz|online|site|shop|edu|gov|uk|de|ru|tr|us)\b|\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b)/i;
 const DISALLOWED_LINK = /(?:https?:\/\/|ftp:\/\/|www\.|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)+\.(?:com|net|org|ir|io|co|me|app|dev|info|biz|xyz|online|site|shop|edu|gov|uk|de|ru|tr|us)\b|\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b|\b(?:\d{1,3}\.){3}\d{1,3}\b)/i;
 
 export function containsDisallowedLink(value: string): boolean {
