@@ -38,6 +38,56 @@ class ApiChatRepository(private val store: SessionStore) : ChatRepository {
         return parse(o, conversationId)
     }
 
+    override suspend fun reportMessage(conversationId: String, messageId: String, reasonKey: String, details: String) {
+        ok(Api.postAuthed(
+            "/conversations/$conversationId/messages/$messageId/report",
+            JSONObject().put("reasonKey", reasonKey).put("details", details),
+            store,
+        ))
+    }
+
+    override suspend fun reportsAgainstMe(): List<ModerationReport> {
+        val arr = ok(Api.getAuthed("/moderation/reports/against-me", store)).optJSONArray("reports") ?: JSONArray()
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            ModerationReport(
+                reportId = o.getString("reportId"),
+                messageText = o.optString("messageText"),
+                reasonKey = o.optString("reasonKey"),
+                decisionReason = o.optString("decisionReason"),
+                appealStatus = o.optString("appealStatus").takeIf { it.isNotBlank() && it != "null" },
+                appealDecisionReason = o.optString("appealDecisionReason").takeIf { it.isNotBlank() && it != "null" },
+            )
+        }
+    }
+
+    override suspend fun myAppeals(): List<ModerationAppeal> {
+        val arr = ok(Api.getAuthed("/moderation/reports/mine", store)).optJSONArray("appeals") ?: JSONArray()
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            ModerationAppeal(
+                id = o.getString("id"),
+                reportId = o.getString("reportId"),
+                status = o.optString("status"),
+                decisionReason = o.optString("decisionReason"),
+            )
+        }
+    }
+
+    override suspend fun submitAppeal(reportId: String, reason: String): ModerationAppeal {
+        val response = ok(Api.postAuthed(
+            "/moderation/reports/$reportId/appeal",
+            JSONObject().put("reason", reason),
+            store,
+        ))
+        val o = response.optJSONObject("appeal") ?: throw ChatException("پاسخ ثبت اعتراض نامعتبر بود.")
+        return ModerationAppeal(
+            id = o.getString("id"),
+            reportId = o.getString("reportId"),
+            status = o.optString("status"),
+        )
+    }
+
     private fun ok(r: ApiResult): JSONObject = when (r) {
         is ApiResult.Ok -> r.json
         is ApiResult.Fail -> throw ChatException(r.message)
