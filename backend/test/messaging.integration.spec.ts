@@ -5,6 +5,7 @@ import { ConfigService } from "@nestjs/config";
 import { Pool } from "pg";
 import { DatabaseService } from "../src/modules/database/database.service";
 import { MessagingService } from "../src/modules/messaging/messaging.service";
+import { ModerationService } from "../src/modules/moderation/moderation.service";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -34,6 +35,7 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
   } as unknown as ConfigService;
   const database = new DatabaseService(config);
   const messaging = new MessagingService(database);
+  const moderation = new ModerationService(database);
   const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
   const usernames = [`ma${suffix}`, `mb${suffix}`, `mc${suffix}`];
   let userIds: string[] = [];
@@ -103,19 +105,44 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
     assert.equal(groupMessages.messages.length, 1);
     assert.equal(groupMessages.messages[0].senderIsVerified, true);
 
-    const restriction = await pool.query(
-      `INSERT INTO user_message_restrictions (
-         user_id, created_by_user_id, reason, ends_at
-       )
-       VALUES ($1::uuid, $2::uuid, 'Three confirmed policy violations', now() + interval '1 hour')
-       RETURNING id`,
-      [bob.id, alice.id],
+    const reportedMessageIds: string[] = [];
+    const reportIds: string[] = [];
+    for (const text of ["پیام توهین‌آمیز اول", "پیام توهین‌آمیز دوم", "پیام توهین‌آمیز سوم"]) {
+      const sent = await messaging.sendMessage(bob.id, group.conversation.id, text);
+      reportedMessageIds.push(sent.message.id);
+      const submitted = await messaging.reportMessage(
+        carol.id,
+        group.conversation.id,
+        sent.message.id,
+        "insult",
+        "محتوای توهین‌آمیز برای بررسی ناظر",
+      );
+      reportIds.push(submitted.report.id);
+    }
+
+    const queue = await moderation.listReports("pending");
+    assert.ok(reportIds.every((id) => queue.reports.some((report: { id: string }) => report.id === id)));
+
+    await moderation.decideReport(alice.id, reportIds[0], "confirmed", "Confirmed after moderator review");
+    await moderation.decideReport(alice.id, reportIds[1], "confirmed", "Confirmed after moderator review");
+    await assert.rejects(
+      () => moderation.decideReport(alice.id, reportIds[2], "confirmed", "Confirmed after moderator review"),
+      (error: unknown) => httpStatus(error) === 400 &&
+        httpCode(error) === "RESTRICTION_DURATION_REQUIRED",
     );
+    const thirdDecision = await moderation.decideReport(
+      alice.id,
+      reportIds[2],
+      "confirmed",
+      "Confirmed after moderator review",
+      60,
+    );
+    assert.equal(thirdDecision.confirmedViolationCount, 3);
+    assert.ok(thirdDecision.restriction?.id);
+
     await assert.rejects(
       () => messaging.sendMessage(bob.id, group.conversation.id, "پیام در زمان محدودیت"),
       (error: unknown) => httpStatus(error) === 403 &&
-        typeof error === "object" && error !== null &&
-        "response" in error &&
         httpCode(error) === "MESSAGE_SENDING_RESTRICTED",
     );
 
@@ -123,7 +150,7 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       `UPDATE user_message_restrictions
        SET lifted_at = now(), lifted_by_user_id = $2::uuid, lift_reason = 'Restriction review completed'
        WHERE id = $1::uuid`,
-      [restriction.rows[0].id, alice.id],
+      [thirdDecision.restriction.id, alice.id],
     );
     await messaging.sendMessage(bob.id, group.conversation.id, "پیام پس از رفع محدودیت");
 
@@ -145,6 +172,7 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       await pool.query("DELETE FROM conversations WHERE id = ANY($1::uuid[])", [conversationIds]);
     }
     if (userIds.length) {
+      await pool.query("DELETE FROM message_moderation_reports WHERE reporter_user_id = ANY($1::uuid[]) OR target_user_id = ANY($1::uuid[])", [userIds]);
       await pool.query("DELETE FROM user_message_restrictions WHERE user_id = ANY($1::uuid[]) OR created_by_user_id = ANY($1::uuid[]) OR lifted_by_user_id = ANY($1::uuid[])", [userIds]);
       await pool.query("DELETE FROM user_blocks WHERE blocker_user_id = ANY($1::uuid[]) OR blocked_user_id = ANY($1::uuid[])", [userIds]);
       await pool.query("DELETE FROM user_role_assignments WHERE user_id = ANY($1::uuid[])", [userIds]);
