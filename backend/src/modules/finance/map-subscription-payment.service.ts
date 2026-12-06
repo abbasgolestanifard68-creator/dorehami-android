@@ -23,6 +23,7 @@ type CreatedCheckout = {
 };
 
 type ExistingCheckout = {
+  userId: string;
   paymentTransactionId: string;
   orderNumber: string;
   status: string;
@@ -68,6 +69,7 @@ export class MapSubscriptionPaymentService {
       const result = await client.query<ExistingCheckout>(
         `SELECT
            pt.id AS "paymentTransactionId",
+           o.user_id AS "userId",
            o.order_number AS "orderNumber",
            pt.status,
            pt.checkout_url AS "checkoutUrl",
@@ -76,9 +78,8 @@ export class MapSubscriptionPaymentService {
          JOIN subscription_orders o ON o.id = pt.order_id
          WHERE pt.provider = 'sandbox'
            AND pt.idempotency_key = $1
-           AND o.user_id = $2::uuid
          LIMIT 1`,
-        [idempotencyKey, userId],
+        [idempotencyKey],
       );
       return result.rows[0] ?? null;
     });
@@ -100,6 +101,12 @@ export class MapSubscriptionPaymentService {
 
     const existing = await this.findExistingCheckout(userId, idempotencyKey);
     if (existing) {
+      if (existing.userId !== userId) {
+        throw new ConflictException({
+          code: "IDEMPOTENCY_KEY_ALREADY_USED",
+          message: "This idempotency key has already been used.",
+        });
+      }
       if (existing.status === "confirmed") {
         return {
           status: "already_paid" as const,
@@ -268,6 +275,12 @@ export class MapSubscriptionPaymentService {
     } catch (error) {
       if (isUniqueViolation(error)) {
         const duplicate = await this.findExistingCheckout(userId, idempotencyKey);
+        if (duplicate && duplicate.userId !== userId) {
+          throw new ConflictException({
+            code: "IDEMPOTENCY_KEY_ALREADY_USED",
+            message: "This idempotency key has already been used.",
+          });
+        }
         if (duplicate?.status === "pending" && duplicate.checkoutUrl) {
           return {
             status: "pending" as const,
