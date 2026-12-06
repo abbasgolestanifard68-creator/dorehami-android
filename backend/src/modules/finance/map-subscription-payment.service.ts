@@ -703,5 +703,57 @@ export class MapSubscriptionPaymentService {
       throw new ConflictException({ code: "MAP_SUBSCRIPTION_ENTITLEMENT_NOT_CREATED" });
     });
   }
+  /**
+   * Returns map access computed from server time and the authenticated account.
+   * Client clocks and client-supplied user IDs are never trusted.
+   */
+  async getMyMapAccess(userId: string) {
+    return this.database.transaction(async (client) => {
+      const result = await client.query<{
+        id: string;
+        plan_code: string;
+        duration_months: number;
+        starts_at: Date | string;
+        expires_at: Date | string;
+      }>(
+        `SELECT
+           id,
+           plan_code,
+           duration_months,
+           starts_at,
+           expires_at
+         FROM user_map_subscriptions
+         WHERE user_id = $1::uuid
+           AND status = 'active'
+           AND starts_at <= now()
+           AND expires_at > now()
+         ORDER BY expires_at DESC, created_at DESC
+         LIMIT 1`,
+        [userId],
+      );
+
+      const subscription = result.rows[0];
+      if (!subscription) {
+        return {
+          hasMapAccess: false,
+          subscription: null,
+          checkedAt: new Date(),
+        };
+      }
+
+      return {
+        hasMapAccess: true,
+        subscription: {
+          id: subscription.id,
+          planCode: subscription.plan_code,
+          durationMonths: subscription.duration_months,
+          startsAt: subscription.starts_at,
+          expiresAt: subscription.expires_at,
+        },
+        checkedAt: new Date(),
+      };
+    });
+  }
+
 }
 
