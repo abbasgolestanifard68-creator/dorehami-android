@@ -231,4 +231,40 @@ export class MapSubscriptionPlanService {
       return { status: "disabled" as const, plan: result.rows[0] };
     });
   }
+  async listAvailable() {
+    return this.database.transaction(async (client) => {
+      const result = await client.query<{
+        duration_months: number;
+        version: number;
+        amount_minor: string;
+        vat_amount_minor: string;
+        currency_code: string;
+      }>(
+        `SELECT
+           duration_months,
+           version,
+           amount_minor::text AS amount_minor,
+           vat_amount_minor::text AS vat_amount_minor,
+           currency_code
+         FROM map_subscription_plans
+         WHERE product_code = 'map_subscription'
+           AND is_enabled = true
+           AND valid_from <= now()
+           AND (valid_until IS NULL OR valid_until > now())
+         ORDER BY duration_months`,
+      );
+      return {
+        currencyUnit: "IRR",
+        currencyDisplay: "Rial",
+        plans: result.rows.map((row) => ({
+          durationMonths: row.duration_months,
+          version: row.version,
+          amountMinor: row.amount_minor,
+          vatAmountMinor: row.vat_amount_minor,
+          currencyCode: row.currency_code,
+        })),
+      };
+    });
+  }
+
 }
