@@ -141,3 +141,39 @@ test("ledger pagination is parameterized and bounded by the DTO", async () => {
   assert.ok(fixture.seen[0].sql.includes("LIMIT $4"));
   assert.ok(fixture.seen[0].sql.includes("OFFSET $5"));
 });
+
+
+test("acquisition breakdown returns every link, including links with no sales, and counts attributed signups", async () => {
+  const fixture = serviceWithQuery(async (sql) => {
+    assert.ok(sql.includes("FROM acquisition_links al"));
+    assert.ok(sql.includes("LEFT JOIN referral_commission_ledger"));
+    assert.ok(sql.includes("LEFT JOIN LATERAL"));
+    assert.ok(sql.includes("user_acquisition_attribution"));
+    assert.ok(sql.includes("attributedSignupCount"));
+    return {
+      rows: [{
+        acquisitionLinkId: "link-1",
+        linkCode: "LINK_001",
+        attributedSignupCount: 12,
+        grossSalesAmountMinor: "0",
+        managerGrossShareAmountMinor: "0",
+        managerDeductionAmountMinor: "0",
+        managerNetAmountMinor: "0",
+      }],
+      rowCount: 1,
+    };
+  });
+
+  const result = await fixture.service.getAcquisitionBreakdown({
+    startDate: "2026-12-01",
+    endDate: "2026-12-06",
+    managerId: "11111111-1111-4111-8111-111111111111",
+  });
+
+  assert.equal(result.rows[0].attributedSignupCount, 12);
+  assert.deepEqual(fixture.seen[0].values, [
+    "2026-12-01",
+    "2026-12-06",
+    "11111111-1111-4111-8111-111111111111",
+  ]);
+});
