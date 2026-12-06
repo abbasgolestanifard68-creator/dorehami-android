@@ -157,7 +157,7 @@ export class MessagingService {
          WHERE lower(username) = ANY($1::text[])
            AND status = 'active'
            AND age_verified_at IS NOT NULL
-         FOR SHARE`
+         FOR SHARE`,
         [usernames],
       );
       const found = new Set(membersResult.rows.map((row) => row.username));
