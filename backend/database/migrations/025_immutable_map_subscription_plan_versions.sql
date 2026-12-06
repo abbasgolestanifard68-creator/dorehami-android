@@ -4,6 +4,10 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $plan$
 BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'map subscription plan versions cannot be deleted';
+  END IF;
+
   IF NEW.product_code IS DISTINCT FROM OLD.product_code
      OR NEW.duration_months IS DISTINCT FROM OLD.duration_months
      OR NEW.amount_minor IS DISTINCT FROM OLD.amount_minor
@@ -38,7 +42,7 @@ $plan$;
 
 DROP TRIGGER IF EXISTS trg_map_subscription_plan_immutable ON map_subscription_plans;
 CREATE TRIGGER trg_map_subscription_plan_immutable
-  BEFORE UPDATE ON map_subscription_plans
+  BEFORE UPDATE OR DELETE ON map_subscription_plans
   FOR EACH ROW EXECUTE FUNCTION enforce_map_subscription_plan_immutability();
 
 COMMENT ON FUNCTION enforce_map_subscription_plan_immutability() IS
