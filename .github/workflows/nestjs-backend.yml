@@ -69,7 +69,7 @@ jobs:
           npm run migrate
       - name: Verify database schema
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users'), to_regclass('public.sessions'), to_regclass('public.audit_logs'), to_regclass('public.auth_device_challenges'), to_regclass('public.user_device_credentials'), to_regclass('public.schema_migrations');"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users'), to_regclass('public.sessions'), to_regclass('public.audit_logs'), to_regclass('public.auth_device_challenges'), to_regclass('public.user_device_credentials'), to_regclass('public.schema_migrations'), to_regclass('public.acquisition_links'), to_regclass('public.acquisition_attributions'), to_regclass('public.subscription_orders'), to_regclass('public.payment_transactions'), to_regclass('public.payment_webhook_receipts'), to_regclass('public.payment_refunds'), to_regclass('public.referral_commission_ledger'), to_regclass('public.referral_invoices'), to_regclass('public.referral_invoice_lines');"
       - name: Typecheck
         working-directory: backend
         run: npm run typecheck
