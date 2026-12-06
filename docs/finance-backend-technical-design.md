@@ -80,17 +80,17 @@
 ## 5. جریان‌های backend
 
 ### پرداخت موفق
-1. کاربر سفارش را ایجاد می‌کند؛ سرور قیمت، مدت و ارز را از تنظیمات معتبر می‌خواند، نه از مبلغ ارسالی client.
-2. سرور سفارش pending و payment transaction را ایجاد می‌کند.
-3. callback/webhook درگاه با امضای معتبر یا استعلام سرور بررسی می‌شود.
-4. در یک transaction دیتابیس: receipt یکتا ثبت/قفل می‌شود، وضعیت تراکنش و سفارش به‌روزرسانی می‌شود، entitlement اشتراک فعال می‌شود و ledger sale با source_event_key یکتا درج می‌شود.
-5. اگر هر مرحله شکست بخورد، کل transaction rollback می‌شود؛ retry امن و idempotent است.
+1. اپ، مدت اشتراک و Idempotency-Key را می‌فرستد؛ سرور قیمت، VAT، پایه تسهیم و ارز را فقط از طرح فعال و نسخه‌دار می‌خواند و snapshot می‌کند.
+2. سرور order و payment transaction با وضعیت pending می‌سازد و checkout را از adapter انتخاب‌شده می‌گیرد. adapter فعلی فقط sandbox است و پول واقعی جابه‌جا نمی‌کند.
+3. webhook sandbox روی raw body با HMAC بررسی می‌شود؛ provider event ID و payload hash در receipt یکتا ثبت می‌شوند.
+4. تأیید تراکنش و سفارش در یک transaction انجام می‌شود. سپس ثبت ledger فروش و ساخت entitlement در transactionهای مستقل و idempotent اجرا می‌شوند.
+5. receipt فقط پس از موفقیت همه مراحل processed می‌شود. در شکست، receipt failed می‌ماند و retry همان رویداد می‌تواند مراحل باقی‌مانده را بدون فروش/اشتراک تکراری ادامه دهد.
 
 ### refund
-1. درخواست refund فقط از مسیر مجاز و با تأیید درگاه انجام می‌شود.
-2. مبلغ refund تأییدشده در transaction ثبت می‌شود.
-3. ledger refund به نسبت مبلغ برگشتی سهم مدیر، سهم دورهمی و کسر مدیر را تعدیل می‌کند.
-4. ردیف اصلی sale تغییر نمی‌کند؛ invoice بعدی یا سند اصلاحی، adjustment را منعکس می‌کند.
+1. لایهٔ provider refund هنوز متصل نشده است؛ refund درگاه واقعی از این کد درخواست نمی‌شود.
+2. پس از اینکه یک refund در دیتابیس با وضعیت confirmed و زمان تأیید سرور ثبت شد، سرویس دفترکل می‌تواند رویداد منفی مستقل بسازد.
+3. پایه تسهیم برگشتی به‌صورت تجمعی و با ترتیب قطعی زمان تأیید/شناسه refund تخصیص می‌یابد؛ بازپرداخت‌های چندمرحله‌ای drift گردکردن ایجاد نمی‌کنند.
+4. ردیف sale اصلی تغییر نمی‌کند؛ entitlement در حال حاضر به‌صورت خودکار بر اثر refund لغو/کوتاه نمی‌شود، چون سیاست دسترسی پس از refund هنوز نیازمند تصمیم محصول/مالک است.
 
 ### تولید صورت‌حساب
 1. برای مدیر و بازه انتخابی، فقط ledger rows متعلق به همان manager جمع زده شوند.
@@ -118,11 +118,11 @@
 - GET /v1/manager/finance/invoices/:invoiceId
 - دریافت PDF/Excel فقط برای سندهای متعلق به همان مدیر
 
-اشتراک نقشه:
+اشتراک نقشه و اپ اندروید:
+- GET /v1/map-subscriptions/plans — فهرست طرح‌های فعال، برای نشست احراز‌شده؛ فقط قیمت و VAT نمایشی، بدون افشای پایهٔ تسهیم.
 - GET /v1/map-subscriptions/me — وضعیت دسترسی حساب احراز‌شده؛ start/expiry با ساعت PostgreSQL مقایسه می‌شود.
-
-درگاه:
 - POST /v1/map-subscriptions/checkout — checkout آزمایشی با Idempotency-Key و قیمت فقط از plan فعال سمت سرور.
+- Android، در تب نقشه، Repository و Compose screen برای دریافت plan/access و ثبت checkout متصل دارد؛ تست/CI این آخرین اتصال در انتظار اجراست.
 - POST /v1/payments/webhooks/sandbox — مسیر عمومی non-production با HMAC روی raw body؛ این مسیر فعلاً test double است و پول واقعی جابه‌جا نمی‌کند.
 - POST /v1/payments/webhooks/:provider — مسیر adapter واقعی در آینده، پس از انتخاب و تأیید provider.
 
@@ -146,19 +146,20 @@
 
 ## 8. ترتیب اجرای بعدی
 
-1. بازبینی این طراحی با الزامات فعلی پرداخت و اشتراک نقشه و تأیید سیاست نهایی مبنای VAT/تقسیم.
-2. طراحی migration افزایشی بعدی (با توجه به آخرین migration موجود در زمان اجرا) و تست آن روی دیتابیس آزمایشی disposable.
-3. پیاده‌سازی ماژول NestJS برای order/payment/webhook و commission ledger.
-4. پیاده‌سازی گزارش و کنترل دسترسی مالک، مدیر مالی و مدیر جذب.
-5. تست یکپارچه درگاه sandbox، refund، webhook replay، گزارش و خروجی PDF/Excel.
-6. فقط پس از backup، review و تأیید صریح مالک می‌توان درباره هرگونه اجرای production تصمیم گرفت.
+1. اجرای CI روی آخرین اتصال Android و رفع هر خطای Kotlin/Compose یا API contract.
+2. ساخت harness قابل تکرار برای sandbox webhook با امضای واقعی HMAC، و آزمون end-to-end روی PostgreSQL disposable از checkout تا entitlement.
+3. تکمیل refresh/status UI و تجربه تمدید/خرید مجدد در Android بدون تغییر جریان‌های قبلی.
+4. تصمیم مالک/حسابدار درباره سیاست refund در برابر entitlement، شمول VAT و قالب داخلی صورت‌حساب؛ سپس پیاده‌سازی invoice PDF/Excel.
+5. انتخاب و تأیید جداگانه یک provider واقعی، پیاده‌سازی adapter و refund webhook واقعی؛ تا آن زمان PAYMENTS_MODE disabled بماند.
+6. فقط پس از backup، restore verification، review و تأیید صریح مالک می‌توان درباره هرگونه اجرای production تصمیم گرفت.
 
 ## 9. مرز وضعیت
 
-- انجام‌شده: مشخصات محصول و طراحی فنی؛ migrationهای 020 تا 023 (مالی، نقش‌ها، ممیزی لغو نقش و یکتایی پرداخت تأییدشده)؛ محاسبه‌گر BigInt؛ سرویس ثبت فروش تأییدشده؛ سرویس ثبت بازپرداخت‌های جزئی/کامل به‌صورت رویداد منفی با محاسبه تجمعی و حفظ نرخ snapshot؛ APIهای خلاصه، تفکیک مدیر/لینک و دفترکل؛ فیلترهای تاریخ/وضعیت/محصول؛ جداسازی scope مدیر جذب؛ CapabilityGuard و مسیرهای مدیریت نقش؛ اسکریپت bootstrap نخستین مالک با تأیید صریح.
-- نقش‌های member، owner، finance_manager و acquisition_manager تعریف شده‌اند. هیچ حسابی در مخزن/CI به نقش حساس ارتقا داده نمی‌شود؛ نخستین مالک فقط با اجرای دستی اسکریپت و UUID تأییدشده تعیین می‌شود.
-- finance_manager فقط گزارش‌خوانی/کنترل دارد و acquisition_manager فقط دادهٔ خودش را می‌بیند. API نقش‌ها فقط اجازهٔ assign/revoke مدیر مالی و مدیر جذب را می‌دهد و مالک را از این مسیر تغییر نمی‌دهد.
-- مسیر checkout آزمایشی، اعتبارسنجی HMAC روی raw body، deduplication رویداد، تطبیق مبلغ/ارز، تأیید سفارش/تراکنش، ثبت دفترکل فروش و entitlement یک‌بار برای هر سفارش پیاده‌سازی شده‌اند؛ این‌ها فقط در حالت non-production sandbox قابل فعال‌سازی‌اند. پرداخت به‌طور پیش‌فرض disabled است و `PAYMENTS_MODE=sandbox` در Production رد می‌شود.
-- طرح‌های اشتراک در migration غیرفعال هستند و هیچ طرحی seed نشده؛ مالک می‌تواند نسخهٔ قیمت ۳ یا ۶ ماهه بسازد یا آن را غیرفعال کند. قیمت، VAT و پایهٔ تسهیم سه مقدار جدا هستند و پایهٔ تسهیم فقط از مقدار صریح طرح snapshot می‌شود. مسیر رایگان، درگاه واقعی، callback/refund واقعی، تمدید یا لغو entitlement پس از refund، فاکتورهای داخلی، PDF/Excel و تسویه عملیاتی هنوز انجام نشده‌اند.
-- CI برای نسخه‌های پیشین RBAC و reporting و ساخت APK آزمایشی اندروید موفق بوده است. CI برای sandbox/payment migrations و تست‌های جدید باید در آخرین commit دوباره سبز شود؛ تا آن زمان نتیجهٔ این آخرین تغییرات تأییدشده محسوب نمی‌شود.
+- پیاده‌سازی‌شده در شاخه feature: migrationهای 020 تا 026؛ محاسبه‌گر BigInt؛ ثبت فروش و refund به‌صورت رویدادهای immutable؛ گزارش‌های read-only؛ RBAC و مدیریت auditدار نقش‌ها؛ bootstrap کنترل‌شدهٔ مالک؛ checkout و webhook sandbox؛ فعال‌سازی idempotent entitlement؛ مدیریت نسخه‌دار طرح‌های ۳/۶ ماهه؛ endpointهای فهرست طرح فعال و وضعیت دسترسی.
+- اندروید: قابلیت شبکه‌ای Idempotency-Key، Repository برای plans/access/checkout، تبدیل نمایشی Rial به Toman و Compose screen در تب نقشه ثبت شده است. تست formatter اضافه شده؛ CI برای آخرین تغییرات اندروید هنوز باید اجرا شود.
+- واحد پول canonical فعلی IRR است و مقدارهای صحیح در backend ریال‌اند؛ تومان صرفاً در لایه نمایش با تقسیم بر ۱۰ حاصل می‌شود.
+- هیچ طرحی seed یا فعال نشده؛ PAYMENTS_MODE پیش‌فرض disabled است. Sandbox فقط برای non-production و فاقد هرگونه انتقال واقعی پول است.
+- اتصال provider واقعی، refund واقعی، سیاست لغو/کوتاه‌کردن entitlement پس از refund، صدور فاکتور داخلی PDF/Excel و تسویه عملیاتی هنوز انجام نشده‌اند.
+- مالک، مدیر مالی و مدیر جذب هنوز به هیچ حسابی assign نشده‌اند؛ اسکریپت bootstrap مالک اجرا نشده است.
+- آخرین CI کامل Backend که migrationهای 020–026، Typecheck، تست‌ها و Build را گذرانده، مربوط به commit قبلی اتصال Android است؛ CI برای کد جدید Android در انتظار اجرای تازه است.
 - هیچ migration خارج از PostgreSQL آزمایشی CI اجرا نشده، هیچ پرداخت/تسویه‌ای انجام نشده و Production دست‌نخورده است.
