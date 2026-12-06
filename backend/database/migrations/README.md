@@ -29,3 +29,12 @@ Production migration execution requires a reviewed change, backup and explicit o
 - Applying migrations to a live database requires the normal reviewed migration, backup and explicit owner approval.
 
 - `019_user_profile_fields.sql` — نام، نام خانوادگی، جنسیت و آیدی اختیاری اینستاگرام؛ شاخص یکتایی case-insensitive برای آیدی اینستاگرام.
+
+## Subscription and acquisition-manager finance
+
+- `020_subscription_referral_finance.sql` adds acquisition links/attributions, subscription orders, payment transaction and webhook idempotency records, refunds, an append-only referral commission ledger, and manager invoice headers/lines.
+- The manager share default is 50%; the product-default manager deduction is 10% (1,000 basis points) of the manager's gross share. This is a configurable product calculation snapshot, not a declaration of statutory VAT or final income-tax liability.
+- VAT is stored separately when applicable. The backend must calculate the commission base and all amounts server-side; client-submitted amounts are never authoritative.
+- The ledger blocks UPDATE/DELETE. Corrections and refunds must be new linked ledger rows. Each ledger row may be attached to no more than one invoice line.
+- The migration is additive and is not run on application startup. Run it only against a disposable/test database first. Production execution requires a reviewed change, verified backup/restore point and explicit owner approval.
+- This schema alone does not activate payments, webhooks, entitlements, invoice generation, access control or PDF/Excel reports; those require backend services, authorization policies and integration tests.
