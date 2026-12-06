@@ -8,6 +8,7 @@ on:
       - "codex/**"
       - "fix/**"
       - "docs/**"
+      - "feat/**"
   pull_request:
     branches:
       - main
