@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   Param,
   ParseUUIDPipe,
   Post,
@@ -20,6 +21,11 @@ import { ModerationService } from "./moderation.service";
 @Controller("moderation/reports")
 export class UserModerationController {
   constructor(private readonly moderation: ModerationService) {}
+
+  @Get("mine")
+  listMyAppeals(@Req() request: AuthenticatedRequest) {
+    return this.moderation.listMyAppeals(request.auth!.userId);
+  }
 
   @Post(":reportId/appeal")
   submitAppeal(
