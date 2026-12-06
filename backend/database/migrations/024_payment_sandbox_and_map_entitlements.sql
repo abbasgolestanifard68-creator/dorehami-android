@@ -27,6 +27,14 @@ CREATE INDEX IF NOT EXISTS idx_map_subscription_plans_available
   ON map_subscription_plans (product_code, duration_months, valid_from)
   WHERE is_enabled;
 
+ALTER TABLE subscription_orders
+  ADD COLUMN IF NOT EXISTS plan_price_id uuid REFERENCES map_subscription_plans(id) ON DELETE RESTRICT,
+  ADD COLUMN IF NOT EXISTS plan_version integer;
+
+CREATE INDEX IF NOT EXISTS idx_subscription_orders_plan_price
+  ON subscription_orders (plan_price_id)
+  WHERE plan_price_id IS NOT NULL;
+
 ALTER TABLE payment_transactions
   ADD COLUMN IF NOT EXISTS idempotency_key varchar(120),
   ADD COLUMN IF NOT EXISTS checkout_url text,
