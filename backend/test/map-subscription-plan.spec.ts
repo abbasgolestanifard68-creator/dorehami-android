@@ -160,3 +160,38 @@ test("disabling an already disabled plan is idempotent", async () => {
   assert.equal(result.status, "already_disabled");
   assert.equal(f.seen.length, 1);
 });
+
+
+test("available plan listing returns only server-enabled plans and keeps exact integer Rial strings", async () => {
+  let sqlSeen = "";
+  const f = fixture(async (sql) => {
+    sqlSeen = sql;
+    return {
+      rows: [{
+        duration_months: 3,
+        version: 5,
+        amount_minor: "1500000",
+        vat_amount_minor: "120000",
+        currency_code: "IRR",
+      }],
+      rowCount: 1,
+    };
+  });
+
+  const result = await f.service.listAvailable();
+
+  assert.ok(sqlSeen.includes("is_enabled = true"));
+  assert.ok(sqlSeen.includes("valid_from <= now()"));
+  assert.ok(sqlSeen.includes("valid_until IS NULL OR valid_until > now()"));
+  assert.deepEqual(result, {
+    currencyUnit: "IRR",
+    currencyDisplay: "Rial",
+    plans: [{
+      durationMonths: 3,
+      version: 5,
+      amountMinor: "1500000",
+      vatAmountMinor: "120000",
+      currencyCode: "IRR",
+    }],
+  });
+});
