@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Controller,
   Headers,
+  Inject,
   Post,
   RawBodyRequest,
   Req,
@@ -27,8 +28,8 @@ import { MapSubscriptionPlanService } from "./map-subscription-plan.service";
 @Controller("map-subscriptions")
 export class MapSubscriptionCheckoutController {
   constructor(
-    private readonly payments: MapSubscriptionPaymentService,
-    private readonly plans: MapSubscriptionPlanService,
+    @Inject(MapSubscriptionPaymentService) private readonly payments: MapSubscriptionPaymentService,
+    @Inject(MapSubscriptionPlanService) private readonly plans: MapSubscriptionPlanService,
   ) {}
 
   @Get("plans")
