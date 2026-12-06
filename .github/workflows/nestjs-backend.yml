@@ -111,8 +111,11 @@ jobs:
             ) OR NOT EXISTS (
               SELECT 1 FROM schema_migrations
               WHERE name = '022_role_revocation_audit.sql'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM schema_migrations
+              WHERE name = '023_single_confirmed_payment_per_order.sql'
             ) THEN
-              RAISE EXCEPTION 'Finance and RBAC migrations were not all recorded as applied';
+              RAISE EXCEPTION 'Finance, RBAC and payment-integrity migrations were not all recorded as applied';
             END IF;
 
             IF NOT EXISTS (SELECT 1 FROM role_capabilities WHERE role_key = 'finance_manager' AND capability_key = 'finance.reports.generate_all') THEN
@@ -121,6 +124,14 @@ jobs:
 
             IF NOT EXISTS (SELECT 1 FROM role_capabilities WHERE role_key = 'acquisition_manager' AND capability_key = 'finance.dashboard.read_self') THEN
               RAISE EXCEPTION 'Acquisition manager self-scope capability is missing';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_indexes
+              WHERE schemaname = 'public'
+                AND indexname = 'uq_payment_transactions_single_confirmed_order'
+            ) THEN
+              RAISE EXCEPTION 'Single confirmed payment per order index is missing';
             END IF;
 
             IF NOT EXISTS (
