@@ -48,7 +48,7 @@ export class MapSubscriptionPaymentService {
   constructor(
     @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(ConfigService) private readonly config: ConfigService,
-    private readonly ledger: ReferralCommissionLedgerService,
+    @Inject(ReferralCommissionLedgerService) private readonly ledger: ReferralCommissionLedgerService,
     @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
   ) {}
 
