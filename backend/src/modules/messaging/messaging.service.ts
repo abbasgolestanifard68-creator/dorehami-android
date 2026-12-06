@@ -27,7 +27,7 @@ export class MessagingService {
 
   private async assertActiveAccount(client: PoolClient, userId: string) {
     const result = await client.query(
-      "SELECT id FROM users WHERE id = $1::uuid AND status = 'active' AND age_verified_at IS NOT NULL FOR SHARE",
+      "SELECT id FROM users WHERE id = $1::uuid AND status = 'active' AND age_verified_at IS NOT NULL",
       [userId],
     );
     if (!result.rowCount) throw new ForbiddenException({ code: "ACCOUNT_NOT_ELIGIBLE" });
@@ -79,7 +79,7 @@ export class MessagingService {
     const conversation = await this.db.transaction(async (client) => {
       await this.assertActiveAccount(client, userId);
       const targetResult = await client.query<{ id: string }>(
-        "SELECT id FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR SHARE",
+        "SELECT id FROM users WHERE lower(username) = $1 AND status = 'active' AND age_verified_at IS NOT NULL",
         [username],
       );
       const targetId = targetResult.rows[0]?.id;
@@ -91,6 +91,20 @@ export class MessagingService {
         "SELECT pg_advisory_xact_lock(hashtextextended(LEAST($1::text, $2::text) || ':' || GREATEST($1::text, $2::text), 0))",
         [userId, targetId],
       );
+
+      const participants = await client.query<{ id: string }>(
+        `SELECT id
+         FROM users
+         WHERE id = ANY($1::uuid[])
+           AND status = 'active'
+           AND age_verified_at IS NOT NULL
+         ORDER BY id
+         FOR UPDATE`,
+        [[userId, targetId]],
+      );
+      if (participants.rowCount !== 2) {
+        throw new ForbiddenException({ code: "DIRECT_CONVERSATION_NOT_AVAILABLE" });
+      }
 
       const blocked = await client.query<{ blocked: boolean }>(
         `SELECT EXISTS (
@@ -259,20 +273,32 @@ export class MessagingService {
 
     const message = await this.db.transaction(async (client) => {
       await this.assertActiveAccount(client, userId);
-      const membership = await client.query<{ kind: "direct" | "group" }>(
-        `SELECT c.kind
+      const membership = await client.query<{ kind: "direct" | "group"; other_user_id: string | null }>(
+        `SELECT c.kind, other_member.user_id AS other_user_id
          FROM conversation_members cm
          JOIN conversations c ON c.id = cm.conversation_id
+         LEFT JOIN conversation_members other_member
+           ON c.kind = 'direct'
+          AND other_member.conversation_id = c.id
+          AND other_member.user_id <> cm.user_id
+          AND other_member.left_at IS NULL
          WHERE cm.conversation_id = $1::uuid
            AND cm.user_id = $2::uuid
            AND cm.left_at IS NULL
-         FOR SHARE OF cm`,
+         FOR SHARE OF cm`
         [conversationId, userId],
       );
       const conversation = membership.rows[0];
       if (!conversation) throw new NotFoundException({ code: "CONVERSATION_NOT_AVAILABLE" });
 
       if (conversation.kind === "direct") {
+        if (!conversation.other_user_id) {
+          throw new NotFoundException({ code: "CONVERSATION_NOT_AVAILABLE" });
+        }
+        await client.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended(LEAST($1::text, $2::text) || ':' || GREATEST($1::text, $2::text), 0))",
+          [userId, conversation.other_user_id],
+        );
         const blocked = await client.query<{ blocked: boolean }>(
           `SELECT EXISTS (
              SELECT 1
