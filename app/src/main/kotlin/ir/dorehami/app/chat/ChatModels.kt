@@ -13,6 +13,22 @@ data class Conversation(
 
 enum class MessageStatus { SENDING, SENT, DELIVERED, READ, FAILED }
 
+data class ModerationReport(
+    val reportId: String,
+    val messageText: String,
+    val reasonKey: String,
+    val decisionReason: String,
+    val appealStatus: String? = null,
+    val appealDecisionReason: String? = null,
+)
+
+data class ModerationAppeal(
+    val id: String,
+    val reportId: String,
+    val status: String,
+    val decisionReason: String = "",
+)
+
 data class Message(
     val id: String,
     val conversationId: String,
@@ -32,4 +48,8 @@ interface ChatRepository {
     suspend fun conversations(): List<Conversation>
     suspend fun messages(conversationId: String): List<Message>
     suspend fun send(conversationId: String, text: String): Message
+    suspend fun reportMessage(conversationId: String, messageId: String, reasonKey: String, details: String)
+    suspend fun reportsAgainstMe(): List<ModerationReport>
+    suspend fun myAppeals(): List<ModerationAppeal>
+    suspend fun submitAppeal(reportId: String, reason: String): ModerationAppeal
 }
