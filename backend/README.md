@@ -50,7 +50,7 @@ CI فایل package-lock.json را تولید می‌کند، با npm ci آن �
 
 ## Finance domain foundation
 
-- `src/modules/finance` contains integer-safe referral commission calculations and the internal service that records a sale only when its order is paid and its linked payment transaction is confirmed and server-verified.
+- `src/modules/finance` contains integer-safe referral commission calculations and internal services that record sales only after server-confirmed payment, and record partial/full refunds as new negative ledger events after server-confirmed refund.
 - The calculator uses the configured 50% manager share and 10% manager deduction defaults in basis points. It uses `bigint`; floating-point money values are rejected.
 - `database/migrations/020_subscription_referral_finance.sql` defines the additive schema. The normal migration runner can apply it only when explicitly invoked; application startup does not run migrations.
 - The finance foundation is not a payment integration. No provider webhook, subscription entitlement, refund workflow, manager/admin authorization, dashboard, invoice PDF/Excel or settlement is active yet.
