@@ -161,9 +161,6 @@ test("confirmed sandbox payment processes receipt, commission and entitlement in
       if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) {
         return { rows: [{ id: "user-1" }], rowCount: 1 };
       }
-      if (sql.includes("FROM user_map_subscriptions")) {
-        return { rows: [], rowCount: 0 };
-      }
       if (sql.includes("INSERT INTO user_map_subscriptions")) {
         return {
           rows: [{
@@ -173,6 +170,9 @@ test("confirmed sandbox payment processes receipt, commission and entitlement in
           }],
           rowCount: 1,
         };
+      }
+      if (sql.includes("FROM user_map_subscriptions")) {
+        return { rows: [], rowCount: 0 };
       }
       if (sql.includes("INSERT INTO audit_logs")) return { rows: [], rowCount: 1 };
       if (sql.includes("UPDATE payment_transactions") ||
