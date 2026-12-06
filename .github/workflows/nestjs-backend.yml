@@ -141,6 +141,10 @@ jobs:
 
             IF NOT EXISTS (
               SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'map_subscription_plans'
+                AND column_name = 'commission_base_amount_minor'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
               WHERE table_schema = 'public' AND table_name = 'subscription_orders'
                 AND column_name = 'plan_price_id'
             ) OR NOT EXISTS (
