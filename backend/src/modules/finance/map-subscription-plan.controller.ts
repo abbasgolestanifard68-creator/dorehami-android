@@ -15,7 +15,7 @@ import { AccessTokenGuard } from "../auth/access-token.guard";
 import { CapabilityGuard } from "../../common/security/capability.guard";
 import { RequireCapabilities } from "../../common/security/require-capabilities.decorator";
 import { CreateMapSubscriptionPlanDto } from "./dto/create-map-subscription-plan.dto";
-import { RevokeManagedRoleDto } from "../../common/security/dto/role-management.dto";
+import { DisableMapSubscriptionPlanDto } from "./dto/create-map-subscription-plan.dto";
 import { MapSubscriptionPlanService } from "./map-subscription-plan.service";
 
 @ApiTags("Map Subscription Plan Management")
@@ -45,7 +45,7 @@ export class MapSubscriptionPlanController {
     @Req() request: AuthenticatedRequest,
     @Param("planId", new ParseUUIDPipe()) planId: string,
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
-    body: RevokeManagedRoleDto,
+    body: DisableMapSubscriptionPlanDto,
   ) {
     return this.plans.disable(request.auth!.userId, planId, body.reason);
   }
