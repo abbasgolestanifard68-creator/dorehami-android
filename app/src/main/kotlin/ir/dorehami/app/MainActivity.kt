@@ -1,5 +1,6 @@
 package ir.dorehami.app
 
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.view.WindowManager
@@ -27,8 +28,23 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 class MainActivity : FragmentActivity() {
+    private val pendingAcquisitionCode = mutableStateOf<String?>(null)
+
+    private fun acquisitionCodeFrom(intent: Intent?): String? {
+        val uri = intent?.data ?: return null
+        if (uri.scheme != "dorehami" || uri.host != "join") return null
+        return uri.getQueryParameter("ref")?.takeIf { it.matches(Regex("^[A-Za-z0-9_-]{6,64}$")) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingAcquisitionCode.value = acquisitionCodeFrom(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingAcquisitionCode.value = acquisitionCodeFrom(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val store = SessionStore(applicationContext)
         val demoRepo = FakeChatRepository()
@@ -63,7 +79,13 @@ class MainActivity : FragmentActivity() {
                                     onRegister = { screen = "register" },
                                     onDemo = if (isDebug) ({ demo = true; screen = "home" }) else null,
                                 )
-                                "register" -> RegisterScreen(store.installationId) { screen = "login" }
+                                "register" -> RegisterScreen(
+                                    installationId = store.installationId,
+                                    acquisitionLinkCode = pendingAcquisitionCode.value,
+                                ) {
+                                    screen = "login"
+                                    pendingAcquisitionCode.value = null
+                                }
                                 else -> {
                                     val scope = rememberCoroutineScope()
                                     HomeScreen(

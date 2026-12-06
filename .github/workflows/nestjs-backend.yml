@@ -150,6 +150,14 @@ jobs:
             END IF;
 
             IF NOT EXISTS (
+              SELECT 1 FROM pg_indexes
+              WHERE schemaname = 'public'
+                AND indexname = 'uq_acquisition_links_one_active_per_manager'
+            ) THEN
+              RAISE EXCEPTION 'One-active-link-per-acquisition-manager index is missing';
+            END IF;
+
+            IF NOT EXISTS (
               SELECT 1 FROM information_schema.columns
               WHERE table_schema = 'public' AND table_name = 'map_subscription_plans'
                 AND column_name = 'commission_base_amount_minor'

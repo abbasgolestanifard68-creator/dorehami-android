@@ -91,7 +91,7 @@ These endpoints cannot grant or revoke the `owner` role. The finance manager rem
 
 
 ## Acquisition link ownership and first-touch attribution
-- The owner-only `GET/POST /v1/admin/acquisition-links` endpoints list and create acquisition links; `POST /v1/admin/acquisition-links/:linkId/disable` disables a link without deleting its history.
+- The owner-only `GET/POST /v1/admin/acquisition-links` endpoints list and create acquisition links; `POST /v1/admin/acquisition-links/:linkId/disable` disables a link without deleting its history. Each manager may have only one active link; the API returns a `dorehami://join?ref=CODE` share URI.
 - A link can be created only for an active account with an active `acquisition_manager` role. Link ownership and code are immutable.
 - Username registration accepts an optional `acquisitionLinkCode` captured from the signup deep link. A valid code is bound to the new account in the registration transaction.
 - `user_acquisition_attribution` stores exactly one canonical first-touch assignment per user. Legacy clients may establish it at their first checkout; later link codes are ignored and cannot redirect commission.

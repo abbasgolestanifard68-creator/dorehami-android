@@ -454,6 +454,7 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
                             "USERNAME_UNAVAILABLE" -> "این نام کاربری قبلاً انتخاب شده است."
                             "INSTAGRAM_ID_UNAVAILABLE" -> "این آیدی اینستاگرام قبلاً ثبت شده است."
                             "AGE_REQUIREMENT_NOT_MET" -> "برای ساخت حساب باید حداقل ۱۸ سال داشته باشی."
+                            "INVALID_ACQUISITION_LINK" -> "لینک دعوت معتبر نیست یا غیرفعال شده است."
                             "TERMS_ACCEPTANCE_REQUIRED" -> "پذیرش قوانین نسخه جاری الزامی است."
                             else -> result.message
                         }

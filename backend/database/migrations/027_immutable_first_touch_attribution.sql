@@ -16,6 +16,10 @@ ON CONFLICT (user_id) DO NOTHING;
 CREATE INDEX IF NOT EXISTS idx_user_acquisition_attribution_link
   ON user_acquisition_attribution (acquisition_link_id, created_at DESC);
 
+-- A manager has one active dedicated link at a time; disabled historical links remain preserved.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_acquisition_links_one_active_per_manager
+  ON acquisition_links (manager_user_id) WHERE disabled_at IS NULL;
+
 CREATE OR REPLACE FUNCTION prevent_user_acquisition_attribution_mutation()
 RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

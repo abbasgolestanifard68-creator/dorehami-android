@@ -37,11 +37,15 @@ export class AcquisitionLinkService {
                    jsonb_build_object('managerUserId', $3::text, 'code', $4))`,
           [actorUserId, link.id, input.managerUserId, input.code],
         );
-        return link;
+        return { ...link, shareUri: "dorehami://join?ref=" + link.code };
       });
     } catch (error) {
       if (typeof error === "object" && error !== null && "code" in error &&
           (error as { code?: unknown }).code === "23505") {
+        const constraint = "constraint" in error ? String(error.constraint) : "";
+        if (constraint === "uq_acquisition_links_one_active_per_manager") {
+          throw new ConflictException({ code: "ACQUISITION_MANAGER_ALREADY_HAS_ACTIVE_LINK", message: "This acquisition manager already has an active dedicated link." });
+        }
         throw new ConflictException({ code: "ACQUISITION_LINK_CODE_ALREADY_EXISTS", message: "This acquisition link code is already in use." });
       }
       throw error;
@@ -53,7 +57,8 @@ export class AcquisitionLinkService {
       const result = await client.query(
         `SELECT al.id, al.manager_user_id AS "managerUserId",
                 COALESCE(NULLIF(BTRIM(u.first_name || ' ' || u.last_name), ''), u.username) AS "managerLabel",
-                al.code, al.title, al.created_at AS "createdAt", al.disabled_at AS "disabledAt"
+                al.code, ('dorehami://join?ref=' || al.code) AS "shareUri",
+                al.title, al.created_at AS "createdAt", al.disabled_at AS "disabledAt"
          FROM acquisition_links al JOIN users u ON u.id = al.manager_user_id
          ORDER BY al.created_at DESC, al.id DESC`,
       );
