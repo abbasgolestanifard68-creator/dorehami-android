@@ -26,15 +26,29 @@ object Api {
 
     suspend fun post(path: String, body: JSONObject, token: String? = null): ApiResult = request("POST", path, body, token)
 
+    suspend fun postWithHeaders(
+        path: String,
+        body: JSONObject,
+        headers: Map<String, String>,
+        token: String? = null,
+    ): ApiResult = request("POST", path, body, token, headers)
+
     suspend fun get(path: String, token: String? = null): ApiResult = request("GET", path, null, token)
 
-    private suspend fun request(method: String, path: String, body: JSONObject?, token: String?): ApiResult = withContext(Dispatchers.IO) {
+    private suspend fun request(
+        method: String,
+        path: String,
+        body: JSONObject?,
+        token: String?,
+        headers: Map<String, String> = emptyMap(),
+    ): ApiResult = withContext(Dispatchers.IO) {
         try {
             val c = URL(Config.API_BASE + "/v1" + path).openConnection() as HttpURLConnection
             c.requestMethod = method
             c.connectTimeout = 15000
             c.readTimeout = 20000
             if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+            headers.forEach { (name, value) -> c.setRequestProperty(name, value) }
             if (body != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -53,6 +67,13 @@ object Api {
     /** درخواست با توکن؛ اگر 401 شد یک‌بار توکن را تمدید می‌کند و دوباره تلاش می‌کند. */
     suspend fun postAuthed(path: String, body: JSONObject, store: SessionStore): ApiResult =
         authed(store) { post(path, body, it) }
+
+    suspend fun postAuthedWithHeaders(
+        path: String,
+        body: JSONObject,
+        headers: Map<String, String>,
+        store: SessionStore,
+    ): ApiResult = authed(store) { postWithHeaders(path, body, headers, it) }
 
     suspend fun getAuthed(path: String, store: SessionStore): ApiResult =
         authed(store) { get(path, it) }
