@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS subscription_orders (
   paid_at timestamptz,
   expires_at timestamptz,
   CHECK (vat_amount_minor <= amount_minor),
+  CHECK (commission_base_amount_minor <= amount_minor),
   CHECK (paid_at IS NULL OR paid_at >= created_at),
   CHECK (expires_at IS NULL OR paid_at IS NOT NULL)
 );
@@ -180,6 +181,7 @@ CREATE TABLE IF NOT EXISTS referral_invoices (
     CHECK (status IN ('draft', 'issued', 'void')),
   currency_code char(3) NOT NULL CHECK (currency_code ~ '^[A-Z]{3}$'),
   gross_sales_amount_minor bigint NOT NULL DEFAULT 0,
+  vat_amount_minor bigint NOT NULL DEFAULT 0,
   refund_amount_minor bigint NOT NULL DEFAULT 0,
   eligible_base_amount_minor bigint NOT NULL DEFAULT 0,
   manager_gross_share_minor bigint NOT NULL DEFAULT 0,
