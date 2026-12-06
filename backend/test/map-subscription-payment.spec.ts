@@ -333,3 +333,160 @@ test("an idempotency key used by another account cannot reveal or reuse that che
   );
   assert.equal(fixture.seen.length, 1);
 });
+
+
+test("checkout snapshots explicit server plan price, VAT and approved commission base", async () => {
+  let orderInsertValues: unknown[] | undefined;
+  let paymentInsertValues: unknown[] | undefined;
+  const fixture = makeService({
+    query: async (sql, values) => {
+      if (sql.includes("FROM payment_transactions pt")) return { rows: [], rowCount: 0 };
+      if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) {
+        return { rows: [{ id: "user-1" }], rowCount: 1 };
+      }
+      if (sql.includes("FROM map_subscription_plans")) {
+        return {
+          rows: [{
+            id: "plan-3m-v2",
+            product_code: "map_subscription",
+            duration_months: 3,
+            version: 2,
+            amount_minor: "1250000",
+            vat_amount_minor: "100000",
+            commission_base_amount_minor: "1080000",
+            currency_code: "IRR",
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes("INSERT INTO subscription_orders")) {
+        orderInsertValues = values;
+        return { rows: [{ id: "order-1" }], rowCount: 1 };
+      }
+      if (sql.includes("INSERT INTO payment_transactions")) {
+        paymentInsertValues = values;
+        return { rows: [{ id: "payment-1" }], rowCount: 1 };
+      }
+      if (sql.includes("UPDATE payment_transactions")) return { rows: [], rowCount: 1 };
+      throw new Error("Unexpected SQL in checkout test: " + sql);
+    },
+  });
+
+  const result = await fixture.service.createMapSubscriptionCheckout(
+    "user-1",
+    { durationMonths: 3 },
+    "map-checkout-key-005",
+  );
+
+  assert.equal(result.status, "pending");
+  assert.equal(result.sandbox, true);
+  assert.equal(orderInsertValues?.[4], "1250000");
+  assert.equal(orderInsertValues?.[5], "100000");
+  assert.equal(orderInsertValues?.[6], "1080000");
+  assert.equal(orderInsertValues?.[10], "plan-3m-v2");
+  assert.equal(orderInsertValues?.[11], 2);
+  assert.equal(paymentInsertValues?.[1], "1250000");
+  assert.equal(paymentInsertValues?.[3], "map-checkout-key-005");
+});
+
+test("a failed sandbox payment does not create a commission or map entitlement", async () => {
+  const failedEvent: SandboxPaymentEvent = {
+    ...event,
+    eventId: "evt_failed_001",
+    eventType: "payment.failed",
+  };
+  const fixture = makeService({
+    event: failedEvent,
+    query: async (sql) => {
+      if (sql.includes("INSERT INTO payment_webhook_receipts")) {
+        return { rows: [{ id: "receipt-failed-1" }], rowCount: 1 };
+      }
+      if (sql.includes("SELECT order_id FROM payment_transactions")) {
+        return { rows: [{ order_id: "order-1" }], rowCount: 1 };
+      }
+      if (sql.includes("SELECT id, status, order_number FROM subscription_orders")) {
+        return {
+          rows: [{ id: "order-1", status: "pending", order_number: failedEvent.orderNumber }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes("FROM payment_transactions") && sql.includes("FOR UPDATE")) {
+        return {
+          rows: [{
+            id: "payment-1",
+            status: "pending",
+            amount_minor: failedEvent.amountMinor,
+            currency_code: failedEvent.currencyCode,
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes("UPDATE payment_transactions") ||
+          sql.includes("UPDATE subscription_orders") ||
+          sql.includes("UPDATE payment_webhook_receipts")) {
+        return { rows: [], rowCount: 1 };
+      }
+      throw new Error("Unexpected SQL in failed payment test: " + sql);
+    },
+  });
+
+  const result = await fixture.service.processSandboxWebhook(rawBody, "valid");
+
+  assert.deepEqual(result, { status: "processed", eventId: failedEvent.eventId });
+  assert.equal(fixture.ledgerCalls(), 0);
+  assert.ok(fixture.seen.some(x => x.sql.includes("status = 'failed'")));
+  assert.equal(fixture.seen.some(x => x.sql.includes("INSERT INTO user_map_subscriptions")), false);
+});
+
+test("payment amount mismatch fails the webhook and prevents commission or entitlement", async () => {
+  const mismatchedEvent: SandboxPaymentEvent = {
+    ...event,
+    eventId: "evt_amount_mismatch_001",
+    amountMinor: "1250001",
+  };
+  const fixture = makeService({
+    event: mismatchedEvent,
+    query: async (sql) => {
+      if (sql.includes("INSERT INTO payment_webhook_receipts")) {
+        return { rows: [{ id: "receipt-mismatch-1" }], rowCount: 1 };
+      }
+      if (sql.includes("SELECT order_id FROM payment_transactions")) {
+        return { rows: [{ order_id: "order-1" }], rowCount: 1 };
+      }
+      if (sql.includes("FROM subscription_orders") && sql.includes("order_number")) {
+        return {
+          rows: [{
+            id: "order-1",
+            order_number: mismatchedEvent.orderNumber,
+            status: "pending",
+            amount_minor: "1250000",
+            currency_code: "IRR",
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes("FROM payment_transactions") && sql.includes("FOR UPDATE")) {
+        return {
+          rows: [{
+            id: "payment-1",
+            amount_minor: "1250000",
+            currency_code: "IRR",
+            status: "pending",
+            verified_at: null,
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes("UPDATE payment_webhook_receipts")) return { rows: [], rowCount: 1 };
+      throw new Error("No financial writes should be reached for a mismatched amount");
+    },
+  });
+
+  await assert.rejects(
+    () => fixture.service.processSandboxWebhook(rawBody, "valid"),
+    (error: unknown) => error instanceof ConflictException,
+  );
+  assert.equal(fixture.ledgerCalls(), 0);
+  assert.equal(fixture.seen.some(x => x.sql.includes("INSERT INTO user_map_subscriptions")), false);
+  assert.ok(fixture.seen.some(x => x.sql.includes("processing_status = 'failed'")));
+});
