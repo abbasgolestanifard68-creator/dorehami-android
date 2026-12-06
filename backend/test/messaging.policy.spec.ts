@@ -11,6 +11,7 @@ test("rejects explicit URL schemes and www links", () => {
 test("rejects registered domains, email addresses and IPv4 literals", () => {
   assert.equal(containsDisallowedLink("example.com"), true);
   assert.equal(containsDisallowedLink("sub.example.ir"), true);
+  assert.equal(containsDisallowedLink("product.example.cloud"), true);
   assert.equal(containsDisallowedLink("hello@example.org"), true);
   assert.equal(containsDisallowedLink("192.0.2.10"), true);
 });
