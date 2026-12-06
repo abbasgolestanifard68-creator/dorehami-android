@@ -22,6 +22,19 @@ class FakeChatRepository : ChatRepository {
 
     override suspend fun messages(conversationId: String): List<Message> = data[conversationId].orEmpty().toList()
 
+    override suspend fun reportMessage(conversationId: String, messageId: String, reasonKey: String, details: String) {
+        if (data[conversationId].orEmpty().none { it.id == messageId && !it.mine }) {
+            throw ChatException("پیام برای گزارش در دادهٔ آزمایشی پیدا نشد.")
+        }
+    }
+
+    override suspend fun reportsAgainstMe(): List<ModerationReport> = emptyList()
+
+    override suspend fun myAppeals(): List<ModerationAppeal> = emptyList()
+
+    override suspend fun submitAppeal(reportId: String, reason: String): ModerationAppeal =
+        throw ChatException("ثبت اعتراض در حالت آزمایشی در دسترس نیست.")
+
     override suspend fun send(conversationId: String, text: String): Message {
         val m = Message("$conversationId-${System.nanoTime()}", conversationId, text, true, System.currentTimeMillis())
         data.getOrPut(conversationId) { mutableListOf() }.add(m)
