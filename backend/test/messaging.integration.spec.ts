@@ -161,6 +161,10 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       reportIds[2],
       "این پیام در بافت گفتگو توهین‌آمیز نبوده و درخواست بازبینی مستقل دارم.",
     );
+    const myAppeals = await moderation.listMyAppeals(bob.id);
+    assert.equal(myAppeals.appeals.length, 1);
+    assert.equal(myAppeals.appeals[0].id, appeal.appeal.id);
+    assert.equal(myAppeals.appeals[0].status, "pending");
     await assert.rejects(
       () => moderation.submitAppeal(
         bob.id,
@@ -187,7 +191,11 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       "overturned",
       "Independent review found the reported message did not violate policy",
     );
+    assert.equal(appealDecision.appeal.status, "overturned");
     assert.equal(appealDecision.confirmedViolationCount, 2);
+    const resolvedAppeals = await moderation.listMyAppeals(bob.id);
+    assert.equal(resolvedAppeals.appeals[0].status, "overturned");
+    assert.match(resolvedAppeals.appeals[0].decisionReason, /Independent review/);
     assert.equal(appealDecision.liftedRestrictionIds.length, 1);
     await messaging.sendMessage(bob.id, group.conversation.id, "پیام پس از پذیرش اعتراض");
 
