@@ -1,0 +1,184 @@
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { DatabaseService } from "../database/database.service";
+import { calculateReferralCommission } from "./commission-calculator";
+
+type OrderRow = {
+  id: string;
+  status: string;
+  amount_minor: string;
+  commission_base_amount_minor: string;
+  currency_code: string;
+  acquisition_link_id: string | null;
+  manager_user_id: string | null;
+};
+
+type PaymentRow = {
+  id: string;
+  amount_minor: string;
+  currency_code: string;
+  status: string;
+  verified_at: Date | string | null;
+};
+
+type LedgerRow = {
+  id: string;
+};
+
+@Injectable()
+export class ReferralCommissionLedgerService {
+  constructor(private readonly db: DatabaseService) {}
+
+  /**
+   * Records a sale ledger row only after the order and its payment transaction
+   * are confirmed in PostgreSQL. The order row lock serializes duplicate calls.
+   * This method does not receive payment authority; a payment provider adapter
+   * must verify the provider response before marking the transaction confirmed.
+   */
+  async recordConfirmedSale(orderId: string, paymentTransactionId: string) {
+    return this.db.transaction(async (client) => {
+      const orderResult = await client.query<OrderRow>(
+        `SELECT
+           o.id,
+           o.status,
+           o.amount_minor::text AS amount_minor,
+           o.commission_base_amount_minor::text AS commission_base_amount_minor,
+           o.currency_code,
+           o.acquisition_link_id,
+           l.manager_user_id
+         FROM subscription_orders o
+         LEFT JOIN acquisition_links l ON l.id = o.acquisition_link_id
+         WHERE o.id = $1
+         FOR UPDATE OF o`,
+        [orderId],
+      );
+      const order = orderResult.rows[0];
+      if (!order) throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND" });
+
+      const existingResult = await client.query<LedgerRow>(
+        `SELECT id
+         FROM referral_commission_ledger
+         WHERE order_id = $1 AND event_type = 'sale'
+         LIMIT 1`,
+        [orderId],
+      );
+      if (existingResult.rows[0]) {
+        return { recorded: false, ledgerEntryId: existingResult.rows[0].id };
+      }
+
+      if (order.status !== "paid") {
+        throw new ConflictException({ code: "ORDER_NOT_CONFIRMED_PAID" });
+      }
+
+      const paymentResult = await client.query<PaymentRow>(
+        `SELECT
+           id,
+           amount_minor::text AS amount_minor,
+           currency_code,
+           status,
+           verified_at
+         FROM payment_transactions
+         WHERE id = $1 AND order_id = $2
+         FOR UPDATE`,
+        [paymentTransactionId, orderId],
+      );
+      const payment = paymentResult.rows[0];
+      if (!payment || payment.status !== "confirmed" || !payment.verified_at) {
+        throw new ConflictException({ code: "PAYMENT_NOT_SERVER_CONFIRMED" });
+      }
+
+      if (
+        BigInt(payment.amount_minor) !== BigInt(order.amount_minor) ||
+        payment.currency_code !== order.currency_code
+      ) {
+        throw new ConflictException({ code: "PAYMENT_ORDER_AMOUNT_MISMATCH" });
+      }
+
+      const eligibleBaseAmountMinor = BigInt(order.commission_base_amount_minor);
+      if (eligibleBaseAmountMinor < 0n || eligibleBaseAmountMinor > BigInt(order.amount_minor)) {
+        throw new ConflictException({ code: "INVALID_COMMISSION_BASE" });
+      }
+
+      const commission = calculateReferralCommission({
+        eligibleBaseAmountMinor,
+        hasValidManagerAttribution: Boolean(order.manager_user_id && order.acquisition_link_id),
+      });
+      const sourceEventKey = "sale:" + orderId;
+
+      const inserted = await client.query<LedgerRow>(
+        `INSERT INTO referral_commission_ledger (
+           order_id,
+           manager_user_id,
+           acquisition_link_id,
+           event_type,
+           source_event_key,
+           eligible_base_amount_minor,
+           currency_code,
+           manager_share_rate_bps,
+           manager_gross_share_minor,
+           dorehami_gross_share_minor,
+           manager_tax_rate_bps,
+           manager_tax_amount_minor,
+           manager_net_amount_minor
+         )
+         VALUES (
+           $1, $2, $3, 'sale', $4, $5, $6, $7, $8, $9, $10, $11, $12
+         )
+         ON CONFLICT DO NOTHING
+         RETURNING id`,
+        [
+          order.id,
+          order.manager_user_id,
+          order.acquisition_link_id,
+          sourceEventKey,
+          commission.eligibleBaseAmountMinor.toString(),
+          order.currency_code,
+          commission.managerShareRateBps,
+          commission.managerGrossShareMinor.toString(),
+          commission.dorehamiGrossShareMinor.toString(),
+          commission.managerDeductionRateBps,
+          commission.managerDeductionAmountMinor.toString(),
+          commission.managerNetAmountMinor.toString(),
+        ],
+      );
+
+      let ledgerEntryId = inserted.rows[0]?.id;
+      if (!ledgerEntryId) {
+        const duplicate = await client.query<LedgerRow>(
+          `SELECT id
+           FROM referral_commission_ledger
+           WHERE order_id = $1 AND event_type = 'sale'
+           LIMIT 1`,
+          [orderId],
+        );
+        ledgerEntryId = duplicate.rows[0]?.id;
+      }
+      if (!ledgerEntryId) {
+        throw new ConflictException({ code: "SALE_LEDGER_ENTRY_NOT_CREATED" });
+      }
+
+      if (inserted.rows[0]) {
+        await client.query(
+          `INSERT INTO audit_logs (action, target_type, target_id, metadata)
+           VALUES ($1, $2, $3, $4::jsonb)`,
+          [
+            "finance.referral.sale_ledger.recorded",
+            "subscription_order",
+            orderId,
+            JSON.stringify({
+              ledgerEntryId,
+              paymentTransactionId,
+              managerUserId: order.manager_user_id,
+              acquisitionLinkId: order.acquisition_link_id,
+            }),
+          ],
+        );
+      }
+
+      return { recorded: Boolean(inserted.rows[0]), ledgerEntryId };
+    });
+  }
+}
