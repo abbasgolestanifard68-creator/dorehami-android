@@ -2,7 +2,14 @@ package ir.dorehami.app.chat
 
 enum class ConversationKind { DIRECT, GROUP }
 
-data class Conversation(val id: String, val title: String, val lastMessage: String, val timeMillis: Long, val unread: Int = 0, val kind: ConversationKind = ConversationKind.DIRECT)
+data class Conversation(
+    val id: String,
+    val title: String,
+    val lastMessage: String,
+    val timeMillis: Long,
+    val unread: Int = 0,
+    val kind: ConversationKind = ConversationKind.DIRECT,
+)
 
 enum class MessageStatus { SENDING, SENT, DELIVERED, READ, FAILED }
 
@@ -13,6 +20,8 @@ data class Message(
     val mine: Boolean,
     val timeMillis: Long,
     val status: MessageStatus = MessageStatus.SENT,
+    val senderUsername: String = "",
+    val senderIsVerified: Boolean = false,
 )
 
 /** خطای قابل نمایش به کاربر هنگام کار با چت (مثلاً قطع اتصال). */
