@@ -209,6 +209,8 @@ CREATE TABLE IF NOT EXISTS referral_invoice_lines (
 
 CREATE INDEX IF NOT EXISTS idx_referral_invoice_lines_invoice
   ON referral_invoice_lines (invoice_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_referral_invoice_ledger_entry
+  ON referral_invoice_lines (ledger_entry_id);
 
 -- Ledger rows are append-only. Corrections must be represented by a new adjustment row.
 CREATE OR REPLACE FUNCTION prevent_referral_ledger_mutation()
@@ -231,3 +233,8 @@ COMMENT ON COLUMN referral_commission_ledger.manager_tax_rate_bps IS
   'Product default: 1000 bps (10%) of manager gross share; not a declaration of statutory VAT or final income-tax liability.';
 COMMENT ON TABLE payment_webhook_receipts IS
   'Idempotency receipts for provider events; store only payload hashes and minimal non-sensitive metadata.';
+
+COMMENT ON COLUMN subscription_orders.commission_base_amount_minor IS
+  'Server-calculated commission base snapshot, separate from the total amount paid and separately identified VAT.';
+COMMENT ON COLUMN subscription_orders.vat_amount_minor IS
+  'Separately identified VAT amount when applicable; never inferred from the manager 10% withholding setting.';
