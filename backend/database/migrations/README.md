@@ -38,3 +38,11 @@ Production migration execution requires a reviewed change, backup and explicit o
 - The ledger blocks UPDATE/DELETE. Corrections and refunds must be new linked ledger rows. Each ledger row may be attached to no more than one invoice line.
 - The migration is additive and is not run on application startup. Run it only against a disposable/test database first. Production execution requires a reviewed change, verified backup/restore point and explicit owner approval.
 - This schema alone does not activate payments, webhooks, entitlements, invoice generation, access control or PDF/Excel reports; those require backend services, authorization policies and integration tests.
+
+## Role-based access control
+
+- `021_role_capabilities_assignments.sql` adds system roles, explicit role-to-capability grants, auditable user-role assignments, and immutable assignment history with one-way revocation.
+- Existing and future accounts receive only the low-privilege `member` role. The migration does not assign `owner`, `finance_manager` or `acquisition_manager` to any account.
+- `finance_manager` is read/report/control-only; it receives no price-change, refund, payout, bank, or role-assignment capability.
+- `acquisition_manager` receives self-scoped finance capabilities only. Endpoint services must enforce the manager scope in SQL, not merely hide fields in the UI.
+- Privileged role assignment requires a future owner-authorized workflow; no such endpoint is included in this migration.
