@@ -11,7 +11,7 @@ import {
   Min,
 } from "class-validator";
 
-const DATE_FORMAT = /^\\d{4}-\\d{2}-\\d{2}$/;
+const DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
 
 export class FinanceReportFiltersDto {
   @IsOptional()
