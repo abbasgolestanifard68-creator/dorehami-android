@@ -55,3 +55,10 @@ CI فایل package-lock.json را تولید می‌کند، با npm ci آن �
 - `database/migrations/020_subscription_referral_finance.sql` defines the additive schema. The normal migration runner can apply it only when explicitly invoked; application startup does not run migrations.
 - The finance foundation is not a payment integration. No provider webhook, subscription entitlement, refund workflow, manager/admin authorization, dashboard, invoice PDF/Excel or settlement is active yet.
 - CI schema verification includes the finance tables. Apply migrations only to disposable/test databases for validation; production remains blocked pending review, backup, restore verification and explicit owner approval.
+
+## Role and capability foundation
+
+- `src/common/security/CapabilityGuard` enforces all declared capabilities from the authenticated user's active role assignments on every request; authorization errors fail closed.
+- Use `RequireCapabilities(...)` with `AccessTokenGuard` on protected controllers. The guard scopes its lookup to `request.auth.userId`, not a client-supplied user ID.
+- Migration `021_role_capabilities_assignments.sql` seeds role definitions and explicit capability grants. It assigns only the ordinary `member` role to existing/future users; privileged roles require a future owner-authorized assignment flow.
+- The finance manager role is read-only for finance reporting/control; acquisition manager capabilities are self-scoped. No payout or bank capability is granted.
