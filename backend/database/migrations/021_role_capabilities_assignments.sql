@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS user_role_assignments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   role_key varchar(64) NOT NULL REFERENCES app_roles(role_key) ON DELETE RESTRICT,
-  assigned_by_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  assigned_by_user_id uuid REFERENCES users(id) ON DELETE RESTRICT,
   assigned_at timestamptz NOT NULL DEFAULT now(),
   revoked_at timestamptz,
   assignment_reason varchar(240),
@@ -140,3 +140,30 @@ COMMENT ON TABLE role_capabilities IS
   'Explicit role-to-capability grants. Financial write/payout capabilities are intentionally not granted to finance_manager or acquisition_manager.';
 COMMENT ON TABLE user_role_assignments IS
   'Auditable role assignments. Privileged roles require explicit owner-approved assignment; migration only assigns member to existing users.';
+
+CREATE OR REPLACE FUNCTION audit_role_assignment_change()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $role$
+BEGIN
+  INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata)
+  VALUES (
+    NEW.assigned_by_user_id,
+    CASE WHEN TG_OP = 'INSERT' THEN 'rbac.role.assigned' ELSE 'rbac.role.revoked' END,
+    'user_role_assignment',
+    NEW.id::text,
+    jsonb_build_object(
+      'userId', NEW.user_id,
+      'roleKey', NEW.role_key,
+      'assignmentReason', NEW.assignment_reason,
+      'revokedAt', NEW.revoked_at
+    )
+  );
+  RETURN NEW;
+END;
+$role$;
+
+DROP TRIGGER IF EXISTS trg_user_role_assignments_audit ON user_role_assignments;
+CREATE TRIGGER trg_user_role_assignments_audit
+  AFTER INSERT OR UPDATE ON user_role_assignments
+  FOR EACH ROW EXECUTE FUNCTION audit_role_assignment_change();
