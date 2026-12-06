@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  Length,
   IsIn,
   IsOptional,
   IsString,
@@ -29,4 +30,8 @@ export class CreateMapSubscriptionPlanDto {
 
   @IsBoolean()
   enabled!: boolean;
+
+  @IsString()
+  @Length(5, 240)
+  reason!: string;
 }
