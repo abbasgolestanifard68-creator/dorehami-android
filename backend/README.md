@@ -62,3 +62,21 @@ CI فایل package-lock.json را تولید می‌کند، با npm ci آن �
 - Use `RequireCapabilities(...)` with `AccessTokenGuard` on protected controllers. The guard scopes its lookup to `request.auth.userId`, not a client-supplied user ID.
 - Migration `021_role_capabilities_assignments.sql` seeds role definitions and explicit capability grants. It assigns only the ordinary `member` role to existing/future users; privileged roles require a future owner-authorized assignment flow.
 - The finance manager role is read-only for finance reporting/control; acquisition manager capabilities are self-scoped. No payout or bank capability is granted.
+
+## Owner bootstrap and managed-role administration
+
+The first owner is not guessed or automatically assigned. After database migrations have been reviewed and applied to the intended environment, an operator with approved database access may run the one-time bootstrap command:
+
+```sh
+BOOTSTRAP_OWNER_USER_ID="<verified-user-uuid>" \
+BOOTSTRAP_OWNER_CONFIRMATION="ASSIGN_INITIAL_OWNER_ROLE" \
+npm run bootstrap:owner
+```
+
+For production, also set `BOOTSTRAP_OWNER_PRODUCTION_APPROVAL="I_APPROVE_PRODUCTION_OWNER_BOOTSTRAP"`. The script requires an active, eligible account, serializes concurrent attempts, refuses to add an owner when one already exists, writes an audit record, and is never invoked by app startup or CI. No database credentials or owner UUID are committed.
+
+After the initial owner can authenticate, the owner-only endpoints are:
+- `POST /v1/admin/access/role-assignments` — assign `finance_manager` or `acquisition_manager` to an active, eligible user with a mandatory reason.
+- `POST /v1/admin/access/role-assignments/:assignmentId/revoke` — revoke a managed role with a mandatory reason and authenticated revocation actor.
+
+These endpoints cannot grant or revoke the `owner` role. The finance manager remains report/control-only; the acquisition manager remains self-scoped. Role history is append-only except for one-way revocation, and both actor and reason are audited.
