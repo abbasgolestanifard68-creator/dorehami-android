@@ -56,7 +56,7 @@ ON CONFLICT (role_key, capability_key) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS user_role_assignments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   role_key varchar(64) NOT NULL REFERENCES app_roles(role_key) ON DELETE RESTRICT,
   assigned_by_user_id uuid REFERENCES users(id) ON DELETE RESTRICT,
   assigned_at timestamptz NOT NULL DEFAULT now(),
@@ -113,10 +113,6 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $role$
 BEGIN
-  IF TG_OP = 'DELETE' THEN
-    RAISE EXCEPTION 'role assignments cannot be deleted; revoke them instead';
-  END IF;
-
   IF NEW.user_id IS DISTINCT FROM OLD.user_id
      OR NEW.role_key IS DISTINCT FROM OLD.role_key
      OR NEW.assigned_by_user_id IS DISTINCT FROM OLD.assigned_by_user_id
@@ -133,7 +129,7 @@ $role$;
 
 DROP TRIGGER IF EXISTS trg_user_role_assignments_immutable ON user_role_assignments;
 CREATE TRIGGER trg_user_role_assignments_immutable
-  BEFORE UPDATE OR DELETE ON user_role_assignments
+  BEFORE UPDATE ON user_role_assignments
   FOR EACH ROW EXECUTE FUNCTION enforce_role_assignment_immutability();
 
 COMMENT ON TABLE role_capabilities IS
