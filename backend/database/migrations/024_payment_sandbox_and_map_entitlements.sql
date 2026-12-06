@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS map_subscription_plans (
   duration_months smallint NOT NULL CHECK (duration_months IN (1, 3, 6)),
   amount_minor bigint NOT NULL CHECK (amount_minor > 0),
   vat_amount_minor bigint NOT NULL DEFAULT 0 CHECK (vat_amount_minor >= 0),
+  commission_base_amount_minor bigint NOT NULL CHECK (commission_base_amount_minor >= 0),
   currency_code char(3) NOT NULL DEFAULT 'IRR' CHECK (currency_code ~ '^[A-Z]{3}$'),
   is_enabled boolean NOT NULL DEFAULT false,
   version integer NOT NULL DEFAULT 1 CHECK (version > 0),
@@ -15,6 +16,7 @@ CREATE TABLE IF NOT EXISTS map_subscription_plans (
   created_at timestamptz NOT NULL DEFAULT now(),
   created_by_user_id uuid REFERENCES users(id) ON DELETE RESTRICT,
   CHECK (vat_amount_minor <= amount_minor),
+  CHECK (commission_base_amount_minor <= amount_minor),
   CHECK (valid_until IS NULL OR valid_until > valid_from),
   UNIQUE (product_code, duration_months, version)
 );
@@ -68,6 +70,8 @@ ALTER TABLE payment_webhook_receipts
 
 COMMENT ON TABLE map_subscription_plans IS
   'Versioned server-owned map subscription prices. Plans are disabled by default and require an explicit owner policy change before checkout.';
+COMMENT ON COLUMN map_subscription_plans.commission_base_amount_minor IS
+  'Explicit owner/accounting-approved revenue-share base. It is not automatically derived from total price or VAT.';
 COMMENT ON TABLE user_map_subscriptions IS
   'Map access entitlements created only from a server-confirmed paid order. One entitlement per source order.';
 COMMENT ON COLUMN payment_transactions.idempotency_key IS
