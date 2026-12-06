@@ -108,8 +108,11 @@ jobs:
             ) OR NOT EXISTS (
               SELECT 1 FROM schema_migrations
               WHERE name = '021_role_capabilities_assignments.sql'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM schema_migrations
+              WHERE name = '022_role_revocation_audit.sql'
             ) THEN
-              RAISE EXCEPTION 'Finance and RBAC migrations were not both recorded as applied';
+              RAISE EXCEPTION 'Finance and RBAC migrations were not all recorded as applied';
             END IF;
 
             IF NOT EXISTS (SELECT 1 FROM role_capabilities WHERE role_key = 'finance_manager' AND capability_key = 'finance.reports.generate_all') THEN
@@ -118,6 +121,18 @@ jobs:
 
             IF NOT EXISTS (SELECT 1 FROM role_capabilities WHERE role_key = 'acquisition_manager' AND capability_key = 'finance.dashboard.read_self') THEN
               RAISE EXCEPTION 'Acquisition manager self-scope capability is missing';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'user_role_assignments'
+                AND column_name = 'revoked_by_user_id'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'user_role_assignments'
+                AND column_name = 'revocation_reason'
+            ) THEN
+              RAISE EXCEPTION 'Role revocation audit columns are missing';
             END IF;
 
             IF EXISTS (
