@@ -14,6 +14,8 @@ export interface AppEnvironment extends Record<string, unknown> {
   RATE_LIMIT_STORAGE: "memory" | "redis";
   RATE_LIMIT_KEY_SECRET: string;
   REDIS_URL?: string;
+  PAYMENTS_MODE: "disabled" | "sandbox";
+  PAYMENT_SANDBOX_WEBHOOK_SECRET?: string;
 }
 
 function parseInteger(value: unknown, fallback: number, name: string, min: number, max: number): number {
@@ -46,6 +48,21 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
   const redisUrl = typeof input.REDIS_URL === "string" && input.REDIS_URL.trim() ? input.REDIS_URL.trim() : undefined;
   if (rateLimitStorage === "redis" && !redisUrl) throw new Error("REDIS_URL is required when RATE_LIMIT_STORAGE=redis");
   if (nodeEnv === "production" && rateLimitStorage !== "redis") throw new Error("Production requires RATE_LIMIT_STORAGE=redis");
+  const paymentsMode = (input.PAYMENTS_MODE ?? "disabled") as string;
+  if (paymentsMode !== "disabled" && paymentsMode !== "sandbox") {
+    throw new Error("PAYMENTS_MODE must be disabled or sandbox");
+  }
+  if (nodeEnv === "production" && paymentsMode !== "disabled") {
+    throw new Error("Production payments remain disabled until a real provider integration is separately reviewed");
+  }
+  const sandboxWebhookSecret =
+    typeof input.PAYMENT_SANDBOX_WEBHOOK_SECRET === "string" && input.PAYMENT_SANDBOX_WEBHOOK_SECRET.trim()
+      ? input.PAYMENT_SANDBOX_WEBHOOK_SECRET.trim()
+      : undefined;
+  if (paymentsMode === "sandbox" && (!sandboxWebhookSecret || sandboxWebhookSecret.length < 32)) {
+    throw new Error("PAYMENT_SANDBOX_WEBHOOK_SECRET must contain at least 32 characters when PAYMENTS_MODE=sandbox");
+  }
+
   const configuredRateLimitSecret = typeof input.RATE_LIMIT_KEY_SECRET === "string" && input.RATE_LIMIT_KEY_SECRET.trim()
     ? input.RATE_LIMIT_KEY_SECRET.trim()
     : undefined;
@@ -77,5 +94,7 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
     RATE_LIMIT_STORAGE: rateLimitStorage as AppEnvironment["RATE_LIMIT_STORAGE"],
     RATE_LIMIT_KEY_SECRET: rateLimitKeySecret,
     REDIS_URL: redisUrl,
+    PAYMENTS_MODE: paymentsMode as AppEnvironment["PAYMENTS_MODE"],
+    PAYMENT_SANDBOX_WEBHOOK_SECRET: sandboxWebhookSecret,
   };
 }

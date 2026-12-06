@@ -29,3 +29,27 @@ Production migration execution requires a reviewed change, backup and explicit o
 - Applying migrations to a live database requires the normal reviewed migration, backup and explicit owner approval.
 
 - `019_user_profile_fields.sql` — نام، نام خانوادگی، جنسیت و آیدی اختیاری اینستاگرام؛ شاخص یکتایی case-insensitive برای آیدی اینستاگرام.
+
+## Subscription and acquisition-manager finance
+
+- `020_subscription_referral_finance.sql` adds acquisition links/attributions, subscription orders, payment transaction and webhook idempotency records, refunds, an append-only referral commission ledger, and manager invoice headers/lines.
+- The manager share default is 50%; the product-default manager deduction is 10% (1,000 basis points) of the manager's gross share. This is a configurable product calculation snapshot, not a declaration of statutory VAT or final income-tax liability.
+- VAT is stored separately when applicable. The backend must calculate the commission base and all amounts server-side; client-submitted amounts are never authoritative.
+- The ledger blocks UPDATE/DELETE. Corrections and refunds must be new linked ledger rows. Each ledger row may be attached to no more than one invoice line.
+- The migration is additive and is not run on application startup. Run it only against a disposable/test database first. Production execution requires a reviewed change, verified backup/restore point and explicit owner approval.
+- This schema alone does not activate payments, webhooks, entitlements, invoice generation, access control or PDF/Excel reports; those require backend services, authorization policies and integration tests.
+
+## Role-based access control
+
+- `021_role_capabilities_assignments.sql` adds system roles, explicit role-to-capability grants, auditable user-role assignments, and immutable assignment history with one-way revocation.
+- `022_role_revocation_audit.sql` records the authenticated revocation actor and mandatory reason; revocation remains a one-way update.
+- `023_single_confirmed_payment_per_order.sql` enforces at most one confirmed payment transaction per subscription order while preserving failed/pending attempts.
+- `024_payment_sandbox_and_map_entitlements.sql` adds versioned map subscription plans, per-order plan-price snapshots, idempotent checkout keys, provider checkout metadata, and one entitlement row per paid order. All plans are disabled by default; VAT and the explicitly approved commission base are separate fields, and the base is never derived automatically from VAT. No real provider or free-plan flow is activated by this migration.
+- `025_immutable_map_subscription_plan_versions.sql` prevents plan price/VAT/commission-base edits and deletion. An enabled version can only be retired; a price change creates a new version.
+- Existing and future accounts receive only the low-privilege `member` role. The migration does not assign `owner`, `finance_manager` or `acquisition_manager` to any account.
+- `finance_manager` is read/report/control-only; it receives no price-change, refund, payout, bank, or role-assignment capability.
+- `acquisition_manager` receives self-scoped finance capabilities only. Endpoint services must enforce the manager scope in SQL, not merely hide fields in the UI.
+- The owner-only `/v1/admin/access/role-assignments` API can assign or revoke only `finance_manager` and `acquisition_manager`; it cannot grant or revoke the `owner` role.
+- The initial owner is assigned only through the explicit `npm run bootstrap:owner` command, requiring a target account UUID and confirmation phrase. Production requires a second explicit approval phrase. The script aborts if an active owner already exists and is never run at application startup.
+- Payment processing is disabled by default. The current `sandbox` adapter is a non-production test double that uses HMAC-signed JSON events and a `sandbox://` checkout reference; it never charges money. `PAYMENTS_MODE=sandbox` requires a 32-character secret and is rejected in Production.
+- The authenticated `POST /v1/map-subscriptions/checkout` route reads price/duration from an enabled server-side plan and requires `Idempotency-Key`. The public `POST /v1/payments/webhooks/sandbox` route verifies the exact raw body, stores an idempotent receipt, confirms the order/payment, writes the sale ledger and activates a one-per-order map entitlement. No plan is seeded or enabled by this migration.
