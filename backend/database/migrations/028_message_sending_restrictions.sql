@@ -44,6 +44,7 @@ LANGUAGE plpgsql
 AS $restriction$
 BEGIN
   IF TG_OP = 'INSERT' THEN
+    PERFORM id FROM users WHERE id = NEW.user_id FOR UPDATE;
     IF NEW.created_by_user_id = NEW.user_id OR NOT EXISTS (
       SELECT 1
       FROM user_role_assignments ura
