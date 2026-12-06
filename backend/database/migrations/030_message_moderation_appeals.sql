@@ -14,6 +14,67 @@ CREATE INDEX IF NOT EXISTS idx_user_message_restrictions_source_report
   ON user_message_restrictions (source_report_id)
   WHERE source_report_id IS NOT NULL;
 
+CREATE OR REPLACE FUNCTION enforce_message_restriction_authority()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $restriction$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    PERFORM id FROM users WHERE id = NEW.user_id FOR UPDATE;
+    IF NEW.created_by_user_id = NEW.user_id OR NOT EXISTS (
+      SELECT 1
+      FROM user_role_assignments ura
+      WHERE ura.user_id = NEW.created_by_user_id
+        AND ura.role_key IN ('owner', 'moderator')
+        AND ura.revoked_at IS NULL
+    ) THEN
+      RAISE EXCEPTION 'message restriction requires an active owner or moderator actor';
+    END IF;
+    IF NEW.source_report_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1
+      FROM message_moderation_reports r
+      WHERE r.id = NEW.source_report_id
+        AND r.target_user_id = NEW.user_id
+        AND r.status = 'confirmed'
+    ) THEN
+      RAISE EXCEPTION 'restriction source report must be a confirmed report for the restricted account';
+    END IF;
+    RETURN NEW;
+  END IF;
+
+  IF OLD.lifted_at IS NOT NULL THEN
+    RAISE EXCEPTION 'message restriction has already been lifted';
+  END IF;
+
+  IF NEW.id IS DISTINCT FROM OLD.id
+     OR NEW.user_id IS DISTINCT FROM OLD.user_id
+     OR NEW.created_by_user_id IS DISTINCT FROM OLD.created_by_user_id
+     OR NEW.reason IS DISTINCT FROM OLD.reason
+     OR NEW.starts_at IS DISTINCT FROM OLD.starts_at
+     OR NEW.ends_at IS DISTINCT FROM OLD.ends_at
+     OR NEW.source_report_id IS DISTINCT FROM OLD.source_report_id
+     OR NEW.created_at IS DISTINCT FROM OLD.created_at
+     OR NEW.lifted_at IS NULL
+     OR NEW.lifted_by_user_id IS NULL
+     OR NEW.lift_reason IS NULL
+     OR length(btrim(NEW.lift_reason)) NOT BETWEEN 5 AND 240 THEN
+    RAISE EXCEPTION 'message restriction is immutable; only a reasoned lift is permitted';
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1
+    FROM user_role_assignments ura
+    WHERE ura.user_id = NEW.lifted_by_user_id
+      AND ura.role_key IN ('owner', 'moderator')
+      AND ura.revoked_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'lifting a message restriction requires an active owner or moderator actor';
+  END IF;
+
+  RETURN NEW;
+END;
+$restriction$;
+
 INSERT INTO role_capabilities (role_key, capability_key)
 VALUES
   ('owner', 'moderation.appeals.read'),
