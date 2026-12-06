@@ -285,7 +285,7 @@ export class MessagingService {
          WHERE cm.conversation_id = $1::uuid
            AND cm.user_id = $2::uuid
            AND cm.left_at IS NULL
-         FOR SHARE OF cm`
+         FOR SHARE OF cm`,
         [conversationId, userId],
       );
       const conversation = membership.rows[0];
