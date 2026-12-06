@@ -140,9 +140,6 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       (error: unknown) => httpStatus(error) === 400 &&
         httpCode(error) === "RESTRICTION_DURATION_REQUIRED",
     );
-    const appealableReports = await moderation.listReportsAgainstMe(bob.id);
-    assert.equal(appealableReports.reports.length, 3);
-    assert.ok(appealableReports.reports.every((report: { reportId: string }) => report.reportId));
     const thirdDecision = await moderation.decideReport(
       alice.id,
       reportIds[2],
@@ -151,6 +148,9 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       60,
     );
     assert.equal(thirdDecision.confirmedViolationCount, 3);
+    const appealableReports = await moderation.listReportsAgainstMe(bob.id);
+    assert.equal(appealableReports.reports.length, 3);
+    assert.ok(appealableReports.reports.every((report: { reportId: string }) => report.reportId));
     assert.ok(thirdDecision.restriction?.id);
     await assert.rejects(
       () => messaging.sendMessage(bob.id, group.conversation.id, "پیام در زمان محدودیت"),
