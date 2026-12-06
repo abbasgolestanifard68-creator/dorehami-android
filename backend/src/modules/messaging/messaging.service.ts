@@ -178,7 +178,7 @@ export class MessagingService {
       await client.query(
         `INSERT INTO conversation_members (conversation_id, user_id, member_role)
          SELECT $1::uuid, member_id, CASE WHEN member_id = $2::uuid THEN 'owner' ELSE 'member' END
-         FROM unnest($3::uuid[]) AS members(member_id)`
+         FROM unnest($3::uuid[]) AS members(member_id)`,
         [conversationId, userId, memberIds],
       );
       return { conversation: { id: conversationId, kind: "group" as const, title: normalizedTitle } };
