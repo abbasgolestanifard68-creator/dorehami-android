@@ -710,47 +710,56 @@ export class MapSubscriptionPaymentService {
   async getMyMapAccess(userId: string) {
     return this.database.transaction(async (client) => {
       const result = await client.query<{
-        id: string;
-        plan_code: string;
-        duration_months: number;
-        starts_at: Date | string;
-        expires_at: Date | string;
+        id: string | null;
+        plan_code: string | null;
+        duration_months: number | null;
+        starts_at: Date | string | null;
+        expires_at: Date | string | null;
+        checked_at: Date | string;
       }>(
-        `SELECT
-           id,
-           plan_code,
-           duration_months,
-           starts_at,
-           expires_at
-         FROM user_map_subscriptions
-         WHERE user_id = $1::uuid
-           AND status = 'active'
-           AND starts_at <= now()
-           AND expires_at > now()
-         ORDER BY expires_at DESC, created_at DESC
-         LIMIT 1`,
+        `WITH clock AS (
+           SELECT now() AS checked_at
+         )
+         SELECT
+           clock.checked_at,
+           entitlement.id,
+           entitlement.plan_code,
+           entitlement.duration_months,
+           entitlement.starts_at,
+           entitlement.expires_at
+         FROM clock
+         LEFT JOIN LATERAL (
+           SELECT id, plan_code, duration_months, starts_at, expires_at
+           FROM user_map_subscriptions
+           WHERE user_id = $1::uuid
+             AND status = 'active'
+             AND starts_at <= clock.checked_at
+             AND expires_at > clock.checked_at
+           ORDER BY expires_at DESC, created_at DESC
+           LIMIT 1
+         ) entitlement ON true`,
         [userId],
       );
 
-      const subscription = result.rows[0];
-      if (!subscription) {
+      const row = result.rows[0];
+      if (!row?.id) {
         return {
           hasMapAccess: false,
           subscription: null,
-          checkedAt: new Date(),
+          checkedAt: row?.checked_at ?? null,
         };
       }
 
       return {
         hasMapAccess: true,
         subscription: {
-          id: subscription.id,
-          planCode: subscription.plan_code,
-          durationMonths: subscription.duration_months,
-          startsAt: subscription.starts_at,
-          expiresAt: subscription.expires_at,
+          id: row.id,
+          planCode: row.plan_code,
+          durationMonths: row.duration_months,
+          startsAt: row.starts_at,
+          expiresAt: row.expires_at,
         },
-        checkedAt: new Date(),
+        checkedAt: row.checked_at,
       };
     });
   }
