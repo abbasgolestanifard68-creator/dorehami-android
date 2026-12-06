@@ -122,8 +122,11 @@ jobs:
             ) OR NOT EXISTS (
               SELECT 1 FROM schema_migrations
               WHERE name = '025_immutable_map_subscription_plan_versions.sql'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM schema_migrations
+              WHERE name = '026_money_units_and_paid_plan_terms.sql'
             ) THEN
-              RAISE EXCEPTION 'Finance, RBAC, payment and plan-version migrations were not all recorded as applied';
+              RAISE EXCEPTION 'Finance, RBAC, payment, plan-version and money-unit migrations were not all recorded as applied';
             END IF;
 
             IF NOT EXISTS (SELECT 1 FROM role_capabilities WHERE role_key = 'finance_manager' AND capability_key = 'finance.reports.generate_all') THEN
@@ -164,6 +167,18 @@ jobs:
                 AND column_name = 'revocation_reason'
             ) THEN
               RAISE EXCEPTION 'Role revocation audit columns are missing';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_constraint
+              WHERE conname = 'map_subscription_plans_duration_months_check'
+                AND pg_get_constraintdef(oid) LIKE '%3%6%'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM pg_constraint
+              WHERE conname = 'user_map_subscriptions_duration_months_check'
+                AND pg_get_constraintdef(oid) LIKE '%3%6%'
+            ) THEN
+              RAISE EXCEPTION 'Map subscription duration constraints do not enforce 3/6 month terms';
             END IF;
 
             IF NOT EXISTS (
