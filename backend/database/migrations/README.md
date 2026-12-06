@@ -45,6 +45,7 @@ Production migration execution requires a reviewed change, backup and explicit o
 - `022_role_revocation_audit.sql` records the authenticated revocation actor and mandatory reason; revocation remains a one-way update.
 - `023_single_confirmed_payment_per_order.sql` enforces at most one confirmed payment transaction per subscription order while preserving failed/pending attempts.
 - `024_payment_sandbox_and_map_entitlements.sql` adds versioned map subscription plans, per-order plan-price snapshots, idempotent checkout keys, provider checkout metadata, and one entitlement row per paid order. All plans are disabled by default; VAT and the explicitly approved commission base are separate fields, and the base is never derived automatically from VAT. No real provider or free-plan flow is activated by this migration.
+- `025_immutable_map_subscription_plan_versions.sql` prevents plan price/VAT/commission-base edits and deletion. An enabled version can only be retired; a price change creates a new version.
 - Existing and future accounts receive only the low-privilege `member` role. The migration does not assign `owner`, `finance_manager` or `acquisition_manager` to any account.
 - `finance_manager` is read/report/control-only; it receives no price-change, refund, payout, bank, or role-assignment capability.
 - `acquisition_manager` receives self-scoped finance capabilities only. Endpoint services must enforce the manager scope in SQL, not merely hide fields in the UI.
