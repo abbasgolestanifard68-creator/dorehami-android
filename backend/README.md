@@ -57,7 +57,8 @@ CI فایل package-lock.json را تولید می‌کند، با npm ci آن �
 - `POST /v1/payments/webhooks/sandbox` verifies an HMAC signature over the exact raw request body, deduplicates provider event IDs, confirms payment/order amounts and currency, records the sale ledger and activates one entitlement per order.
 - Payment mode defaults to `disabled`. The current adapter is test-only: it returns a `sandbox://` reference, cannot collect money and is rejected in Production. No real payment provider has been connected.
 - Plan pricing is server-owned and versioned. VAT and `commission_base_amount_minor` are configured separately; the commission base is never assumed to be `price - VAT` and must be explicitly approved for each plan version.
-- Plans are disabled by default and none are seeded. No owner endpoint for plan price/enablement, free subscription mode, production webhook, refund gateway workflow, invoice PDF/Excel or settlement is active yet.
+- Plans are disabled by default and none are seeded. The owner-only `GET/POST /v1/admin/finance/map-subscription-plans` endpoints list plans and create immutable price versions; `POST /v1/admin/finance/map-subscription-plans/:planId/disable` retires an active version. Every change requires a reason and audit record. A new enabled version retires the previous active version for that duration.
+- The plan API supports paid 3- and 6-month durations. Free subscription mode, real production provider/webhook, refund gateway workflow, invoice PDF/Excel and settlement are not active yet.
 - CI schema verification includes the finance/payment tables and repeats migrations for idempotency. Apply migrations only to disposable/test databases for validation; production remains blocked pending review, backup, restore verification and explicit owner approval.
 
 ## Role and capability foundation
