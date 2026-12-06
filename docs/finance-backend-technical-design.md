@@ -100,6 +100,9 @@
 ## 6. APIهای پیشنهادی
 
 مالک:
+- GET /v1/admin/finance/map-subscription-plans
+- POST /v1/admin/finance/map-subscription-plans (ساخت نسخه قیمت برای ۳ یا ۶ ماه؛ VAT و پایه تسهیم مستقل، همراه دلیل و audit)
+- POST /v1/admin/finance/map-subscription-plans/:planId/disable (غیرفعال‌سازی یک‌طرفه)
 - GET /v1/admin/finance/map-subscriptions/summary
 - GET /v1/admin/finance/map-subscriptions/transactions
 - GET /v1/admin/finance/acquisition-managers
@@ -152,6 +155,6 @@
 - نقش‌های member، owner، finance_manager و acquisition_manager تعریف شده‌اند. هیچ حسابی در مخزن/CI به نقش حساس ارتقا داده نمی‌شود؛ نخستین مالک فقط با اجرای دستی اسکریپت و UUID تأییدشده تعیین می‌شود.
 - finance_manager فقط گزارش‌خوانی/کنترل دارد و acquisition_manager فقط دادهٔ خودش را می‌بیند. API نقش‌ها فقط اجازهٔ assign/revoke مدیر مالی و مدیر جذب را می‌دهد و مالک را از این مسیر تغییر نمی‌دهد.
 - مسیر checkout آزمایشی، اعتبارسنجی HMAC روی raw body، deduplication رویداد، تطبیق مبلغ/ارز، تأیید سفارش/تراکنش، ثبت دفترکل فروش و entitlement یک‌بار برای هر سفارش پیاده‌سازی شده‌اند؛ این‌ها فقط در حالت non-production sandbox قابل فعال‌سازی‌اند. پرداخت به‌طور پیش‌فرض disabled است و `PAYMENTS_MODE=sandbox` در Production رد می‌شود.
-- طرح‌های اشتراک در migration غیرفعال هستند و هیچ طرحی seed نشده؛ قیمت، VAT و پایهٔ تسهیم سه مقدار جدا هستند و پایهٔ تسهیم فقط از مقدار صریح طرح snapshot می‌شود. API مالک برای تنظیم/فعال‌سازی طرح، مسیر رایگان، اتصال درگاه واقعی، callback/refund واقعی، تمدید یا لغو entitlement پس از refund، فاکتورهای داخلی، PDF/Excel و تسویه عملیاتی هنوز انجام نشده‌اند.
+- طرح‌های اشتراک در migration غیرفعال هستند و هیچ طرحی seed نشده؛ مالک می‌تواند نسخهٔ قیمت ۳ یا ۶ ماهه بسازد یا آن را غیرفعال کند. قیمت، VAT و پایهٔ تسهیم سه مقدار جدا هستند و پایهٔ تسهیم فقط از مقدار صریح طرح snapshot می‌شود. مسیر رایگان، درگاه واقعی، callback/refund واقعی، تمدید یا لغو entitlement پس از refund، فاکتورهای داخلی، PDF/Excel و تسویه عملیاتی هنوز انجام نشده‌اند.
 - CI برای نسخه‌های پیشین RBAC و reporting و ساخت APK آزمایشی اندروید موفق بوده است. CI برای sandbox/payment migrations و تست‌های جدید باید در آخرین commit دوباره سبز شود؛ تا آن زمان نتیجهٔ این آخرین تغییرات تأییدشده محسوب نمی‌شود.
 - هیچ migration خارج از PostgreSQL آزمایشی CI اجرا نشده، هیچ پرداخت/تسویه‌ای انجام نشده و Production دست‌نخورده است.
