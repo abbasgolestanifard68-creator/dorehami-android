@@ -22,6 +22,11 @@ import { ModerationService } from "./moderation.service";
 export class UserModerationController {
   constructor(private readonly moderation: ModerationService) {}
 
+  @Get("against-me")
+  listReportsAgainstMe(@Req() request: AuthenticatedRequest) {
+    return this.moderation.listReportsAgainstMe(request.auth!.userId);
+  }
+
   @Get("mine")
   listMyAppeals(@Req() request: AuthenticatedRequest) {
     return this.moderation.listMyAppeals(request.auth!.userId);
