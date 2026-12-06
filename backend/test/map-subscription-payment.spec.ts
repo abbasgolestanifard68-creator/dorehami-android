@@ -501,6 +501,7 @@ test("map access endpoint reads entitlement only for the authenticated account a
       assert.deepEqual(values, ["authenticated-user-1"]);
       return {
         rows: [{
+          checked_at: "2026-12-06T12:00:00.000Z",
           id: "entitlement-active-1",
           plan_code: "map_subscription",
           duration_months: 3,
@@ -522,14 +523,14 @@ test("map access endpoint reads entitlement only for the authenticated account a
     startsAt: "2026-12-01T00:00:00.000Z",
     expiresAt: "2027-03-01T00:00:00.000Z",
   });
-  assert.ok(result.checkedAt instanceof Date);
+  assert.equal(result.checkedAt, "2026-12-06T12:00:00.000Z");
 });
 
 test("map access endpoint returns false when no server-active entitlement exists", async () => {
   const fixture = makeService({
     query: async (_sql, values) => {
       assert.deepEqual(values, ["authenticated-user-2"]);
-      return { rows: [], rowCount: 0 };
+      return { rows: [{ id: null, checked_at: "2026-12-06T12:00:00.000Z" }], rowCount: 1 };
     },
   });
 
@@ -537,5 +538,5 @@ test("map access endpoint returns false when no server-active entitlement exists
 
   assert.deepEqual(result.subscription, null);
   assert.equal(result.hasMapAccess, false);
-  assert.ok(result.checkedAt instanceof Date);
+  assert.equal(result.checkedAt, "2026-12-06T12:00:00.000Z");
 });
