@@ -27,10 +27,30 @@ export class MessagingService {
 
   private async assertActiveAccount(client: PoolClient, userId: string) {
     const result = await client.query(
-      "SELECT id FROM users WHERE id = $1::uuid AND status = 'active' AND age_verified_at IS NOT NULL",
+      "SELECT id FROM users WHERE id = $1::uuid AND status = 'active' AND age_verified_at IS NOT NULL FOR SHARE",
       [userId],
     );
     if (!result.rowCount) throw new ForbiddenException({ code: "ACCOUNT_NOT_ELIGIBLE" });
+  }
+
+  private async assertCanSendMessage(client: PoolClient, userId: string) {
+    const restriction = await client.query<{ restricted: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1
+         FROM user_message_restrictions
+         WHERE user_id = $1::uuid
+           AND lifted_at IS NULL
+           AND starts_at <= now()
+           AND ends_at > now()
+       ) AS restricted`,
+      [userId],
+    );
+    if (restriction.rows[0]?.restricted) {
+      throw new ForbiddenException({
+        code: "MESSAGE_SENDING_RESTRICTED",
+        message: "ارسال پیام برای این حساب تا پایان محدودیت موقتاً غیرفعال است.",
+      });
+    }
   }
 
   async listConversations(userId: string) {
@@ -273,6 +293,7 @@ export class MessagingService {
 
     const message = await this.db.transaction(async (client) => {
       await this.assertActiveAccount(client, userId);
+      await this.assertCanSendMessage(client, userId);
       const membership = await client.query<{ kind: "direct" | "group"; other_user_id: string | null }>(
         `SELECT c.kind, other_member.user_id AS other_user_id
          FROM conversation_members cm
