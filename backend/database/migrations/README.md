@@ -54,3 +54,14 @@ Production migration execution requires a reviewed change, backup and explicit o
 - The initial owner is assigned only through the explicit `npm run bootstrap:owner` command, requiring a target account UUID and confirmation phrase. Production requires a second explicit approval phrase. The script aborts if an active owner already exists and is never run at application startup.
 - Payment processing is disabled by default. The current `sandbox` adapter is a non-production test double that uses HMAC-signed JSON events and a `sandbox://` checkout reference; it never charges money. `PAYMENTS_MODE=sandbox` requires a 32-character secret and is rejected in Production.
 - The authenticated `POST /v1/map-subscriptions/checkout` route reads price/duration from an enabled server-side plan and requires `Idempotency-Key`. The public `POST /v1/payments/webhooks/sandbox` route verifies the exact raw body, stores an idempotent receipt, confirms the order/payment, writes the sale ledger and activates a one-per-order map entitlement. No plan is seeded or enabled by this migration.
+
+
+## Private and group messaging
+
+- `027_conversations_messages.sql` adds direct/group conversations, membership history and text-only messages. It is additive and is not run automatically at application startup.
+- Authenticated API routes list conversations, create direct conversations, create groups, read the latest 100 messages and send text messages. Reads and sends require active membership and an active 18+ account.
+- Direct conversations are unique per unordered account pair; both-direction blocks prevent creating or sending in a private conversation.
+- URLs, domains, email addresses and IPv4 literals are rejected in message text, in line with the no-links product rule.
+- The server derives the verified sender flag from an active `owner` role assignment. Client payloads cannot set or override it. The Android UI still needs to consume and render this field.
+- This is a text-only foundation. Moderation-confirmation restrictions, message attachments/voice, delivery/read receipts, realtime transport, group membership management and pagination cursors remain separate follow-up work.
+- No migration has been applied to a live database, no chat feature flag has been enabled, and no Production deployment has occurred.
