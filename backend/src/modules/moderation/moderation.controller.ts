@@ -1,0 +1,54 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+  ValidationPipe,
+} from "@nestjs/common";
+import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import type { AuthenticatedRequest } from "../auth/access-token.guard";
+import { AccessTokenGuard } from "../auth/access-token.guard";
+import { CapabilityGuard } from "../../common/security/capability.guard";
+import { RequireCapabilities } from "../../common/security/require-capabilities.decorator";
+import { DecideReportDto } from "./dto/decide-report.dto";
+import { ListReportsQueryDto } from "./dto/list-reports-query.dto";
+import { ModerationService } from "./moderation.service";
+
+@ApiTags("Moderation")
+@ApiBearerAuth()
+@UseGuards(AccessTokenGuard, CapabilityGuard)
+@Controller("admin/moderation/reports")
+export class ModerationController {
+  constructor(private readonly moderation: ModerationService) {}
+
+  @Get()
+  @RequireCapabilities("moderation.reports.read")
+  list(
+    @Query(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    query: ListReportsQueryDto,
+  ) {
+    return this.moderation.listReports(query.status);
+  }
+
+  @Post(":reportId/decision")
+  @RequireCapabilities("moderation.reports.decide")
+  decide(
+    @Req() request: AuthenticatedRequest,
+    @Param("reportId", new ParseUUIDPipe()) reportId: string,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    body: DecideReportDto,
+  ) {
+    return this.moderation.decideReport(
+      request.auth!.userId,
+      reportId,
+      body.status,
+      body.reason,
+      body.restrictionDurationMinutes,
+    );
+  }
+}
