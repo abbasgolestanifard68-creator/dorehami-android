@@ -84,15 +84,18 @@ export class MapSubscriptionPlanService {
       );
       const version = versionResult.rows[0].next_version;
 
+      const retiredPlanIds: string[] = [];
       if (input.enabled) {
-        await client.query(
+        const retired = await client.query<{ id: string }>(
           `UPDATE map_subscription_plans
            SET is_enabled = false, valid_until = now()
            WHERE product_code = 'map_subscription'
              AND duration_months = $1
-             AND is_enabled = true`,
+             AND is_enabled = true
+           RETURNING id`,
           [input.durationMonths],
         );
+        retiredPlanIds.push(...retired.rows.map((row) => row.id));
       }
 
       const inserted = await client.query<MapSubscriptionPlanRow>(
@@ -149,6 +152,7 @@ export class MapSubscriptionPlanService {
             commissionBaseAmountMinor: commissionBase.toString(),
             currencyCode,
             enabled: input.enabled,
+            retiredPlanIds,
             reason: input.reason.trim(),
           }),
         ],
