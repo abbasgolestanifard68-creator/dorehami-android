@@ -204,6 +204,7 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
     );
   } finally {
     if (userIds.length) {
+      await pool.query("DELETE FROM user_message_restrictions WHERE user_id = ANY($1::uuid[]) OR created_by_user_id = ANY($1::uuid[]) OR lifted_by_user_id = ANY($1::uuid[])", [userIds]);
       await pool.query("DELETE FROM message_moderation_reports WHERE reporter_user_id = ANY($1::uuid[]) OR target_user_id = ANY($1::uuid[])", [userIds]);
     }
     if (conversationIds.length) {
@@ -212,7 +213,6 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       await pool.query("DELETE FROM conversations WHERE id = ANY($1::uuid[])", [conversationIds]);
     }
     if (userIds.length) {
-      await pool.query("DELETE FROM user_message_restrictions WHERE user_id = ANY($1::uuid[]) OR created_by_user_id = ANY($1::uuid[]) OR lifted_by_user_id = ANY($1::uuid[])", [userIds]);
       await pool.query("DELETE FROM user_blocks WHERE blocker_user_id = ANY($1::uuid[]) OR blocked_user_id = ANY($1::uuid[])", [userIds]);
       await pool.query("DELETE FROM user_role_assignments WHERE user_id = ANY($1::uuid[])", [userIds]);
       await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [userIds]);
