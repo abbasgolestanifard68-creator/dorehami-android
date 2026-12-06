@@ -248,6 +248,8 @@ test("partial refund apportionment is deterministic even when workers process re
   }));
   const earlierRefund = serviceWithQuery(confirmedRefundHandler({
     refund: { id: "refund-earlier", amount_minor: "51", confirmed_at: "2026-12-06T11:00:00.000Z" },
+    order: { amount_minor: "103", commission_base_amount_minor: "101" },
+    payment: { amount_minor: "103" },
     refundedTotal: "103",
     priorRefundedTotal: "0",
     onInsert: (values) => { earlierRefundLedger = values; },
