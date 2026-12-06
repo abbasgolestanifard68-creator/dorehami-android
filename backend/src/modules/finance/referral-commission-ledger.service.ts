@@ -318,22 +318,39 @@ export class ReferralCommissionLedgerService {
         throw new ConflictException({ code: "ORIGINAL_SALE_LEDGER_ENTRY_NOT_FOUND" });
       }
 
-      const refundedTotalResult = await client.query<{ total_refunded_amount_minor: string }>(
-        `SELECT COALESCE(SUM(amount_minor), 0)::text AS total_refunded_amount_minor
+      const refundTotalsResult = await client.query<{
+        prior_refunded_amount_minor: string;
+        total_refunded_amount_minor: string;
+      }>(
+        `SELECT
+           COALESCE(
+             SUM(amount_minor) FILTER (
+               WHERE confirmed_at < $2::timestamptz
+                  OR (confirmed_at = $2::timestamptz AND id < $3::uuid)
+             ),
+             0
+           )::text AS prior_refunded_amount_minor,
+           COALESCE(SUM(amount_minor), 0)::text AS total_refunded_amount_minor
          FROM payment_refunds
          WHERE order_id = $1 AND status = 'confirmed'`,
-        [refund.order_id],
+        [refund.order_id, refund.confirmed_at, refund.id],
       );
-      const refundedTotal = BigInt(refundedTotalResult.rows[0]?.total_refunded_amount_minor ?? "0");
-      const previousRefundedTotal = refundedTotal - refundAmount;
-      if (previousRefundedTotal < 0n || refundedTotal > orderAmount) {
+      const priorRefundedTotal = BigInt(refundTotalsResult.rows[0]?.prior_refunded_amount_minor ?? "0");
+      const refundedTotal = BigInt(refundTotalsResult.rows[0]?.total_refunded_amount_minor ?? "0");
+      if (
+        priorRefundedTotal < 0n ||
+        priorRefundedTotal + refundAmount > refundedTotal ||
+        refundedTotal > orderAmount
+      ) {
         throw new ConflictException({ code: "REFUND_TOTAL_EXCEEDS_CONFIRMED_PAYMENT" });
       }
 
-      // Cumulative integer division makes several partial refunds add up to
-      // exactly the same reversal as one full refund, regardless of ordering.
-      const cumulativeEligibleReversal = (eligibleBase * refundedTotal) / orderAmount;
-      const previousEligibleReversal = (eligibleBase * previousRefundedTotal) / orderAmount;
+      // The allocation order is deterministic by provider confirmation time
+      // and refund UUID, not by worker execution order. This makes the sum of
+      // all partial reversals exactly equal one full reversal after rounding.
+      const cumulativeEligibleReversal =
+        (eligibleBase * (priorRefundedTotal + refundAmount)) / orderAmount;
+      const previousEligibleReversal = (eligibleBase * priorRefundedTotal) / orderAmount;
       const currentEligibleReversal =
         cumulativeEligibleReversal - previousEligibleReversal;
 
