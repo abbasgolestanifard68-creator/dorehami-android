@@ -54,6 +54,7 @@ CI فایل package-lock.json را تولید می‌کند، با npm ci آن �
 - The calculator uses the configured 50% manager share and 10% manager deduction defaults in basis points. It uses `bigint`; floating-point money values are rejected.
 - Migrations `020`–`024` define the additive finance, role, payment-integrity and map-entitlement schema. The normal migration runner can apply them only when explicitly invoked; application startup does not run migrations.
 - `POST /v1/map-subscriptions/checkout` creates a pending checkout using only an enabled server-side `map_subscription_plans` row and a required `Idempotency-Key`. Acquisition attribution is snapshotted when a valid active link code is supplied.
+- `GET /v1/map-subscriptions/me` returns `hasMapAccess` for the authenticated user only. The query compares start/expiry to PostgreSQL `now()`; the client cannot supply a user ID or trusted clock.
 - `POST /v1/payments/webhooks/sandbox` verifies an HMAC signature over the exact raw request body, deduplicates provider event IDs, confirms payment/order amounts and currency, records the sale ledger and activates one entitlement per order.
 - Payment mode defaults to `disabled`. The current adapter is test-only: it returns a `sandbox://` reference, cannot collect money and is rejected in Production. No real payment provider has been connected.
 - Plan pricing is server-owned and versioned. VAT and `commission_base_amount_minor` are configured separately; the commission base is never assumed to be `price - VAT` and must be explicitly approved for each plan version.
