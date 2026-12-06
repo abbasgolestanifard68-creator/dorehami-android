@@ -282,6 +282,49 @@ export class MessagingService {
     });
   }
 
+  async reportMessage(
+    reporterUserId: string,
+    conversationId: string,
+    messageId: string,
+    reasonKey: string,
+    details?: string,
+  ) {
+    return this.db.transaction(async (client) => {
+      await this.assertActiveAccount(client, reporterUserId);
+      const target = await client.query<{ sender_user_id: string }>(
+        `SELECT m.sender_user_id
+         FROM messages m
+         JOIN conversation_members cm
+           ON cm.conversation_id = m.conversation_id
+          AND cm.user_id = $2::uuid
+          AND cm.left_at IS NULL
+         WHERE m.id = $1::uuid
+           AND m.conversation_id = $3::uuid
+           AND m.sender_user_id <> $2::uuid
+         FOR SHARE OF m, cm`,
+        [messageId, reporterUserId, conversationId],
+      );
+      const targetUserId = target.rows[0]?.sender_user_id;
+      if (!targetUserId) {
+        throw new NotFoundException({ code: "REPORTABLE_MESSAGE_NOT_FOUND" });
+      }
+
+      const inserted = await client.query(
+        `INSERT INTO message_moderation_reports (
+           reporter_user_id, target_user_id, conversation_id, message_id, reason_key, details
+         )
+         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6)
+         ON CONFLICT (reporter_user_id, message_id) DO NOTHING
+         RETURNING id, status, created_at AS "createdAt"`,
+        [reporterUserId, targetUserId, conversationId, messageId, reasonKey, details?.trim() || null],
+      );
+      if (!inserted.rowCount) {
+        throw new BadRequestException({ code: "MESSAGE_ALREADY_REPORTED" });
+      }
+      return { report: inserted.rows[0] };
+    });
+  }
+
   async sendMessage(userId: string, conversationId: string, rawText: string) {
     const text = rawText.trim();
     if (!text || text.length > 4000) {
