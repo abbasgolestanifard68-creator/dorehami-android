@@ -9,6 +9,7 @@ test("environment defaults are safe for local development", () => {
   assert.equal(config.TRUST_PROXY, false);
   assert.equal(config.TRUST_PROXY_HOPS, 0);
   assert.equal(config.DB_POOL_MAX, 10);
+  assert.equal(config.PAYMENTS_MODE, "disabled");
 });
 
 test("production requires a database URL", () => {
@@ -57,4 +58,39 @@ test("production Redis configuration requires a dedicated rate-limit HMAC secret
 
 test("short rate-limit HMAC secrets are rejected", () => {
   assert.throws(() => validateEnvironment({ RATE_LIMIT_KEY_SECRET: "too-short" }), /at least 32 characters/);
+});
+
+test("payments default to disabled and reject unknown modes", () => {
+  assert.equal(validateEnvironment({ NODE_ENV: "test" }).PAYMENTS_MODE, "disabled");
+  assert.throws(
+    () => validateEnvironment({ PAYMENTS_MODE: "live" }),
+    /PAYMENTS_MODE must be disabled or sandbox/,
+  );
+});
+
+test("sandbox payments require a strong webhook secret and are limited to non-production", () => {
+  assert.throws(
+    () => validateEnvironment({ NODE_ENV: "test", PAYMENTS_MODE: "sandbox" }),
+    /PAYMENT_SANDBOX_WEBHOOK_SECRET must contain at least 32 characters/,
+  );
+
+  const sandbox = validateEnvironment({
+    NODE_ENV: "test",
+    PAYMENTS_MODE: "sandbox",
+    PAYMENT_SANDBOX_WEBHOOK_SECRET: "ci-sandbox-secret-with-more-than-32-characters",
+  });
+  assert.equal(sandbox.PAYMENTS_MODE, "sandbox");
+
+  assert.throws(
+    () => validateEnvironment({
+      NODE_ENV: "production",
+      DATABASE_URL: "postgresql://test",
+      RATE_LIMIT_STORAGE: "redis",
+      REDIS_URL: "rediss://redis.example.invalid:6379",
+      RATE_LIMIT_KEY_SECRET: "production-rate-limit-secret-with-32-chars",
+      PAYMENTS_MODE: "sandbox",
+      PAYMENT_SANDBOX_WEBHOOK_SECRET: "production-sandbox-secret-with-more-than-32-characters",
+    }),
+    /Production payments remain disabled/,
+  );
 });
