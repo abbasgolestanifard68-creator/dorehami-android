@@ -37,7 +37,7 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
   const messaging = new MessagingService(database);
   const moderation = new ModerationService(database);
   const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
-  const usernames = [`ma${suffix}`, `mb${suffix}`, `mc${suffix}`];
+  const usernames = [`ma${suffix}`, `mb${suffix}`, `mc${suffix}`, `md${suffix}`];
   let userIds: string[] = [];
   let conversationIds: string[] = [];
 
@@ -50,9 +50,15 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       [usernames],
     );
     userIds = inserted.rows.map((row) => row.id);
-    assert.equal(userIds.length, 3);
+    assert.equal(userIds.length, 4);
 
-    const [alice, bob, carol] = inserted.rows;
+    const [alice, bob, carol, dave] = inserted.rows;
+    await pool.query(
+      `INSERT INTO user_role_assignments (user_id, role_key, assignment_reason)
+       VALUES ($1::uuid, 'moderator', 'independent appeal reviewer integration test')`,
+      [dave.id],
+    );
+
     const direct = await messaging.createDirectConversation(alice.id, bob.username);
     const sameDirect = await messaging.createDirectConversation(bob.id, alice.username);
     assert.equal(direct.conversation.id, sameDirect.conversation.id);
@@ -139,20 +145,51 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
     );
     assert.equal(thirdDecision.confirmedViolationCount, 3);
     assert.ok(thirdDecision.restriction?.id);
-
     await assert.rejects(
       () => messaging.sendMessage(bob.id, group.conversation.id, "پیام در زمان محدودیت"),
       (error: unknown) => httpStatus(error) === 403 &&
         httpCode(error) === "MESSAGE_SENDING_RESTRICTED",
     );
 
-    await pool.query(
-      `UPDATE user_message_restrictions
-       SET lifted_at = now(), lifted_by_user_id = $2::uuid, lift_reason = 'Restriction review completed'
-       WHERE id = $1::uuid`,
-      [thirdDecision.restriction!.id, alice.id],
+    await assert.rejects(
+      () => moderation.submitAppeal(carol.id, reportIds[2], "این حساب هدف گزارش نبوده و حق اعتراض ندارد."),
+      (error: unknown) => httpStatus(error) === 404 &&
+        httpCode(error) === "APPEAL_NOT_AVAILABLE",
     );
-    await messaging.sendMessage(bob.id, group.conversation.id, "پیام پس از رفع محدودیت");
+    const appeal = await moderation.submitAppeal(
+      bob.id,
+      reportIds[2],
+      "این پیام در بافت گفتگو توهین‌آمیز نبوده و درخواست بازبینی مستقل دارم.",
+    );
+    await assert.rejects(
+      () => moderation.submitAppeal(
+        bob.id,
+        reportIds[2],
+        "درخواست تکراری اعتراض برای همان تصمیم.",
+      ),
+      (error: unknown) => httpStatus(error) === 409 &&
+        httpCode(error) === "APPEAL_ALREADY_SUBMITTED",
+    );
+    await assert.rejects(
+      () => moderation.decideAppeal(
+        alice.id,
+        appeal.appeal.id,
+        "overturned",
+        "Independent appeal review confirms original decision should be overturned",
+      ),
+      (error: unknown) => httpStatus(error) === 403 &&
+        httpCode(error) === "APPEAL_REVIEWER_MUST_BE_INDEPENDENT",
+    );
+
+    const appealDecision = await moderation.decideAppeal(
+      dave.id,
+      appeal.appeal.id,
+      "overturned",
+      "Independent review found the reported message did not violate policy",
+    );
+    assert.equal(appealDecision.confirmedViolationCount, 2);
+    assert.equal(appealDecision.liftedRestrictionIds.length, 1);
+    await messaging.sendMessage(bob.id, group.conversation.id, "پیام پس از پذیرش اعتراض");
 
     const outsider = await pool.query(
       `INSERT INTO users (username, age_verified_at, age_policy_version, status)
