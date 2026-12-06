@@ -120,10 +120,12 @@
 
 اشتراک نقشه و اپ اندروید:
 - GET /v1/map-subscriptions/plans — فهرست طرح‌های فعال، برای نشست احراز‌شده؛ فقط قیمت و VAT نمایشی، بدون افشای پایهٔ تسهیم.
+- Android: تب نقشه در Compose به endpointهای plans/me/checkout متصل است؛ Repository مقدارهای ریالی integer را parse می‌کند و formatter فقط برای نمایش، ریال را به تومان تبدیل می‌کند.
 - GET /v1/map-subscriptions/me — وضعیت دسترسی حساب احراز‌شده؛ start/expiry با ساعت PostgreSQL مقایسه می‌شود.
 - POST /v1/map-subscriptions/checkout — checkout آزمایشی با Idempotency-Key و قیمت فقط از plan فعال سمت سرور.
 - Android، در تب نقشه، Repository و Compose screen برای دریافت plan/access و ثبت checkout متصل دارد؛ تست/CI این آخرین اتصال در انتظار اجراست.
 - POST /v1/payments/webhooks/sandbox — مسیر عمومی non-production با HMAC روی raw body؛ این مسیر فعلاً test double است و پول واقعی جابه‌جا نمی‌کند.
+- `npm run sandbox:payment-event` — ابزار QA برای ارسال رویداد امضاشده به localhost/private network؛ تأیید صریح می‌خواهد و در Production ممنوع است.
 - POST /v1/payments/webhooks/:provider — مسیر adapter واقعی در آینده، پس از انتخاب و تأیید provider.
 
 تمام endpointهای مدیریتی باید authorization سمت سرور، validation، pagination، فیلتر زمان، request ID و audit لازم را داشته باشند. managerId از هویت احراز‌شده استخراج شود؛ مدیر جذب نباید با ارسال شناسه مدیر دیگر داده بخواند. webhook عمومی، endpoint مدیریتی محسوب نمی‌شود و باید فقط با امضای provider/verification محافظت شود.
@@ -156,7 +158,7 @@
 ## 9. مرز وضعیت
 
 - پیاده‌سازی‌شده در شاخه feature: migrationهای 020 تا 026؛ محاسبه‌گر BigInt؛ ثبت فروش و refund به‌صورت رویدادهای immutable؛ گزارش‌های read-only؛ RBAC و مدیریت auditدار نقش‌ها؛ bootstrap کنترل‌شدهٔ مالک؛ checkout و webhook sandbox؛ فعال‌سازی idempotent entitlement؛ مدیریت نسخه‌دار طرح‌های ۳/۶ ماهه؛ endpointهای فهرست طرح فعال و وضعیت دسترسی.
-- اندروید: قابلیت شبکه‌ای Idempotency-Key، Repository برای plans/access/checkout، تبدیل نمایشی Rial به Toman و Compose screen در تب نقشه ثبت شده است. تست formatter اضافه شده؛ CI برای آخرین تغییرات اندروید هنوز باید اجرا شود.
+- اندروید: قابلیت شبکه‌ای Idempotency-Key، Repository برای plans/access/checkout، تبدیل نمایشی Rial به Toman، Compose screen در تب نقشه و تست formatter ثبت شده‌اند. اجرای CI برای آخرین commit شامل این اتصال و اسکریپت sandbox لازم است.
 - واحد پول canonical فعلی IRR است و مقدارهای صحیح در backend ریال‌اند؛ تومان صرفاً در لایه نمایش با تقسیم بر ۱۰ حاصل می‌شود.
 - هیچ طرحی seed یا فعال نشده؛ PAYMENTS_MODE پیش‌فرض disabled است. Sandbox فقط برای non-production و فاقد هرگونه انتقال واقعی پول است.
 - اتصال provider واقعی، refund واقعی، سیاست لغو/کوتاه‌کردن entitlement پس از refund، صدور فاکتور داخلی PDF/Excel و تسویه عملیاتی هنوز انجام نشده‌اند.
