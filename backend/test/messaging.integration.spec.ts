@@ -150,7 +150,7 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       `UPDATE user_message_restrictions
        SET lifted_at = now(), lifted_by_user_id = $2::uuid, lift_reason = 'Restriction review completed'
        WHERE id = $1::uuid`,
-      [thirdDecision.restriction.id, alice.id],
+      [thirdDecision.restriction!.id, alice.id],
     );
     await messaging.sendMessage(bob.id, group.conversation.id, "پیام پس از رفع محدودیت");
 
