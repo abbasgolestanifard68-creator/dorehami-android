@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AuthModule } from "../auth/auth.module";
+import { DatabaseModule } from "../database/database.module";
 import { AuthorizationModule } from "../../common/security/authorization.module";
 import { CommissionCalculatorService } from "./commission-calculator.service";
 import { ReferralCommissionLedgerService } from "./referral-commission-ledger.service";
@@ -22,7 +23,7 @@ import {
 } from "./payment-gateway";
 
 @Module({
-  imports: [AuthModule, AuthorizationModule],
+  imports: [DatabaseModule, AuthModule, AuthorizationModule],
   controllers: [
     AdminFinanceReportingController,
     ManagerFinanceReportingController,
