@@ -8,6 +8,7 @@ import {
   UseGuards,
   ValidationPipe,
   Body,
+  Get,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import type { Request } from "express";
@@ -25,6 +26,15 @@ import { ConfigService } from "@nestjs/config";
 @Controller("map-subscriptions")
 export class MapSubscriptionCheckoutController {
   constructor(private readonly payments: MapSubscriptionPaymentService) {}
+
+  @Get("me")
+  @ApiOperation({
+    summary: "Return the authenticated account's current map access status",
+    description: "Access is computed from server time and the authenticated account; client-supplied user IDs and client clocks are not used.",
+  })
+  getMyMapAccess(@Req() request: AuthenticatedRequest) {
+    return this.payments.getMyMapAccess(request.auth!.userId);
+  }
 
   @Post("checkout")
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
