@@ -203,7 +203,7 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
             chatLoadError=error.message ?: "دریافت پیام‌ها ناموفق بود."
         }
     }
-    LaunchedEffect(messages.size) { if(messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
+    LaunchedEffect(messages.lastOrNull()?.id) { if(messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex + if(hasOlderMessages) 1 else 0) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp) {
