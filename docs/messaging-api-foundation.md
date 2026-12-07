@@ -40,6 +40,7 @@ All routes require an active bearer access token. The server derives the user ID
 - Appeal decisions notify the appellant with the final outcome.
 - Notification inserts occur inside the same database transaction as the moderation decision, so a failed decision cannot leave a misleading notification.
 - Inbox reads and read-state mutations are scoped to the authenticated account. The API does not expose a caller-supplied user ID.
+- Android now has a notification inbox entry in the navigation drawer, with unread count, read-one and read-all actions. The screen consumes the authenticated API; CI for this latest UI commit is pending.
 - This is in-app persistence only; no external push provider, device token, or background delivery is configured.
 
 ## Explicitly not included yet
@@ -56,7 +57,7 @@ All routes require an active bearer access token. The server derives the user ID
 
 1. Integrate the existing moderation decision/restriction policy before any live send path is enabled.
 2. Add API integration tests for direct/group creation, member-only reads, blocks, 18+ eligibility, no-link policy and owner badge anti-spoofing/revocation.
-3. Add Android notification inbox UI and unread badge; then complete group administration and cursor pagination.
+3. Complete Android notification inbox UI verification, add a navigation unread badge, then complete group administration and cursor pagination.
 4. Connect Android create/open flows and error handling.
 5. Run full Android/backend CI and end-to-end tests against a disposable Staging environment.
 6. Only then consider switching the feature flag, with explicit deployment approval.
