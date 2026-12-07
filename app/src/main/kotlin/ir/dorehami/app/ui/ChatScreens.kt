@@ -182,6 +182,7 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
     var appealReason by remember { mutableStateOf("") }
     var actionBusy by remember { mutableStateOf(false) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
+    var showGroupManagement by remember { mutableStateOf(false) }
 
     LaunchedEffect(repo,conversation.id,loadRetry) {
         chatLoadError=null
@@ -208,6 +209,9 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                     Text(if(conversation.kind==ConversationKind.GROUP) "گروه" else "چت خصوصی",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.weight(1f))
+                if (conversation.kind == ConversationKind.GROUP) {
+                    TextButton(enabled=!actionBusy,onClick={showGroupManagement=true}) { Text("اعضای گروه") }
+                }
                 TextButton(
                     enabled=!actionBusy,
                     onClick={
@@ -403,6 +407,15 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                 ) { Text(if(actionBusy) "در حال ثبت…" else "ثبت گزارش") }
             },
             dismissButton={TextButton(enabled=!actionBusy,onClick={reportTarget=null}) { Text("انصراف") }},
+        )
+    }
+
+    if (showGroupManagement && conversation.kind == ConversationKind.GROUP) {
+        GroupManagementDialog(
+            repo = repo,
+            conversation = conversation,
+            onDismiss = { showGroupManagement = false },
+            onLeft = { showGroupManagement = false; onBack() },
         )
     }
 }
