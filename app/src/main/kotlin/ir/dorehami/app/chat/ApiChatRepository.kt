@@ -27,9 +27,27 @@ class ApiChatRepository(private val store: SessionStore) : ChatRepository {
         }
     }
 
-    override suspend fun messages(conversationId: String): List<Message> {
-        val arr = ok(Api.getAuthed("/conversations/$conversationId/messages", store)).optJSONArray("messages") ?: JSONArray()
-        return (0 until arr.length()).map { parse(arr.getJSONObject(it), conversationId) }
+    override suspend fun messages(conversationId: String): List<Message> =
+        messagePage(conversationId, null, 50).messages
+
+    override suspend fun messagePage(conversationId: String, before: String?, limit: Int): MessagePage {
+        val safeLimit = limit.coerceIn(1, 100)
+        val cursor = before?.let { "&before=$it" } ?: ""
+        val response = ok(Api.getAuthed("/conversations/$conversationId/messages?limit=$safeLimit$cursor", store))
+        val arr = response.optJSONArray("messages") ?: JSONArray()
+        return MessagePage(
+            messages = (0 until arr.length()).map { parse(arr.getJSONObject(it), conversationId) },
+            hasMore = response.optBoolean("hasMore", false),
+            nextCursor = response.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" },
+        )
+    }
+
+    override suspend fun markRead(conversationId: String, messageId: String) {
+        ok(Api.postAuthed(
+            "/conversations/$conversationId/read",
+            JSONObject().put("messageId", messageId),
+            store,
+        ))
     }
 
     override suspend fun send(conversationId: String, text: String): Message {
