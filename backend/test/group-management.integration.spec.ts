@@ -73,7 +73,7 @@ test("group administration enforces roles, membership revocation and ownership t
     await assert.rejects(() => groups.transferOwnership(owner.id, groupId!, member.username),
       (e: unknown) => status(e) === 403 && code(e) === "GROUP_OWNER_REQUIRED");
     await assert.rejects(() => groups.removeMember(owner.id, groupId!, adminCandidate.username),
-      (e: unknown) => status(e) === 403 && code(e) === "ADMIN_CANNOT_REMOVE_ADMIN");
+      (e: unknown) => status(e) === 403 && code(e) === "GROUP_OWNER_CANNOT_BE_REMOVED");
     await assert.rejects(() => groups.leaveGroup(adminCandidate.id, groupId!),
       (e: unknown) => status(e) === 400 && code(e) === "OWNER_MUST_TRANSFER_OWNERSHIP");
 
