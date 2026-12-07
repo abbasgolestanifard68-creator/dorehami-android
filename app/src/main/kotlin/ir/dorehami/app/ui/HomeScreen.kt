@@ -89,6 +89,12 @@ fun HomeScreen(
                         icon = { Text("👤") },
                     )
                     NavigationDrawerItem(
+                        label = { Text("اعلان‌ها") },
+                        selected = utilityPage == "اعلان‌ها",
+                        onClick = { utilityPage = "اعلان‌ها"; showProfile = false; scope.launch { drawerState.close() } },
+                        icon = { Text("🔔") },
+                    )
+                    NavigationDrawerItem(
                         label = { Text("پشتیبانی") },
                         selected = utilityPage == "پشتیبانی",
                         onClick = { utilityPage = "پشتیبانی"; showProfile = false; scope.launch { drawerState.close() } },
@@ -189,6 +195,7 @@ fun HomeScreen(
                         UtilityPlaceholder("دوستان", "رابط و API دوستان آماده‌اند؛ اتصال شبکه پس از HTTPS Staging و موفقیت E2E فعال می‌شود.", "👥")
                     }
                     utilityPage == "مدیریت گزارش‌ها" -> ModerationAdminScreen(store) { utilityPage = null }
+                    utilityPage == "اعلان‌ها" -> NotificationInboxScreen(store) { utilityPage = null }
                     utilityPage == "تماس‌ها" -> UtilityPlaceholder("تماس‌ها", "تماس صوتی و تصویری پس از تکمیل signaling، TURN و آزمون شبکه فعال می‌شود.", "📞")
                     utilityPage == "استوری" -> UtilityPlaceholder("استوری", "استوری‌ها فقط برای دوستان/مخاطبان متقابل نمایش داده می‌شوند و پس از ۲۴ ساعت منقضی خواهند شد. اتصال واقعی هنوز آماده نیست.", "⭕")
                     utilityPage == "پشتیبانی" -> UtilityPlaceholder("پشتیبانی", "گفت‌وگوی پشتیبانی و تیکت‌ها پس از اتصال سرویس عملیاتی در این بخش قرار می‌گیرند.", "🎧")
