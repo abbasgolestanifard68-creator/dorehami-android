@@ -76,9 +76,7 @@ class FakeChatRepository : ChatRepository {
         val members = groupRoster[conversationId] ?: throw ChatException("گروه پیدا نشد.")
         val oldOwner = members.firstOrNull { it.role == "owner" } ?: throw ChatException("مالک گروه پیدا نشد.")
         val target = members.firstOrNull { it.username.equals(username, ignoreCase = true) } ?: throw ChatException("عضو مقصد پیدا نشد.")
-        oldOwner.role.let { oldOwnerIndex ->
-            members[members.indexOf(oldOwner)] = oldOwner.copy(role = "admin")
-        }
+        members[members.indexOf(oldOwner)] = oldOwner.copy(role = "admin")
         members[members.indexOf(target)] = target.copy(role = "owner")
     }
 
