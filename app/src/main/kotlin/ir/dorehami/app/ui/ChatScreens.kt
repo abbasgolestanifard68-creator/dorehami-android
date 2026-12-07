@@ -156,6 +156,23 @@ fun ChatListScreen(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Text(formatTime(conversation.timeMillis),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                if(conversation.unread > 0) {
+                                    Spacer(Modifier.width(7.dp))
+                                    Surface(
+                                        shape=CircleShape,
+                                        color=MaterialTheme.colorScheme.primary,
+                                        contentColor=MaterialTheme.colorScheme.onPrimary,
+                                        modifier=Modifier.defaultMinSize(minWidth=22.dp,minHeight=22.dp),
+                                    ) {
+                                        Box(contentAlignment=Alignment.Center,modifier=Modifier.padding(horizontal=5.dp,vertical=2.dp)) {
+                                            Text(
+                                                if(conversation.unread > 99) "99+" else conversation.unread.toString(),
+                                                style=MaterialTheme.typography.labelSmall,
+                                                fontWeight=FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
