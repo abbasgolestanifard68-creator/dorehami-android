@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Get,
   Param,
   ParseUUIDPipe,
   Post,
@@ -28,6 +29,10 @@ import { ModerationService } from "./moderation.service";
 export class ModerationController {
   constructor(private readonly moderation: ModerationService) {}
 
+  @Get("capabilities")
+  capabilities(@Req() request: AuthenticatedRequest) {
+    return this.moderation.listCapabilities(request.auth!.userId);
+  }
   @Get()
   @RequireCapabilities("moderation.reports.read")
   list(
