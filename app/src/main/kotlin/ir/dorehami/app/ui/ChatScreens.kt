@@ -183,11 +183,25 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
     var actionBusy by remember { mutableStateOf(false) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
     var showGroupManagement by remember { mutableStateOf(false) }
+    var nextMessageCursor by remember { mutableStateOf<String?>(null) }
+    var hasOlderMessages by remember { mutableStateOf(false) }
+    var loadingOlderMessages by remember { mutableStateOf(false) }
 
     LaunchedEffect(repo,conversation.id,loadRetry) {
         chatLoadError=null
-        try { messages=repo.messages(conversation.id) }
-        catch(error:Exception) { chatLoadError=error.message ?: "دریافت پیام‌ها ناموفق بود." }
+        nextMessageCursor=null
+        hasOlderMessages=false
+        try {
+            val page=repo.messagePage(conversation.id, null, 50)
+            messages=page.messages
+            nextMessageCursor=page.nextCursor
+            hasOlderMessages=page.hasMore
+            page.messages.lastOrNull()?.let { latest ->
+                try { repo.markRead(conversation.id, latest.id) } catch (_: Exception) { }
+            }
+        } catch(error:Exception) {
+            chatLoadError=error.message ?: "دریافت پیام‌ها ناموفق بود."
+        }
     }
     LaunchedEffect(messages.size) { if(messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
 
@@ -241,6 +255,28 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
             contentPadding=PaddingValues(horizontal=14.dp,vertical=16.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp),
         ) {
+            if(hasOlderMessages) {
+                item(key="load_older_messages") {
+                    TextButton(
+                        enabled=!loadingOlderMessages && nextMessageCursor!=null,
+                        onClick={
+                            val cursor=nextMessageCursor
+                            if(cursor!=null) scope.launch {
+                                loadingOlderMessages=true
+                                try {
+                                    val older=repo.messagePage(conversation.id,cursor,50)
+                                    messages=older.messages+messages
+                                    nextMessageCursor=older.nextCursor
+                                    hasOlderMessages=older.hasMore
+                                } catch(error:Exception) {
+                                    chatLoadError=error.message ?: "بارگذاری پیام‌های قدیمی‌تر ناموفق بود."
+                                } finally { loadingOlderMessages=false }
+                            }
+                        },
+                        modifier=Modifier.fillMaxWidth(),
+                    ) { Text(if(loadingOlderMessages) "در حال دریافت…" else "نمایش پیام‌های قدیمی‌تر") }
+                }
+            }
             if(messages.isEmpty()) {
                 item {
                     Box(Modifier.fillParentMaxSize(),contentAlignment=Alignment.Center) {
