@@ -13,6 +13,20 @@ export type ModerationReportStatus = "pending" | "confirmed" | "rejected";
 export class ModerationService {
   constructor(private readonly database: DatabaseService) {}
 
+  async listCapabilities(userId: string) {
+    const result = await this.database.transaction((client) =>
+      client.query<{ capability_key: string }>(
+        `SELECT DISTINCT rc.capability_key
+         FROM user_role_assignments ura
+         JOIN role_capabilities rc ON rc.role_key = ura.role_key
+         WHERE ura.user_id = $1::uuid
+           AND ura.revoked_at IS NULL
+         ORDER BY rc.capability_key`,
+        [userId],
+      ),
+    );
+    return { capabilities: result.rows.map((row) => row.capability_key) };
+  }
   async listReports(status?: ModerationReportStatus) {
     const result = await this.database.transaction((client) =>
       client.query(
