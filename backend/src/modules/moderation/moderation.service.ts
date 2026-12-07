@@ -6,12 +6,82 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import type { PoolClient } from "pg";
+
+type ModerationNotificationType = "moderation.report_result" | "moderation.appeal_result";
 
 export type ModerationReportStatus = "pending" | "confirmed" | "rejected";
 
 @Injectable()
 export class ModerationService {
   constructor(private readonly database: DatabaseService) {}
+
+  private async createNotification(
+    client: PoolClient,
+    userId: string,
+    eventKey: string,
+    notificationType: ModerationNotificationType,
+    title: string,
+    body: string,
+    data: Record<string, string | number | boolean>,
+  ) {
+    await client.query(
+      `INSERT INTO user_notifications
+         (user_id, event_key, notification_type, title, body, data)
+       VALUES ($1::uuid, $2, $3, $4, $5, $6::jsonb)
+       ON CONFLICT (user_id, event_key) DO NOTHING`,
+      [userId, eventKey, notificationType, title, body, JSON.stringify(data)],
+    );
+  }
+
+  async listNotifications(userId: string) {
+    return this.database.transaction(async (client) => {
+      const account = await client.query(
+        "SELECT id FROM users WHERE id = $1::uuid AND status = 'active' AND age_verified_at IS NOT NULL",
+        [userId],
+      );
+      if (!account.rowCount) throw new ForbiddenException({ code: "ACCOUNT_NOT_ELIGIBLE" });
+      const result = await client.query(
+        `SELECT id, notification_type AS "type", title, body, data,
+                created_at AS "createdAt", read_at AS "readAt"
+         FROM user_notifications
+         WHERE user_id = $1::uuid
+         ORDER BY created_at DESC, id DESC
+         LIMIT 50`,
+        [userId],
+      );
+      const unread = await client.query<{ count: string }>(
+        "SELECT count(*)::text AS count FROM user_notifications WHERE user_id = $1::uuid AND read_at IS NULL",
+        [userId],
+      );
+      return { notifications: result.rows, unreadCount: Number(unread.rows[0]?.count ?? 0) };
+    });
+  }
+
+  async markNotificationRead(userId: string, notificationId: string) {
+    return this.database.transaction(async (client) => {
+      const updated = await client.query(
+        `UPDATE user_notifications SET read_at = COALESCE(read_at, now())
+         WHERE id = $1::uuid AND user_id = $2::uuid
+         RETURNING id, read_at AS "readAt"`,
+        [notificationId, userId],
+      );
+      if (!updated.rowCount) throw new NotFoundException({ code: "NOTIFICATION_NOT_FOUND" });
+      return { notification: updated.rows[0] };
+    });
+  }
+
+  async markAllNotificationsRead(userId: string) {
+    return this.database.transaction(async (client) => {
+      const updated = await client.query(
+        `UPDATE user_notifications SET read_at = now()
+         WHERE user_id = $1::uuid AND read_at IS NULL
+         RETURNING id`,
+        [userId],
+      );
+      return { markedRead: updated.rowCount ?? 0 };
+    });
+  }
 
   async listCapabilities(userId: string) {
     const result = await this.database.transaction((client) =>
@@ -165,7 +235,7 @@ export class ModerationService {
   async decideAppeal(actorUserId: string, appealId: string, status: "upheld" | "overturned", decisionReason: string) {
     return this.database.transaction(async (client) => {
       const selected = await client.query<{ id: string; report_id: string; target_user_id: string; original_decider_user_id: string; status: "pending" | "upheld" | "overturned" }>(
-        `SELECT a.id, a.report_id, r.target_user_id, r.decided_by_user_id AS original_decider_user_id, a.status
+        `SELECT a.id, a.report_id, r.target_user_id, a.appellant_user_id, r.decided_by_user_id AS original_decider_user_id, a.status
          FROM message_moderation_appeals a JOIN message_moderation_reports r ON r.id = a.report_id
          WHERE a.id = $1::uuid FOR UPDATE OF a, r`,
         [appealId],
@@ -204,6 +274,17 @@ export class ModerationService {
         );
         liftedRestrictionIds = lifted.rows.map((row) => row.id);
       }
+      await this.createNotification(
+        client,
+        appeal.appellant_user_id,
+        `moderation:appeal:${appealId}:decision`,
+        "moderation.appeal_result",
+        "نتیجه بررسی اعتراض",
+        status === "overturned"
+          ? "اعتراض شما پذیرفته شد و تصمیم گزارش بازبینی شد."
+          : "اعتراض شما بررسی شد و تصمیم اولیه پابرجا ماند.",
+        { appealId, reportId: appeal.report_id, status },
+      );
       return { appeal: updated.rows[0], confirmedViolationCount, liftedRestrictionIds };
     });
   }
@@ -317,6 +398,30 @@ export class ModerationService {
             endsAt: created.rows[0].ends_at,
           };
         }
+      }
+
+      const reportBody = status === "confirmed"
+        ? "گزارش شما پس از بررسی ناظر تأیید شد."
+        : "گزارش شما پس از بررسی ناظر تأیید نشد.";
+      await this.createNotification(
+        client,
+        report.reporter_user_id,
+        `moderation:report:${reportId}:reporter-result`,
+        "moderation.report_result",
+        "نتیجه بررسی گزارش شما",
+        reportBody,
+        { reportId, status },
+      );
+      if (status === "confirmed" && report.target_user_id !== report.reporter_user_id) {
+        await this.createNotification(
+          client,
+          report.target_user_id,
+          `moderation:report:${reportId}:target-result`,
+          "moderation.report_result",
+          "اطلاع‌رسانی درباره بررسی گزارش",
+          "گزارشی درباره یکی از پیام‌های شما بررسی و تأیید شده است.",
+          { reportId, status },
+        );
       }
 
       return {
