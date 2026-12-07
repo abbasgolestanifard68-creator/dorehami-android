@@ -1,8 +1,10 @@
 import {
   Body,
+  Delete,
   Controller,
   Get,
   Param,
+  Patch,
   ParseUUIDPipe,
   Post,
   Req,
@@ -18,13 +20,19 @@ import { CreateGroupConversationDto } from "./dto/create-group-conversation.dto"
 import { SendMessageDto } from "./dto/send-message.dto";
 import { ReportMessageDto } from "./dto/report-message.dto";
 import { MessagingService } from "./messaging.service";
+import { GroupManagementService } from "./group-management.service";
+import { GroupMemberDto } from "./dto/group-member.dto";
+import { RenameGroupDto } from "./dto/rename-group.dto";
 
 @ApiTags("Messaging")
 @ApiBearerAuth()
 @UseGuards(AccessTokenGuard)
 @Controller()
 export class MessagingController {
-  constructor(private readonly messaging: MessagingService) {}
+  constructor(
+    private readonly messaging: MessagingService,
+    private readonly groups: GroupManagementService,
+  ) {}
 
   @Get("conversations")
   listConversations(@Req() request: AuthenticatedRequest) {
@@ -53,6 +61,62 @@ export class MessagingController {
       body.title,
       body.memberUsernames,
     );
+  }
+
+  @Get("conversations/:conversationId/members")
+  listGroupMembers(
+    @Req() request: AuthenticatedRequest,
+    @Param("conversationId", new ParseUUIDPipe()) conversationId: string,
+  ) {
+    return this.groups.listMembers(request.auth!.userId, conversationId);
+  }
+
+  @Post("conversations/:conversationId/members")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  addGroupMember(
+    @Req() request: AuthenticatedRequest,
+    @Param("conversationId", new ParseUUIDPipe()) conversationId: string,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    body: GroupMemberDto,
+  ) {
+    return this.groups.addMember(request.auth!.userId, conversationId, body.username);
+  }
+
+  @Post("conversations/:conversationId/leave")
+  leaveGroup(
+    @Req() request: AuthenticatedRequest,
+    @Param("conversationId", new ParseUUIDPipe()) conversationId: string,
+  ) {
+    return this.groups.leaveGroup(request.auth!.userId, conversationId);
+  }
+
+  @Delete("conversations/:conversationId/members/:username")
+  removeGroupMember(
+    @Req() request: AuthenticatedRequest,
+    @Param("conversationId", new ParseUUIDPipe()) conversationId: string,
+    @Param("username") username: string,
+  ) {
+    return this.groups.removeMember(request.auth!.userId, conversationId, username);
+  }
+
+  @Patch("conversations/:conversationId/title")
+  renameGroup(
+    @Req() request: AuthenticatedRequest,
+    @Param("conversationId", new ParseUUIDPipe()) conversationId: string,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    body: RenameGroupDto,
+  ) {
+    return this.groups.renameGroup(request.auth!.userId, conversationId, body.title);
+  }
+
+  @Post("conversations/:conversationId/transfer-owner")
+  transferGroupOwnership(
+    @Req() request: AuthenticatedRequest,
+    @Param("conversationId", new ParseUUIDPipe()) conversationId: string,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    body: GroupMemberDto,
+  ) {
+    return this.groups.transferOwnership(request.auth!.userId, conversationId, body.username);
   }
 
   @Get("conversations/:conversationId/messages")
