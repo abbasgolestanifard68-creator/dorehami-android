@@ -169,6 +169,9 @@ fun ChatListScreen(
 fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
     BackHandler(onBack=onBack)
     var messages by remember { mutableStateOf<List<Message>>(emptyList()) }
+    var chatLoadError by remember { mutableStateOf<String?>(null) }
+    var loadRetry by remember { mutableStateOf(0) }
+    var sendingBusy by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     val scope=rememberCoroutineScope()
     val listState=rememberLazyListState()
@@ -180,7 +183,11 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
     var actionBusy by remember { mutableStateOf(false) }
     var actionFeedback by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(conversation.id) { messages=repo.messages(conversation.id) }
+    LaunchedEffect(repo,conversation.id,loadRetry) {
+        chatLoadError=null
+        try { messages=repo.messages(conversation.id) }
+        catch(error:Exception) { chatLoadError=error.message ?: "دریافت پیام‌ها ناموفق بود." }
+    }
     LaunchedEffect(messages.size) { if(messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
@@ -218,6 +225,12 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
         if(actionFeedback!=null) {
             Text(actionFeedback!!,modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),color=MaterialTheme.colorScheme.secondary)
         }
+        if(chatLoadError!=null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text(chatLoadError!!,modifier=Modifier.weight(1f),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                TextButton(onClick={loadRetry++}) { Text("تلاش دوباره") }
+            }
+        }
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             state=listState,
@@ -253,15 +266,24 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    enabled=text.isNotBlank(),
+                    enabled=!sendingBusy && text.isNotBlank(),
                     onClick={
                         val value=text.trim()
-                        text=""
-                        scope.launch { messages=messages+repo.send(conversation.id,value) }
+                        scope.launch {
+                            sendingBusy=true
+                            actionFeedback=null
+                            try {
+                                val sent=repo.send(conversation.id,value)
+                                messages=messages+sent
+                                if(text.trim()==value) text=""
+                            } catch(error:Exception) {
+                                actionFeedback=error.message ?: "ارسال پیام ناموفق بود؛ متن پیام حفظ شد."
+                            } finally { sendingBusy=false }
+                        }
                     },
                     shape=RoundedCornerShape(16.dp),
                     contentPadding=PaddingValues(horizontal=16.dp,vertical=14.dp),
-                ) { Text("ارسال") }
+                ) { Text(if(sendingBusy) "در حال ارسال…" else "ارسال") }
             }
         }
     }
