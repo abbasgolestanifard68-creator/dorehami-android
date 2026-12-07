@@ -203,6 +203,26 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       "overturned",
       "Independent review found the reported message did not violate policy",
     );
+    const bobInbox = await moderation.listNotifications(bob.id);
+    assert.equal(bobInbox.notifications.length, 4, "reported account receives three confirmed-report notices and one appeal outcome");
+    assert.equal(bobInbox.unreadCount, 4);
+    assert.ok(bobInbox.notifications.some((notification: { type: string; data: { status: string } }) =>
+      notification.type === "moderation.appeal_result" && notification.data.status === "overturned"));
+    const carolInbox = await moderation.listNotifications(carol.id);
+    assert.equal(carolInbox.notifications.length, 3, "reporter receives one result for each decided report");
+    assert.ok(carolInbox.notifications.every((notification: { type: string }) =>
+      notification.type === "moderation.report_result"));
+    const bobFirstNotificationId = bobInbox.notifications[0].id;
+    await moderation.markNotificationRead(bob.id, bobFirstNotificationId);
+    assert.equal((await moderation.listNotifications(bob.id)).unreadCount, 3);
+    await assert.rejects(
+      () => moderation.markNotificationRead(carol.id, bobFirstNotificationId),
+      (error: unknown) => httpStatus(error) === 404 &&
+        httpCode(error) === "NOTIFICATION_NOT_FOUND",
+    );
+    const marked = await moderation.markAllNotificationsRead(bob.id);
+    assert.equal(marked.markedRead, 3);
+    assert.equal((await moderation.listNotifications(bob.id)).unreadCount, 0);
     assert.equal(appealDecision.appeal.status, "overturned");
     assert.equal(appealDecision.confirmedViolationCount, 2);
     const resolvedAppeals = await moderation.listMyAppeals(bob.id);
