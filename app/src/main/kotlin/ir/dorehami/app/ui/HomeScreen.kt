@@ -39,6 +39,7 @@ fun HomeScreen(
     onRemoveBiometric: () -> Unit,
     onLogout: () -> Unit,
     allowAdminTools: Boolean = true,
+    allowNotifications: Boolean = true,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var open by remember { mutableStateOf<Conversation?>(null) }
@@ -47,6 +48,17 @@ fun HomeScreen(
     var showProfile by remember { mutableStateOf(false) }
     var utilityPage by remember { mutableStateOf<String?>(null) }
     var moderationAdminAvailable by remember { mutableStateOf(false) }
+    var unreadNotificationCount by remember { mutableIntStateOf(0) }
+    var notificationRefreshKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(store, allowNotifications, notificationRefreshKey) {
+        unreadNotificationCount = 0
+        if (allowNotifications) {
+            when (val result = Api.getAuthed("/notifications", store)) {
+                is ApiResult.Ok -> unreadNotificationCount = result.json.optInt("unreadCount").coerceAtLeast(0)
+                is ApiResult.Fail -> unreadNotificationCount = 0
+            }
+        }
+    }
     LaunchedEffect(store, allowAdminTools) {
         moderationAdminAvailable = false
         if (allowAdminTools) {
@@ -88,12 +100,21 @@ fun HomeScreen(
                         onClick = { showProfile = true; utilityPage = null; scope.launch { drawerState.close() } },
                         icon = { Text("👤") },
                     )
-                    NavigationDrawerItem(
-                        label = { Text("اعلان‌ها") },
-                        selected = utilityPage == "اعلان‌ها",
-                        onClick = { utilityPage = "اعلان‌ها"; showProfile = false; scope.launch { drawerState.close() } },
-                        icon = { Text("🔔") },
-                    )
+                    if (allowNotifications) {
+                        NavigationDrawerItem(
+                            label = {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("اعلان‌ها")
+                                    if (unreadNotificationCount > 0) {
+                                        Badge { Text(if (unreadNotificationCount > 99) "۹۹+" else unreadNotificationCount.toString()) }
+                                    }
+                                }
+                            },
+                            selected = utilityPage == "اعلان‌ها",
+                            onClick = { utilityPage = "اعلان‌ها"; showProfile = false; scope.launch { drawerState.close() } },
+                            icon = { Text("🔔") },
+                        )
+                    }
                     NavigationDrawerItem(
                         label = { Text("پشتیبانی") },
                         selected = utilityPage == "پشتیبانی",
@@ -195,7 +216,7 @@ fun HomeScreen(
                         UtilityPlaceholder("دوستان", "رابط و API دوستان آماده‌اند؛ اتصال شبکه پس از HTTPS Staging و موفقیت E2E فعال می‌شود.", "👥")
                     }
                     utilityPage == "مدیریت گزارش‌ها" -> ModerationAdminScreen(store) { utilityPage = null }
-                    utilityPage == "اعلان‌ها" -> NotificationInboxScreen(store) { utilityPage = null }
+                    utilityPage == "اعلان‌ها" -> NotificationInboxScreen(store) { utilityPage = null; notificationRefreshKey++ }
                     utilityPage == "تماس‌ها" -> UtilityPlaceholder("تماس‌ها", "تماس صوتی و تصویری پس از تکمیل signaling، TURN و آزمون شبکه فعال می‌شود.", "📞")
                     utilityPage == "استوری" -> UtilityPlaceholder("استوری", "استوری‌ها فقط برای دوستان/مخاطبان متقابل نمایش داده می‌شوند و پس از ۲۴ ساعت منقضی خواهند شد. اتصال واقعی هنوز آماده نیست.", "⭕")
                     utilityPage == "پشتیبانی" -> UtilityPlaceholder("پشتیبانی", "گفت‌وگوی پشتیبانی و تیکت‌ها پس از اتصال سرویس عملیاتی در این بخش قرار می‌گیرند.", "🎧")
