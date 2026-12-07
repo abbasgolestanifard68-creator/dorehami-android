@@ -233,7 +233,7 @@ export class MessagingService {
   }
 
   async listMessages(userId: string, conversationId: string, beforeMessageId?: string, requestedLimit = 50) {
-    if (beforeMessageId && beforeMessageId.length !== 36) {
+    if (beforeMessageId && !new RegExp("^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", "i").test(beforeMessageId)) {
       throw new BadRequestException({ code: "INVALID_MESSAGE_CURSOR" });
     }
     const limit = Math.min(Math.max(Number.isInteger(requestedLimit) ? requestedLimit : 50, 1), 100);
