@@ -29,6 +29,24 @@ class FakeChatRepository : ChatRepository {
 
     override suspend fun messages(conversationId: String): List<Message> = data[conversationId].orEmpty().toList()
 
+    override suspend fun messagePage(conversationId: String, before: String?, limit: Int): MessagePage {
+        val all = data[conversationId].orEmpty()
+        val end = if (before == null) all.size else {
+            val index = all.indexOfFirst { it.id == before }
+            if (index < 0) throw ChatException("نشانگر صفحه‌بندی معتبر نیست.")
+            index
+        }
+        val start = (end - limit.coerceIn(1, 100)).coerceAtLeast(0)
+        val page = all.subList(start, end).toList()
+        return MessagePage(page, start > 0, if (start > 0) page.firstOrNull()?.id else null)
+    }
+
+    override suspend fun markRead(conversationId: String, messageId: String) {
+        if (data[conversationId].orEmpty().none { it.id == messageId }) {
+            throw ChatException("پیام برای ثبت خوانده‌شدن پیدا نشد.")
+        }
+    }
+
     override suspend fun reportMessage(conversationId: String, messageId: String, reasonKey: String, details: String) {
         if (data[conversationId].orEmpty().none { it.id == messageId && !it.mine }) {
             throw ChatException("پیام برای گزارش در دادهٔ آزمایشی پیدا نشد.")
