@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { createClient } from "redis";
+import { boundedInteger, retryDelaySeconds, toRedisMessage } from "../src/messaging/outbox-policy";
 
 type OutboxRow = {
   id: string;
@@ -20,11 +21,6 @@ const batchSize = boundedInteger(process.env.MESSAGING_OUTBOX_BATCH_SIZE, 25, 1,
 const leaseSeconds = boundedInteger(process.env.MESSAGING_OUTBOX_LEASE_SECONDS, 30, 10, 300);
 const maxAttempts = boundedInteger(process.env.MESSAGING_OUTBOX_MAX_ATTEMPTS, 12, 1, 50);
 const pollMs = boundedInteger(process.env.MESSAGING_OUTBOX_POLL_MS, 1000, 100, 30000);
-
-function boundedInteger(value: string | undefined, fallback: number, min: number, max: number): number {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
-}
 
 async function claimBatch(pool: Pool): Promise<OutboxRow[]> {
   const client: PoolClient = await pool.connect();
@@ -75,7 +71,7 @@ async function markPublished(pool: Pool, row: OutboxRow): Promise<void> {
 
 async function markFailed(pool: Pool, row: OutboxRow): Promise<void> {
   const nextAttempt = row.attempts + 1;
-  const delaySeconds = Math.min(300, 2 ** Math.min(nextAttempt, 8));
+  const delaySeconds = retryDelaySeconds(nextAttempt);
   await pool.query(
     `UPDATE messaging_outbox
      SET attempts = attempts + 1,
@@ -122,16 +118,8 @@ async function main(): Promise<void> {
       for (const row of rows) {
         if (stopping) break;
         try {
-          if (row.event_type !== "message.created" || !row.payload || typeof row.payload !== "object" || Array.isArray(row.payload)) {
-            throw new Error("OUTBOX_PAYLOAD_INVALID");
-          }
-          await redis.publish(channel, JSON.stringify({
-            eventId: row.id,
-            eventType: row.event_type,
-            conversationId: row.conversation_id,
-            messageId: row.message_id,
-            createdAt: row.payload.createdAt,
-          }));
+          const event = toRedisMessage(row);
+          await redis.publish(channel, JSON.stringify(event));
           await markPublished(pool, row);
         } catch {
           await markFailed(pool, row).catch(() => {
