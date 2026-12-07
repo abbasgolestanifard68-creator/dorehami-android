@@ -54,3 +54,28 @@ Production migration execution requires a reviewed change, backup and explicit o
 - The initial owner is assigned only through the explicit `npm run bootstrap:owner` command, requiring a target account UUID and confirmation phrase. Production requires a second explicit approval phrase. The script aborts if an active owner already exists and is never run at application startup.
 - Payment processing is disabled by default. The current `sandbox` adapter is a non-production test double that uses HMAC-signed JSON events and a `sandbox://` checkout reference; it never charges money. `PAYMENTS_MODE=sandbox` requires a 32-character secret and is rejected in Production.
 - The authenticated `POST /v1/map-subscriptions/checkout` route reads price/duration from an enabled server-side plan and requires `Idempotency-Key`. The public `POST /v1/payments/webhooks/sandbox` route verifies the exact raw body, stores an idempotent receipt, confirms the order/payment, writes the sale ledger and activates a one-per-order map entitlement. No plan is seeded or enabled by this migration.
+
+
+## Private and group messaging
+
+- `027_conversations_messages.sql` adds direct/group conversations, membership history and text-only messages. It is additive and is not run automatically at application startup.
+- Authenticated API routes list conversations, create direct conversations, create groups, read message pages of up to 100 items using an opaque message-ID cursor and send text messages. Reads and sends require active membership and an active 18+ account.
+- Direct conversations are unique per unordered account pair; both-direction blocks prevent creating, reading or sending in a private conversation.
+- URLs, domains, email addresses and IPv4 literals are rejected in message text, in line with the no-links product rule.
+- The server derives the verified sender flag from an active `owner` role assignment. Client payloads cannot set or override it.
+- `028_message_sending_restrictions.sql` adds the dedicated moderator role/capabilities and auditable, time-bounded messaging restrictions. Only active owner/moderator assignments can create or lift restrictions.
+- `029_message_moderation_reports.sql` adds user-submitted reports and immutable, reasoned decisions. Reports alone never punish an account; only distinct messages with confirmed decisions count toward the three-violation threshold.
+- `030_message_moderation_appeals.sql` adds one appeal per confirmed report. Only the reported account can appeal. An independent active owner/moderator (not the original decision maker) must decide with a reason.
+- An overturned report is excluded from the confirmed-violation count. If the count falls below three, active restrictions created by the threshold workflow are automatically lifted and audited. Manual restrictions without a source report are not automatically lifted.
+- This remains a text-only foundation. Media/voice and realtime transport remain separate follow-up work. Migrations 032–034 now provide group administration, durable outbox events, per-member read cursors and cursor-paged history.
+- `034_conversation_read_receipts.sql` adds a monotonic per-member read cursor tied by composite foreign keys to an active conversation membership and a message in that same conversation. Unread counts are computed from messages newer than the member's cursor; a sender's message is marked read only after every other active member has advanced past it.
+- Message history uses a stable `(created_at, id)` cursor, with validated page sizes from 1 to 100. A cursor must identify a message in the same conversation; no arbitrary offset pagination is used.
+- No migration has been applied to a live database, no chat feature flag has been enabled, and no Production deployment has occurred.
+
+
+## Group management and realtime outbox
+
+- 032_group_membership_audit.sql adds a transactional audit trail for member additions/removals, member exits, group title changes and ownership transfers. Group management is owner/admin gated; only the owner can transfer ownership. The owner must transfer ownership before leaving; group capacity is 100 active members.
+- 033_messaging_outbox.sql adds an identifier-only transactional outbox and a database trigger for message-created events. The outbox row commits with the message. PostgreSQL NOTIFY is a wake-up hint only; no worker, WebSocket gateway, push delivery or external fan-out is enabled by this migration.
+- Group administration routes require active authenticated membership. Removed/left users lose access through the existing membership checks. Audit events are written in the same transaction as the membership mutation.
+- Apply migrations 032, 033 and 034 only to disposable/test databases first. No live database migration is authorized by this branch.

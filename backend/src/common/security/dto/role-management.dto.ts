@@ -4,8 +4,8 @@ export class AssignManagedRoleDto {
   @IsUUID()
   userId!: string;
 
-  @IsIn(["finance_manager", "acquisition_manager"])
-  roleKey!: "finance_manager" | "acquisition_manager";
+  @IsIn(["finance_manager", "acquisition_manager", "moderator"])
+  roleKey!: "finance_manager" | "acquisition_manager" | "moderator";
 
   @IsString()
   @Length(5, 240)

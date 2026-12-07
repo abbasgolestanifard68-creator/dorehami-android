@@ -5,7 +5,7 @@ import {
 } from "@nestjs/common";
 import { DatabaseService } from "../../modules/database/database.service";
 
-export type ManagedRoleKey = "finance_manager" | "acquisition_manager";
+export type ManagedRoleKey = "finance_manager" | "acquisition_manager" | "moderator";
 
 type AssignmentRow = {
   id: string;

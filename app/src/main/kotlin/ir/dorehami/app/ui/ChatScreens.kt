@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -19,6 +20,7 @@ import ir.dorehami.app.chat.ChatRepository
 import ir.dorehami.app.chat.Conversation
 import ir.dorehami.app.chat.ConversationKind
 import ir.dorehami.app.chat.Message
+import ir.dorehami.app.chat.ModerationReport
 import ir.dorehami.app.chat.MessageStatus
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -154,6 +156,23 @@ fun ChatListScreen(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Text(formatTime(conversation.timeMillis),style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                if(conversation.unread > 0) {
+                                    Spacer(Modifier.width(7.dp))
+                                    Surface(
+                                        shape=CircleShape,
+                                        color=MaterialTheme.colorScheme.primary,
+                                        contentColor=MaterialTheme.colorScheme.onPrimary,
+                                        modifier=Modifier.defaultMinSize(minWidth=22.dp,minHeight=22.dp),
+                                    ) {
+                                        Box(contentAlignment=Alignment.Center,modifier=Modifier.padding(horizontal=5.dp,vertical=2.dp)) {
+                                            Text(
+                                                if(conversation.unread > 99) "99+" else conversation.unread.toString(),
+                                                style=MaterialTheme.typography.labelSmall,
+                                                fontWeight=FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -167,12 +186,41 @@ fun ChatListScreen(
 fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
     BackHandler(onBack=onBack)
     var messages by remember { mutableStateOf<List<Message>>(emptyList()) }
+    var chatLoadError by remember { mutableStateOf<String?>(null) }
+    var loadRetry by remember { mutableStateOf(0) }
+    var sendingBusy by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     val scope=rememberCoroutineScope()
     val listState=rememberLazyListState()
+    var reportTarget by remember { mutableStateOf<Message?>(null) }
+    var reportDetails by remember { mutableStateOf("") }
+    var appealReports by remember { mutableStateOf<List<ModerationReport>?>(null) }
+    var selectedAppeal by remember { mutableStateOf<ModerationReport?>(null) }
+    var appealReason by remember { mutableStateOf("") }
+    var actionBusy by remember { mutableStateOf(false) }
+    var actionFeedback by remember { mutableStateOf<String?>(null) }
+    var showGroupManagement by remember { mutableStateOf(false) }
+    var nextMessageCursor by remember { mutableStateOf<String?>(null) }
+    var hasOlderMessages by remember { mutableStateOf(false) }
+    var loadingOlderMessages by remember { mutableStateOf(false) }
 
-    LaunchedEffect(conversation.id) { messages=repo.messages(conversation.id) }
-    LaunchedEffect(messages.size) { if(messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
+    LaunchedEffect(repo,conversation.id,loadRetry) {
+        chatLoadError=null
+        nextMessageCursor=null
+        hasOlderMessages=false
+        try {
+            val page=repo.messagePage(conversation.id, null, 50)
+            messages=page.messages
+            nextMessageCursor=page.nextCursor
+            hasOlderMessages=page.hasMore
+            page.messages.lastOrNull()?.let { latest ->
+                try { repo.markRead(conversation.id, latest.id) } catch (_: Exception) { }
+            }
+        } catch(error:Exception) {
+            chatLoadError=error.message ?: "دریافت پیام‌ها ناموفق بود."
+        }
+    }
+    LaunchedEffect(messages.lastOrNull()?.id) { if(messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex + if(hasOlderMessages) 1 else 0) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp) {
@@ -191,6 +239,31 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                     Text(conversation.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                     Text(if(conversation.kind==ConversationKind.GROUP) "گروه" else "چت خصوصی",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Spacer(Modifier.weight(1f))
+                if (conversation.kind == ConversationKind.GROUP) {
+                    TextButton(enabled=!actionBusy,onClick={showGroupManagement=true}) { Text("اعضای گروه") }
+                }
+                TextButton(
+                    enabled=!actionBusy,
+                    onClick={
+                        scope.launch {
+                            actionBusy=true
+                            actionFeedback=null
+                            try { appealReports=repo.reportsAgainstMe() }
+                            catch(error:Exception) { actionFeedback=error.message ?: "دریافت وضعیت اعتراض‌ها ناموفق بود." }
+                            finally { actionBusy=false }
+                        }
+                    },
+                ) { Text("اعتراض‌ها") }
+            }
+        }
+        if(actionFeedback!=null) {
+            Text(actionFeedback!!,modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),color=MaterialTheme.colorScheme.secondary)
+        }
+        if(chatLoadError!=null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text(chatLoadError!!,modifier=Modifier.weight(1f),color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall)
+                TextButton(onClick={loadRetry++}) { Text("تلاش دوباره") }
             }
         }
         LazyColumn(
@@ -199,6 +272,28 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
             contentPadding=PaddingValues(horizontal=14.dp,vertical=16.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp),
         ) {
+            if(hasOlderMessages) {
+                item(key="load_older_messages") {
+                    TextButton(
+                        enabled=!loadingOlderMessages && nextMessageCursor!=null,
+                        onClick={
+                            val cursor=nextMessageCursor
+                            if(cursor!=null) scope.launch {
+                                loadingOlderMessages=true
+                                try {
+                                    val older=repo.messagePage(conversation.id,cursor,50)
+                                    messages=older.messages+messages
+                                    nextMessageCursor=older.nextCursor
+                                    hasOlderMessages=older.hasMore
+                                } catch(error:Exception) {
+                                    chatLoadError=error.message ?: "بارگذاری پیام‌های قدیمی‌تر ناموفق بود."
+                                } finally { loadingOlderMessages=false }
+                            }
+                        },
+                        modifier=Modifier.fillMaxWidth(),
+                    ) { Text(if(loadingOlderMessages) "در حال دریافت…" else "نمایش پیام‌های قدیمی‌تر") }
+                }
+            }
             if(messages.isEmpty()) {
                 item {
                     Box(Modifier.fillParentMaxSize(),contentAlignment=Alignment.Center) {
@@ -210,7 +305,9 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                         }
                     }
                 }
-            } else items(messages,key={it.id}) { MessageBubble(it) }
+            } else items(messages,key={it.id}) {
+                MessageBubble(it, onReport={ if(!it.mine) { reportTarget=it; reportDetails="" } })
+            }
         }
         Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=3.dp) {
             Row(
@@ -226,22 +323,158 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    enabled=text.isNotBlank(),
+                    enabled=!sendingBusy && text.isNotBlank(),
                     onClick={
                         val value=text.trim()
-                        text=""
-                        scope.launch { messages=messages+repo.send(conversation.id,value) }
+                        scope.launch {
+                            sendingBusy=true
+                            actionFeedback=null
+                            try {
+                                val sent=repo.send(conversation.id,value)
+                                messages=messages+sent
+                                if(text.trim()==value) text=""
+                            } catch(error:Exception) {
+                                actionFeedback=error.message ?: "ارسال پیام ناموفق بود؛ متن پیام حفظ شد."
+                            } finally { sendingBusy=false }
+                        }
                     },
                     shape=RoundedCornerShape(16.dp),
                     contentPadding=PaddingValues(horizontal=16.dp,vertical=14.dp),
-                ) { Text("ارسال") }
+                ) { Text(if(sendingBusy) "در حال ارسال…" else "ارسال") }
             }
         }
+    }
+
+    if(appealReports!=null) {
+        AlertDialog(
+            onDismissRequest={appealReports=null},
+            title={Text("گزارش‌های تأییدشده علیه حساب شما")},
+            text={
+                Column {
+                    val reports=appealReports.orEmpty()
+                    if(reports.isEmpty()) Text("گزارش تأییدشده‌ای برای اعتراض وجود ندارد.")
+                    reports.forEach { report ->
+                        Column(Modifier.fillMaxWidth().padding(vertical=6.dp)) {
+                            Text(report.messageText,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold)
+                            Text("دلیل تصمیم: "+report.decisionReason,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            when(report.appealStatus) {
+                                null -> TextButton(
+                                    enabled=!actionBusy,
+                                    onClick={ selectedAppeal=report; appealReason=""; appealReports=null },
+                                ) { Text("ثبت اعتراض") }
+                                "pending" -> Text("اعتراض در انتظار بررسی است.",color=MaterialTheme.colorScheme.secondary)
+                                "upheld" -> Text("اعتراض پذیرفته نشد: "+(report.appealDecisionReason ?: "تصمیم نهایی ثبت شده است."))
+                                "overturned" -> Text("تصمیم قبلی لغو شده است: "+(report.appealDecisionReason ?: ""))
+                                else -> Text("وضعیت اعتراض: "+report.appealStatus)
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                }
+            },
+            confirmButton={ TextButton(onClick={appealReports=null}) { Text("بستن") } },
+        )
+    }
+
+    if(selectedAppeal!=null) {
+        AlertDialog(
+            onDismissRequest={ if(!actionBusy) selectedAppeal=null },
+            title={Text("ثبت درخواست بازبینی مستقل")},
+            text={
+                Column {
+                    Text(selectedAppeal!!.messageText,style=MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value=appealReason,
+                        onValueChange={appealReason=it.take(1000)},
+                        label={Text("دلیل اعتراض")},
+                        placeholder={Text("حداقل ۱۰ نویسه توضیح دهید")},
+                        minLines=3,
+                        maxLines=5,
+                    )
+                }
+            },
+            confirmButton={
+                TextButton(
+                    enabled=!actionBusy && appealReason.trim().length in 10..1000,
+                    onClick={
+                        val reportId=selectedAppeal!!.reportId
+                        val reason=appealReason.trim()
+                        scope.launch {
+                            actionBusy=true
+                            try {
+                                repo.submitAppeal(reportId,reason)
+                                actionFeedback="اعتراض ثبت شد و برای بررسی مستقل ارسال شد."
+                                appealReports=repo.reportsAgainstMe()
+                            } catch(error:Exception) {
+                                actionFeedback=error.message ?: "ثبت اعتراض ناموفق بود."
+                            } finally {
+                                actionBusy=false
+                                selectedAppeal=null
+                            }
+                        }
+                    },
+                ) { Text(if(actionBusy) "در حال ثبت…" else "ارسال اعتراض") }
+            },
+            dismissButton={TextButton(enabled=!actionBusy,onClick={selectedAppeal=null}) { Text("انصراف") }},
+        )
+    }
+
+    if(reportTarget!=null) {
+        AlertDialog(
+            onDismissRequest={ if(!actionBusy) reportTarget=null },
+            title={Text("گزارش پیام")},
+            text={
+                Column {
+                    Text(reportTarget!!.text,style=MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value=reportDetails,
+                        onValueChange={reportDetails=it.take(1000)},
+                        label={Text("دلیل گزارش")},
+                        placeholder={Text("توضیح دهید چه موردی را گزارش می‌کنید")},
+                        minLines=2,
+                        maxLines=4,
+                    )
+                }
+            },
+            confirmButton={
+                TextButton(
+                    enabled=!actionBusy && reportDetails.trim().isNotEmpty(),
+                    onClick={
+                        val target=reportTarget!!
+                        val details=reportDetails.trim()
+                        scope.launch {
+                            actionBusy=true
+                            try {
+                                repo.reportMessage(conversation.id,target.id,"other",details)
+                                actionFeedback="گزارش شما برای بررسی ثبت شد."
+                            } catch(error:Exception) {
+                                actionFeedback=error.message ?: "ثبت گزارش ناموفق بود."
+                            } finally {
+                                actionBusy=false
+                                reportTarget=null
+                            }
+                        }
+                    },
+                ) { Text(if(actionBusy) "در حال ثبت…" else "ثبت گزارش") }
+            },
+            dismissButton={TextButton(enabled=!actionBusy,onClick={reportTarget=null}) { Text("انصراف") }},
+        )
+    }
+
+    if (showGroupManagement && conversation.kind == ConversationKind.GROUP) {
+        GroupManagementDialog(
+            repo = repo,
+            conversation = conversation,
+            onDismiss = { showGroupManagement = false },
+            onLeft = { showGroupManagement = false; onBack() },
+        )
     }
 }
 
 @Composable
-private fun MessageBubble(message:Message) {
+private fun MessageBubble(message:Message,onReport:()->Unit) {
     val scheme=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(),horizontalArrangement=if(message.mine) Arrangement.Start else Arrangement.End) {
         Surface(
@@ -251,12 +484,48 @@ private fun MessageBubble(message:Message) {
             modifier=Modifier.widthIn(max=280.dp),
         ) {
             Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(
+                        message.senderUsername.ifBlank { if (message.mine) "شما" else "کاربر" },
+                        style=MaterialTheme.typography.labelSmall,
+                        fontWeight=FontWeight.SemiBold,
+                    )
+                    if (message.senderIsVerified) {
+                        Spacer(Modifier.width(5.dp))
+                        Surface(
+                            shape=CircleShape,
+                            color=Color(0xFF1688E8),
+                            modifier=Modifier.size(15.dp),
+                        ) {
+                            Box(contentAlignment=Alignment.Center) {
+                                Text("✓", color=Color.White, style=MaterialTheme.typography.labelSmall, fontWeight=FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
                 Text(message.text)
-                Text(
-                    formatTime(message.timeMillis)+(if(message.mine) " "+statusMark(message.status) else ""),
-                    style=MaterialTheme.typography.labelSmall,
+                if(!message.mine) {
+                    TextButton(onClick=onReport,contentPadding=PaddingValues(horizontal=4.dp,vertical=0.dp)) {
+                        Text("گزارش پیام",style=MaterialTheme.typography.labelSmall)
+                    }
+                }
+                Row(
                     modifier=Modifier.align(Alignment.End),
-                )
+                    verticalAlignment=Alignment.CenterVertically,
+                ) {
+                    Text(
+                        formatTime(message.timeMillis),
+                        style=MaterialTheme.typography.labelSmall,
+                    )
+                    if(message.mine) {
+                        Text(
+                            " "+statusMark(message.status),
+                            style=MaterialTheme.typography.labelSmall,
+                            color=if(message.status==MessageStatus.READ) Color(0xFF64B5F6) else LocalContentColor.current,
+                        )
+                    }
+                }
             }
         }
     }
