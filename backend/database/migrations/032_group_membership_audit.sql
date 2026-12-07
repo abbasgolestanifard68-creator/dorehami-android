@@ -11,3 +11,7 @@ CREATE TABLE IF NOT EXISTS group_membership_events (
 CREATE INDEX IF NOT EXISTS idx_group_membership_events_conversation ON group_membership_events (conversation_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_group_membership_events_actor ON group_membership_events (actor_user_id, created_at DESC);
 COMMENT ON TABLE group_membership_events IS 'Append-only audit trail for group membership and ownership changes; events share the membership transaction.';
+-- A group can have only one active owner at a time.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_conversation_active_group_owner
+  ON conversation_members (conversation_id)
+  WHERE member_role = 'owner' AND left_at IS NULL;
