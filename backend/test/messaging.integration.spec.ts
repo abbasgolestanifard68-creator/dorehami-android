@@ -252,6 +252,7 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       await pool.query("DELETE FROM message_moderation_reports WHERE reporter_user_id = ANY($1::uuid[]) OR target_user_id = ANY($1::uuid[])", [userIds]);
     }
     if (conversationIds.length) {
+      await pool.query("DELETE FROM messaging_outbox WHERE conversation_id = ANY($1::uuid[])", [conversationIds]);
       await pool.query("DELETE FROM conversation_members WHERE conversation_id = ANY($1::uuid[])", [conversationIds]);
       await pool.query("DELETE FROM messages WHERE conversation_id = ANY($1::uuid[])", [conversationIds]);
       await pool.query("DELETE FROM conversations WHERE id = ANY($1::uuid[])", [conversationIds]);
