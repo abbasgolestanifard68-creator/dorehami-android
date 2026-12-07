@@ -13,6 +13,9 @@ All routes require an active bearer access token. The server derives the user ID
 - `POST /v1/conversations/groups` — create a group using `{ "title": "...", "memberUsernames": ["..."] }`. The creator is automatically the group owner; up to 99 additional usernames are accepted.
 - `GET /v1/conversations/:conversationId/messages` — read the latest 100 messages; membership is checked on the server.
 - `POST /v1/conversations/:conversationId/messages` — send `{ "text": "..." }`; membership and account eligibility are checked server-side.
+- `GET /v1/notifications` — list the authenticated account's latest 50 in-app notifications and unread count.
+- `POST /v1/notifications/:notificationId/read` — mark one notification as read; notifications belonging to another account are indistinguishable from missing IDs.
+- `POST /v1/notifications/read-all` — mark all notifications belonging to the authenticated account as read.
 
 ## Message response fields
 
@@ -30,13 +33,22 @@ All routes require an active bearer access token. The server derives the user ID
 - Global and endpoint-specific throttling applies.
 - SQL uses parameterized queries; membership and verification are derived server-side.
 
+## Durable moderation notifications
+
+- Migration `031_user_notifications.sql` creates a durable per-account inbox with an idempotency key, typed payload, creation timestamp and read timestamp.
+- Report decisions create a notification for the reporter. Confirmed reports also notify the affected account without disclosing the reporter's identity.
+- Appeal decisions notify the appellant with the final outcome.
+- Notification inserts occur inside the same database transaction as the moderation decision, so a failed decision cannot leave a misleading notification.
+- Inbox reads and read-state mutations are scoped to the authenticated account. The API does not expose a caller-supplied user ID.
+- This is in-app persistence only; no external push provider, device token, or background delivery is configured.
+
 ## Explicitly not included yet
 
 - The Android feature flag remains `Config.USE_FAKE_CHAT = true`; the app does not call the live API by default.
 - Moderation-confirmed temporary sending restrictions are not yet wired into this new send path. Do not enable this API for real users until moderation enforcement is integrated.
 - No profanity/insult classifier or moderator decision workflow is added here.
 - No image, voice, file or video messages; no attachment storage or retention behavior is changed.
-- No realtime transport, push notifications, delivery/read receipts, typing indicators or cursor pagination.
+- No realtime transport, external push notifications, delivery/read receipts, typing indicators or cursor pagination.
 - Group administration, invitations, membership removal/leave and group role permissions remain future work.
 - No database migration has been applied to a live environment and no Staging/Production deployment has occurred.
 
@@ -44,7 +56,7 @@ All routes require an active bearer access token. The server derives the user ID
 
 1. Integrate the existing moderation decision/restriction policy before any live send path is enabled.
 2. Add API integration tests for direct/group creation, member-only reads, blocks, 18+ eligibility, no-link policy and owner badge anti-spoofing/revocation.
-3. Complete group administration and cursor pagination.
+3. Add Android notification inbox UI and unread badge; then complete group administration and cursor pagination.
 4. Connect Android create/open flows and error handling.
 5. Run full Android/backend CI and end-to-end tests against a disposable Staging environment.
 6. Only then consider switching the feature flag, with explicit deployment approval.
