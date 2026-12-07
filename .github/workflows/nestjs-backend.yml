@@ -103,7 +103,8 @@ jobs:
               'messages',
               'user_message_restrictions',
               'message_moderation_reports',
-              'message_moderation_appeals'
+              'message_moderation_appeals',
+              'user_notifications'
             ]) AS expected(table_name)
             WHERE to_regclass('public.' || table_name) IS NULL;
 
@@ -144,8 +145,11 @@ jobs:
             ) OR NOT EXISTS (
               SELECT 1 FROM schema_migrations
               WHERE name = '030_message_moderation_appeals.sql'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM schema_migrations
+              WHERE name = '031_user_notifications.sql'
             ) THEN
-              RAISE EXCEPTION 'Finance, RBAC, payment, messaging, moderation and appeal migrations were not all recorded as applied';
+              RAISE EXCEPTION 'Finance, RBAC, payment, messaging, moderation, appeal and notification migrations were not all recorded as applied';
             END IF;
 
             IF NOT EXISTS (SELECT 1 FROM role_capabilities WHERE role_key = 'finance_manager' AND capability_key = 'finance.reports.generate_all') THEN
