@@ -46,8 +46,8 @@ All routes require an active bearer access token. The server derives the user ID
 ## Explicitly not included yet
 
 - The Android feature flag remains `Config.USE_FAKE_CHAT = true`; the app does not call the live API by default.
-- Moderation-confirmed temporary sending restrictions are not yet wired into this new send path. Do not enable this API for real users until moderation enforcement is integrated.
-- No profanity/insult classifier or moderator decision workflow is added here.
+- The send service checks active, time-bounded moderation restrictions before accepting a message. The report/decision/appeal workflow and restriction lifecycle are implemented; end-to-end staging verification remains a release gate.
+- No automated profanity/insult classifier is enabled; policy decisions remain an auditable moderator workflow.
 - No image, voice, file or video messages; no attachment storage or retention behavior is changed.
 - No realtime transport, external push notifications, typing indicators or presence service.
 - Group administration is implemented in the feature branch; invitations and invitation links remain future work.
@@ -57,7 +57,7 @@ All routes require an active bearer access token. The server derives the user ID
 
 1. Integrate the existing moderation decision/restriction policy before any live send path is enabled.
 2. Add API integration tests for direct/group creation, member-only reads, blocks, 18+ eligibility, no-link policy and owner badge anti-spoofing/revocation.
-3. Complete Android notification inbox and message pagination/read-receipt CI verification.
+3. Complete Android notification inbox, group administration, pagination and read-receipt CI verification.
 4. Connect Android create/open flows and error handling against a disposable Staging environment.
 5. Run full Android/backend CI and end-to-end tests against a disposable Staging environment.
 6. Only then consider switching the feature flag, with explicit deployment approval.
