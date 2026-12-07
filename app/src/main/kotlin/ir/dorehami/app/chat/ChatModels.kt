@@ -35,6 +35,12 @@ data class ModerationAppeal(
     val decisionReason: String = "",
 )
 
+data class MessagePage(
+    val messages: List<Message>,
+    val hasMore: Boolean,
+    val nextCursor: String?,
+)
+
 data class Message(
     val id: String,
     val conversationId: String,
@@ -53,6 +59,8 @@ class ChatException(message: String) : Exception(message)
 interface ChatRepository {
     suspend fun conversations(): List<Conversation>
     suspend fun messages(conversationId: String): List<Message>
+    suspend fun messagePage(conversationId: String, before: String? = null, limit: Int = 50): MessagePage
+    suspend fun markRead(conversationId: String, messageId: String)
     suspend fun send(conversationId: String, text: String): Message
     suspend fun reportMessage(conversationId: String, messageId: String, reasonKey: String, details: String)
     suspend fun reportsAgainstMe(): List<ModerationReport>
