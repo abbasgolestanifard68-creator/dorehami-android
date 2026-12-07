@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Get,
-  Get,
   Param,
   ParseUUIDPipe,
   Post,
