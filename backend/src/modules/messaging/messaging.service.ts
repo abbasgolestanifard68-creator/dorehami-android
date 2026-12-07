@@ -66,7 +66,20 @@ export class MessagingService {
            END AS title,
            COALESCE(latest.body, '') AS "lastMessage",
            COALESCE((EXTRACT(EPOCH FROM latest.created_at) * 1000)::bigint, 0) AS "lastMessageAt",
-           0::int AS unread
+           COALESCE((
+             SELECT count(*)::int
+             FROM messages unread_message
+             LEFT JOIN conversation_read_receipts receipt
+               ON receipt.conversation_id = c.id
+              AND receipt.user_id = mine.user_id
+             WHERE unread_message.conversation_id = c.id
+               AND unread_message.sender_user_id <> mine.user_id
+               AND (
+                 receipt.last_read_at IS NULL
+                 OR (unread_message.created_at, unread_message.id) >
+                    (receipt.last_read_at, receipt.last_read_message_id)
+               )
+           ), 0)::int AS unread
          FROM conversation_members mine
          JOIN conversations c ON c.id = mine.conversation_id
          LEFT JOIN conversation_members other_member
