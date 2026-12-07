@@ -7,6 +7,7 @@ import {
   Patch,
   ParseUUIDPipe,
   Post,
+  Query,
   Req,
   UseGuards,
   ValidationPipe,
@@ -23,6 +24,8 @@ import { MessagingService } from "./messaging.service";
 import { GroupManagementService } from "./group-management.service";
 import { GroupMemberDto } from "./dto/group-member.dto";
 import { RenameGroupDto } from "./dto/rename-group.dto";
+import { MessagePageQueryDto } from "./dto/message-page-query.dto";
+import { MarkConversationReadDto } from "./dto/mark-conversation-read.dto";
 
 @ApiTags("Messaging")
 @ApiBearerAuth()
@@ -123,8 +126,21 @@ export class MessagingController {
   listMessages(
     @Req() request: AuthenticatedRequest,
     @Param("conversationId", new ParseUUIDPipe()) conversationId: string,
+    @Query(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    query: MessagePageQueryDto,
   ) {
-    return this.messaging.listMessages(request.auth!.userId, conversationId);
+    return this.messaging.listMessages(request.auth!.userId, conversationId, query.before, query.limit);
+  }
+
+  @Post("conversations/:conversationId/read")
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  markConversationRead(
+    @Req() request: AuthenticatedRequest,
+    @Param("conversationId", new ParseUUIDPipe()) conversationId: string,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    body: MarkConversationReadDto,
+  ) {
+    return this.messaging.markConversationRead(request.auth!.userId, conversationId, body.messageId);
   }
 
   @Post("conversations/:conversationId/messages/:messageId/report")
