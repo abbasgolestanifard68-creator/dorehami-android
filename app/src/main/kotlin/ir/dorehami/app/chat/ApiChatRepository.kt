@@ -88,6 +88,34 @@ class ApiChatRepository(private val store: SessionStore) : ChatRepository {
         )
     }
 
+    override suspend fun groupMembers(conversationId: String): List<GroupMember> {
+        val arr = ok(Api.getAuthed("/conversations/$conversationId/members", store)).optJSONArray("members") ?: JSONArray()
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            GroupMember(o.optString("username"), o.optString("role"), o.optLong("joinedAt"))
+        }
+    }
+
+    override suspend fun addGroupMember(conversationId: String, username: String) {
+        ok(Api.postAuthed("/conversations/$conversationId/members", JSONObject().put("username", username), store))
+    }
+
+    override suspend fun removeGroupMember(conversationId: String, username: String) {
+        ok(Api.deleteAuthed("/conversations/$conversationId/members/${username}", store))
+    }
+
+    override suspend fun leaveGroup(conversationId: String) {
+        ok(Api.postAuthed("/conversations/$conversationId/leave", JSONObject(), store))
+    }
+
+    override suspend fun renameGroup(conversationId: String, title: String) {
+        ok(Api.patchAuthed("/conversations/$conversationId/title", JSONObject().put("title", title), store))
+    }
+
+    override suspend fun transferGroupOwnership(conversationId: String, username: String) {
+        ok(Api.postAuthed("/conversations/$conversationId/transfer-owner", JSONObject().put("username", username), store))
+    }
+
     private fun ok(r: ApiResult): JSONObject = when (r) {
         is ApiResult.Ok -> r.json
         is ApiResult.Fail -> throw ChatException(r.message)
