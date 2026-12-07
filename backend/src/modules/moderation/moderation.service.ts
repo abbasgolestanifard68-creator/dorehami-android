@@ -234,7 +234,7 @@ export class ModerationService {
 
   async decideAppeal(actorUserId: string, appealId: string, status: "upheld" | "overturned", decisionReason: string) {
     return this.database.transaction(async (client) => {
-      const selected = await client.query<{ id: string; report_id: string; target_user_id: string; original_decider_user_id: string; status: "pending" | "upheld" | "overturned" }>(
+      const selected = await client.query<{ id: string; report_id: string; target_user_id: string; appellant_user_id: string; original_decider_user_id: string; status: "pending" | "upheld" | "overturned" }>(
         `SELECT a.id, a.report_id, r.target_user_id, a.appellant_user_id, r.decided_by_user_id AS original_decider_user_id, a.status
          FROM message_moderation_appeals a JOIN message_moderation_reports r ON r.id = a.report_id
          WHERE a.id = $1::uuid FOR UPDATE OF a, r`,
@@ -299,9 +299,10 @@ export class ModerationService {
       const selected = await client.query<{
         id: string;
         target_user_id: string;
+        reporter_user_id: string;
         status: ModerationReportStatus;
       }>(
-        `SELECT id, target_user_id, status
+        `SELECT id, target_user_id, reporter_user_id, status
          FROM message_moderation_reports
          WHERE id = $1::uuid
          FOR UPDATE`,
