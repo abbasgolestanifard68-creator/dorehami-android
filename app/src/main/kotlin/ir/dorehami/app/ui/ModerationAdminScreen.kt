@@ -42,7 +42,7 @@ fun ModerationAdminScreen(store: SessionStore, onBack: () -> Unit) {
     var selected by remember { mutableStateOf<AdminModerationItem?>(null) }
     var selectedDecision by remember { mutableStateOf("") }
     var decisionReason by remember { mutableStateOf("") }
-    var restrictionMinutes by remember { mutableStateOf("60") }
+    var restrictionMinutes by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
     fun parseItems(array: JSONArray?, appeal: Boolean): List<AdminModerationItem> {
@@ -144,7 +144,7 @@ fun ModerationAdminScreen(store: SessionStore, onBack: () -> Unit) {
                                             selected = item
                                             selectedDecision = if (showingAppeals) "overturned" else "confirmed"
                                             decisionReason = ""
-                                            restrictionMinutes = "60"
+                                            restrictionMinutes = ""
                                         }) { Text(if (showingAppeals) "لغو تصمیم قبلی" else "تأیید تخلف") }
                                         TextButton(onClick = {
                                             selected = item
@@ -193,7 +193,7 @@ fun ModerationAdminScreen(store: SessionStore, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(
                     enabled = !busy && decisionReason.trim().length in 5..240 &&
-                        (appealMode || selectedDecision != "confirmed" || (restrictionMinutes.toIntOrNull() ?: 0) in 1..43200),
+                        (appealMode || selectedDecision != "confirmed" || restrictionMinutes.isBlank() || (restrictionMinutes.toIntOrNull() ?: 0) in 1..43200),
                     onClick = {
                         val item = selected!!
                         val reason = decisionReason.trim()
@@ -205,7 +205,7 @@ fun ModerationAdminScreen(store: SessionStore, onBack: () -> Unit) {
                                 val path = if (appealMode) {
                                     "/admin/moderation/reports/appeals/${item.id}/decision"
                                 } else {
-                                    if (selectedDecision == "confirmed") body.put("restrictionDurationMinutes", restrictionMinutes.toInt())
+                                    if (selectedDecision == "confirmed" && restrictionMinutes.isNotBlank()) body.put("restrictionDurationMinutes", restrictionMinutes.toInt())
                                     "/admin/moderation/reports/${item.id}/decision"
                                 }
                                 moderationJson(Api.postAuthed(path, body, store))
