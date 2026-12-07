@@ -510,11 +510,22 @@ private fun MessageBubble(message:Message,onReport:()->Unit) {
                         Text("گزارش پیام",style=MaterialTheme.typography.labelSmall)
                     }
                 }
-                Text(
-                    formatTime(message.timeMillis)+(if(message.mine) " "+statusMark(message.status) else ""),
-                    style=MaterialTheme.typography.labelSmall,
+                Row(
                     modifier=Modifier.align(Alignment.End),
-                )
+                    verticalAlignment=Alignment.CenterVertically,
+                ) {
+                    Text(
+                        formatTime(message.timeMillis),
+                        style=MaterialTheme.typography.labelSmall,
+                    )
+                    if(message.mine) {
+                        Text(
+                            " "+statusMark(message.status),
+                            style=MaterialTheme.typography.labelSmall,
+                            color=if(message.status==MessageStatus.READ) Color(0xFF64B5F6) else LocalContentColor.current,
+                        )
+                    }
+                }
             }
         }
     }
