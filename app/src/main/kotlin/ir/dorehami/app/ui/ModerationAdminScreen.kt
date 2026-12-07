@@ -142,12 +142,14 @@ fun ModerationAdminScreen(store: SessionStore, onBack: () -> Unit) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         TextButton(onClick = {
                                             selected = item
+                                            error = null
                                             selectedDecision = if (showingAppeals) "overturned" else "confirmed"
                                             decisionReason = ""
                                             restrictionMinutes = ""
                                         }) { Text(if (showingAppeals) "لغو تصمیم قبلی" else "تأیید تخلف") }
                                         TextButton(onClick = {
                                             selected = item
+                                            error = null
                                             selectedDecision = if (showingAppeals) "upheld" else "rejected"
                                             decisionReason = ""
                                             restrictionMinutes = "60"
@@ -169,6 +171,10 @@ fun ModerationAdminScreen(store: SessionStore, onBack: () -> Unit) {
             title = { Text(if (appealMode) "ثبت نتیجه اعتراض" else "ثبت نتیجه گزارش") },
             text = {
                 Column {
+                    if (error != null) {
+                        Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(6.dp))
+                    }
                     Text(selected!!.message, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
