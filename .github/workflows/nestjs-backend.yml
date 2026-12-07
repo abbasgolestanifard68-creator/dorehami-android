@@ -156,8 +156,11 @@ jobs:
             ) OR NOT EXISTS (
               SELECT 1 FROM schema_migrations
               WHERE name = '033_messaging_outbox.sql'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM schema_migrations
+              WHERE name = '034_conversation_read_receipts.sql'
             ) THEN
-              RAISE EXCEPTION 'Finance, RBAC, payment, messaging, moderation, appeal, notification, group and outbox migrations were not all recorded as applied';
+              RAISE EXCEPTION 'Finance, RBAC, payment, messaging, moderation, appeal, notification, group, outbox and read receipt migrations were not all recorded as applied';
             END IF;
 
             IF NOT EXISTS (SELECT 1 FROM role_capabilities WHERE role_key = 'finance_manager' AND capability_key = 'finance.reports.generate_all') THEN
@@ -186,6 +189,14 @@ jobs:
                 AND NOT tgisinternal
             ) THEN
               RAISE EXCEPTION 'Group ownership uniqueness or transactional messaging outbox trigger is missing';
+            END IF;
+
+            IF to_regclass('public.conversation_read_receipts') IS NULL OR NOT EXISTS (
+              SELECT 1 FROM pg_indexes
+              WHERE schemaname = 'public'
+                AND indexname = 'uq_messages_conversation_id_id'
+            ) THEN
+              RAISE EXCEPTION 'Conversation read receipt table or message cursor uniqueness is missing';
             END IF;
 
             IF NOT EXISTS (
