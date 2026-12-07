@@ -82,6 +82,36 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
     assert.equal(directMessages.messages[0].senderIsVerified, true);
     assert.equal(directMessages.messages[1].senderIsVerified, true);
 
+    const bobInboxBeforeRead = await messaging.listConversations(bob.id);
+    assert.equal(bobInboxBeforeRead.conversations.find((row: { id: string }) => row.id === direct.conversation.id)?.unread, 2);
+    const latestPage = await messaging.listMessages(bob.id, direct.conversation.id, undefined, 1);
+    assert.equal(latestPage.messages.length, 1);
+    assert.equal(latestPage.hasMore, true);
+    assert.ok(latestPage.nextCursor);
+    const olderPage = await messaging.listMessages(bob.id, direct.conversation.id, latestPage.nextCursor, 1);
+    assert.equal(olderPage.messages.length, 1);
+    assert.equal(olderPage.hasMore, false);
+    assert.notEqual(latestPage.messages[0].id, olderPage.messages[0].id);
+    await messaging.markConversationRead(bob.id, direct.conversation.id, latestPage.messages[0].id);
+    await messaging.markConversationRead(bob.id, direct.conversation.id, olderPage.messages[0].id);
+    const bobInboxAfterRead = await messaging.listConversations(bob.id);
+    assert.equal(bobInboxAfterRead.conversations.find((row: { id: string }) => row.id === direct.conversation.id)?.unread, 0);
+    const aliceViewAfterRead = await messaging.listMessages(alice.id, direct.conversation.id);
+    assert.ok(aliceViewAfterRead.messages.every((message: { status: string }) => message.status === "read"));
+    const storedReceipt = await pool.query(
+      "SELECT last_read_message_id FROM conversation_read_receipts WHERE conversation_id = $1::uuid AND user_id = $2::uuid",
+      [direct.conversation.id, bob.id],
+    );
+    assert.equal(storedReceipt.rows[0].last_read_message_id, latestPage.messages[0].id);
+    await assert.rejects(
+      () => messaging.markConversationRead(carol.id, direct.conversation.id, latestPage.messages[0].id),
+      (error: unknown) => httpStatus(error) === 404,
+    );
+    await assert.rejects(
+      () => messaging.listMessages(bob.id, direct.conversation.id, randomUUID(), 20),
+      (error: unknown) => httpStatus(error) === 400 && httpCode(error) === "INVALID_MESSAGE_CURSOR",
+    );
+
     await assert.rejects(
       () => messaging.listMessages(carol.id, direct.conversation.id),
       (error: unknown) => httpStatus(error) === 404,
@@ -253,6 +283,7 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
     }
     if (conversationIds.length) {
       await pool.query("DELETE FROM messaging_outbox WHERE conversation_id = ANY($1::uuid[])", [conversationIds]);
+      await pool.query("DELETE FROM conversation_read_receipts WHERE conversation_id = ANY($1::uuid[])", [conversationIds]);
       await pool.query("DELETE FROM conversation_members WHERE conversation_id = ANY($1::uuid[])", [conversationIds]);
       await pool.query("DELETE FROM messages WHERE conversation_id = ANY($1::uuid[])", [conversationIds]);
       await pool.query("DELETE FROM conversations WHERE id = ANY($1::uuid[])", [conversationIds]);
