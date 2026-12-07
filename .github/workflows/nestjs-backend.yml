@@ -104,7 +104,9 @@ jobs:
               'user_message_restrictions',
               'message_moderation_reports',
               'message_moderation_appeals',
-              'user_notifications'
+              'user_notifications',
+              'group_membership_events',
+              'messaging_outbox'
             ]) AS expected(table_name)
             WHERE to_regclass('public.' || table_name) IS NULL;
 
@@ -148,8 +150,14 @@ jobs:
             ) OR NOT EXISTS (
               SELECT 1 FROM schema_migrations
               WHERE name = '031_user_notifications.sql'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM schema_migrations
+              WHERE name = '032_group_membership_audit.sql'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM schema_migrations
+              WHERE name = '033_messaging_outbox.sql'
             ) THEN
-              RAISE EXCEPTION 'Finance, RBAC, payment, messaging, moderation, appeal and notification migrations were not all recorded as applied';
+              RAISE EXCEPTION 'Finance, RBAC, payment, messaging, moderation, appeal, notification, group and outbox migrations were not all recorded as applied';
             END IF;
 
             IF NOT EXISTS (SELECT 1 FROM role_capabilities WHERE role_key = 'finance_manager' AND capability_key = 'finance.reports.generate_all') THEN
@@ -166,6 +174,18 @@ jobs:
                 AND indexname = 'uq_payment_transactions_single_confirmed_order'
             ) THEN
               RAISE EXCEPTION 'Single confirmed payment per order index is missing';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_indexes
+              WHERE schemaname = 'public'
+                AND indexname = 'uq_conversation_active_group_owner'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM pg_trigger
+              WHERE tgname = 'trg_enqueue_messaging_message_event'
+                AND NOT tgisinternal
+            ) THEN
+              RAISE EXCEPTION 'Group ownership uniqueness or transactional messaging outbox trigger is missing';
             END IF;
 
             IF NOT EXISTS (
