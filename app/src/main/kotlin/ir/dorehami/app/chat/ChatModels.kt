@@ -13,6 +13,12 @@ data class Conversation(
 
 enum class MessageStatus { SENDING, SENT, DELIVERED, READ, FAILED }
 
+data class GroupMember(
+    val username: String,
+    val role: String,
+    val joinedAt: Long = 0L,
+)
+
 data class ModerationReport(
     val reportId: String,
     val messageText: String,
@@ -52,4 +58,10 @@ interface ChatRepository {
     suspend fun reportsAgainstMe(): List<ModerationReport>
     suspend fun myAppeals(): List<ModerationAppeal>
     suspend fun submitAppeal(reportId: String, reason: String): ModerationAppeal
+    suspend fun groupMembers(conversationId: String): List<GroupMember>
+    suspend fun addGroupMember(conversationId: String, username: String)
+    suspend fun removeGroupMember(conversationId: String, username: String)
+    suspend fun leaveGroup(conversationId: String)
+    suspend fun renameGroup(conversationId: String, title: String)
+    suspend fun transferGroupOwnership(conversationId: String, username: String)
 }
