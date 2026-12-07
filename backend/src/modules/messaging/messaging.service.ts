@@ -227,7 +227,8 @@ export class MessagingService {
          FROM conversation_members
          WHERE conversation_id = $1::uuid
            AND user_id = $2::uuid
-           AND left_at IS NULL`,
+           AND left_at IS NULL
+         FOR SHARE`,
         [conversationId, userId],
       );
       if (!membership.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_AVAILABLE" });
