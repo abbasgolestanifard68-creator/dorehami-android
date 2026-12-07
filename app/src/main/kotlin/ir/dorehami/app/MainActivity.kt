@@ -87,6 +87,7 @@ class MainActivity : FragmentActivity() {
                                                 }
                                             }
                                         },
+                                        allowAdminTools = !demo,
                                         onLogout = {
                                             if (demo) {
                                                 demo = false
