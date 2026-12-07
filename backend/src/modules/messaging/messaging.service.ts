@@ -246,8 +246,8 @@ export class MessagingService {
       if (!membership.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_AVAILABLE" });
 
       const blocked = await client.query<{ blocked: boolean }>(
-        "SELECT EXISTS (SELECT 1 FROM conversations c JOIN conversation_members other_member ON other_member.conversation_id = c.id AND other_member.user_id <> $2::uuid AND other_member.left_at IS NULL JOIN user_blocks b ON (b.blocker_user_id = $2::uuid AND b.blocked_user_id = other_member.user_id) OR (b.blocker_user_id = other_member.user_id AND b.blocked_user_id = $2::uuid) WHERE c.id = $1::uuid AND c.kind = $5) AS blocked",
-        [conversationId, userId, null, null, "direct"],
+        "SELECT EXISTS (SELECT 1 FROM conversations c JOIN conversation_members other_member ON other_member.conversation_id = c.id AND other_member.user_id <> $2::uuid AND other_member.left_at IS NULL JOIN user_blocks b ON (b.blocker_user_id = $2::uuid AND b.blocked_user_id = other_member.user_id) OR (b.blocker_user_id = other_member.user_id AND b.blocked_user_id = $2::uuid) WHERE c.id = $1::uuid AND c.kind = $3) AS blocked",
+        [conversationId, userId, "direct"],
       );
       if (blocked.rows[0]?.blocked) throw new ForbiddenException({ code: "DIRECT_CONVERSATION_NOT_AVAILABLE" });
 
