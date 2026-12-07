@@ -232,67 +232,62 @@ export class MessagingService {
     });
   }
 
-  async listMessages(userId: string, conversationId: string) {
+  async listMessages(userId: string, conversationId: string, beforeMessageId?: string, requestedLimit = 50) {
+    if (beforeMessageId && beforeMessageId.length !== 36) {
+      throw new BadRequestException({ code: "INVALID_MESSAGE_CURSOR" });
+    }
+    const limit = Math.min(Math.max(Number.isInteger(requestedLimit) ? requestedLimit : 50, 1), 100);
     return this.db.transaction(async (client) => {
       await this.assertActiveAccount(client, userId);
       const membership = await client.query(
-        `SELECT 1
-         FROM conversation_members
-         WHERE conversation_id = $1::uuid
-           AND user_id = $2::uuid
-           AND left_at IS NULL
-         FOR SHARE`,
+        "SELECT 1 FROM conversation_members WHERE conversation_id = $1::uuid AND user_id = $2::uuid AND left_at IS NULL FOR SHARE",
         [conversationId, userId],
       );
       if (!membership.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_AVAILABLE" });
 
       const blocked = await client.query<{ blocked: boolean }>(
-        `SELECT EXISTS (
-           SELECT 1
-           FROM conversations c
-           JOIN conversation_members other_member
-             ON other_member.conversation_id = c.id
-            AND other_member.user_id <> $2::uuid
-            AND other_member.left_at IS NULL
-           JOIN user_blocks b
-             ON (b.blocker_user_id = $2::uuid AND b.blocked_user_id = other_member.user_id)
-             OR (b.blocker_user_id = other_member.user_id AND b.blocked_user_id = $2::uuid)
-           WHERE c.id = $1::uuid AND c.kind = 'direct'
-         ) AS blocked`,
-        [conversationId, userId],
+        "SELECT EXISTS (SELECT 1 FROM conversations c JOIN conversation_members other_member ON other_member.conversation_id = c.id AND other_member.user_id <> $2::uuid AND other_member.left_at IS NULL JOIN user_blocks b ON (b.blocker_user_id = $2::uuid AND b.blocked_user_id = other_member.user_id) OR (b.blocker_user_id = other_member.user_id AND b.blocked_user_id = $2::uuid) WHERE c.id = $1::uuid AND c.kind = $5) AS blocked",
+        [conversationId, userId, null, null, "direct"],
       );
-      if (blocked.rows[0]?.blocked) {
-        throw new ForbiddenException({ code: "DIRECT_CONVERSATION_NOT_AVAILABLE" });
+      if (blocked.rows[0]?.blocked) throw new ForbiddenException({ code: "DIRECT_CONVERSATION_NOT_AVAILABLE" });
+
+      if (beforeMessageId) {
+        const cursor = await client.query(
+          "SELECT 1 FROM messages WHERE id = $1::uuid AND conversation_id = $2::uuid",
+          [beforeMessageId, conversationId],
+        );
+        if (!cursor.rowCount) throw new BadRequestException({ code: "INVALID_MESSAGE_CURSOR" });
       }
 
       const result = await client.query(
-        `SELECT
-           m.id,
-           m.body AS text,
-           m.sender_user_id AS "senderUserId",
-           u.username AS "senderUsername",
-           (m.sender_user_id = $2::uuid) AS mine,
-           (EXTRACT(EPOCH FROM m.created_at) * 1000)::bigint AS "createdAt",
-           'sent'::text AS status,
-           EXISTS (
-             SELECT 1
-             FROM user_role_assignments ura
-             WHERE ura.user_id = m.sender_user_id
-               AND ura.role_key = 'owner'
-               AND ura.revoked_at IS NULL
-           ) AS "senderIsVerified"
-         FROM (
-           SELECT *
-           FROM messages
-           WHERE conversation_id = $1::uuid
-           ORDER BY created_at DESC, id DESC
-           LIMIT 100
-         ) m
-         JOIN users u ON u.id = m.sender_user_id
-         ORDER BY m.created_at ASC, m.id ASC`,
+        "SELECT m.id, m.body AS text, m.sender_user_id AS \"senderUserId\", u.username AS \"senderUsername\", (m.sender_user_id = $2::uuid) AS mine, (EXTRACT(EPOCH FROM m.created_at) * 1000)::bigint AS \"createdAt\", CASE WHEN m.sender_user_id = $2::uuid AND NOT EXISTS (SELECT 1 FROM conversation_members recipient LEFT JOIN conversation_read_receipts receipt ON receipt.conversation_id = recipient.conversation_id AND receipt.user_id = recipient.user_id WHERE recipient.conversation_id = $1::uuid AND recipient.user_id <> $2::uuid AND recipient.left_at IS NULL AND (receipt.last_read_at IS NULL OR (receipt.last_read_at, receipt.last_read_message_id) < (m.created_at, m.id))) THEN $5 ELSE $6 END AS status, EXISTS (SELECT 1 FROM user_role_assignments ura WHERE ura.user_id = m.sender_user_id AND ura.role_key = $7 AND ura.revoked_at IS NULL) AS \"senderIsVerified\" FROM (SELECT * FROM messages WHERE conversation_id = $1::uuid AND ($3::uuid IS NULL OR (created_at, id) < (SELECT cursor_message.created_at, cursor_message.id FROM messages cursor_message WHERE cursor_message.id = $3::uuid AND cursor_message.conversation_id = $1::uuid)) ORDER BY created_at DESC, id DESC LIMIT $4) m JOIN users u ON u.id = m.sender_user_id ORDER BY m.created_at ASC, m.id ASC",
+        [conversationId, userId, beforeMessageId ?? null, limit + 1, "read", "sent", "owner"],
+      );
+      const hasMore = result.rows.length > limit;
+      const rows = hasMore ? result.rows.slice(1) : result.rows;
+      return { messages: rows, hasMore, nextCursor: hasMore ? (rows[0]?.id ?? null) : null };
+    });
+  }
+
+  async markConversationRead(userId: string, conversationId: string, messageId: string) {
+    return this.db.transaction(async (client) => {
+      await this.assertActiveAccount(client, userId);
+      const membership = await client.query(
+        "SELECT 1 FROM conversation_members WHERE conversation_id = $1::uuid AND user_id = $2::uuid AND left_at IS NULL FOR SHARE",
         [conversationId, userId],
       );
-      return { messages: result.rows };
+      if (!membership.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_AVAILABLE" });
+      const target = await client.query<{ id: string; created_at: string }>(
+        "SELECT id, created_at FROM messages WHERE id = $1::uuid AND conversation_id = $2::uuid",
+        [messageId, conversationId],
+      );
+      const message = target.rows[0];
+      if (!message) throw new NotFoundException({ code: "MESSAGE_NOT_FOUND" });
+      await client.query(
+        "INSERT INTO conversation_read_receipts (conversation_id, user_id, last_read_message_id, last_read_at) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::timestamptz) ON CONFLICT (conversation_id, user_id) DO UPDATE SET last_read_message_id = EXCLUDED.last_read_message_id, last_read_at = EXCLUDED.last_read_at, updated_at = now() WHERE (EXCLUDED.last_read_at, EXCLUDED.last_read_message_id) > (conversation_read_receipts.last_read_at, conversation_read_receipts.last_read_message_id)",
+        [conversationId, userId, message.id, message.created_at],
+      );
+      return { conversationId, lastReadMessageId: message.id };
     });
   }
 
