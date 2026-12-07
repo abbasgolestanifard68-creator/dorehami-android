@@ -61,3 +61,23 @@ All routes require an active bearer access token. The server derives the user ID
 4. Connect Android create/open flows and error handling.
 5. Run full Android/backend CI and end-to-end tests against a disposable Staging environment.
 6. Only then consider switching the feature flag, with explicit deployment approval.
+
+
+## Group administration (migration 032)
+
+All routes require an authenticated access token and active membership. Group UUIDs must be valid UUIDs. The authenticated actor is derived from the token; no actor/user ID is accepted in the request body.
+
+| Method | Route | Permission / behavior |
+| --- | --- | --- |
+| GET | /v1/conversations/:conversationId/members | Any active group member; returns active usernames, roles and join timestamps |
+| POST | /v1/conversations/:conversationId/members | Owner/admin; JSON body username; adds or reactivates a member; max 100 active members |
+| DELETE | /v1/conversations/:conversationId/members/:username | Owner/admin; owner cannot be removed; admin cannot remove owner/admin |
+| POST | /v1/conversations/:conversationId/leave | Member/admin may leave; owner must transfer ownership first |
+| PATCH | /v1/conversations/:conversationId/title | Owner/admin; JSON body title, 1–80 characters |
+| POST | /v1/conversations/:conversationId/transfer-owner | Owner only; JSON body username of an active group member; previous owner becomes admin |
+
+Every mutation locks the group row to serialize concurrent administration and writes an audit event in the same transaction. A removed or departed member loses access to subsequent reads and sends; historical membership remains in the database.
+
+## Realtime event foundation (migration 033)
+
+Every inserted message creates a durable messaging_outbox row in the same database transaction. The payload contains conversationId, messageId and createdAt only; it never includes message text. PostgreSQL channel dorehami_message_events sends an identifier-only wake-up hint after commit. The outbox remains authoritative and no realtime worker, WebSocket gateway, push delivery or presence feature is enabled yet.
