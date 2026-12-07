@@ -69,3 +69,11 @@ Production migration execution requires a reviewed change, backup and explicit o
 - An overturned report is excluded from the confirmed-violation count. If the count falls below three, active restrictions created by the threshold workflow are automatically lifted and audited. Manual restrictions without a source report are not automatically lifted.
 - This remains a text-only foundation. Media/voice, realtime transport, delivery/read receipts, group administration and cursor pagination remain separate follow-up work.
 - No migration has been applied to a live database, no chat feature flag has been enabled, and no Production deployment has occurred.
+
+
+## Group management and realtime outbox
+
+- 032_group_membership_audit.sql adds a transactional audit trail for member additions/removals, member exits, group title changes and ownership transfers. Group management is owner/admin gated; only the owner can transfer ownership. The owner must transfer ownership before leaving; group capacity is 100 active members.
+- 033_messaging_outbox.sql adds an identifier-only transactional outbox and a database trigger for message-created events. The outbox row commits with the message. PostgreSQL NOTIFY is a wake-up hint only; no worker, WebSocket gateway, push delivery or external fan-out is enabled by this migration.
+- Group administration routes require active authenticated membership. Removed/left users lose access through the existing membership checks. Audit events are written in the same transaction as the membership mutation.
+- Apply migrations 032 and 033 only to disposable/test databases first. No live database migration is authorized by this branch.
