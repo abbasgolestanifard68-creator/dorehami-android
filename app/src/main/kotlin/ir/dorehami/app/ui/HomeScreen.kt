@@ -19,6 +19,8 @@ import ir.dorehami.app.chat.Conversation
 import ir.dorehami.app.chat.ConversationKind
 import ir.dorehami.app.data.SessionStore
 import ir.dorehami.app.maps.MapSubscriptionScreen
+import ir.dorehami.app.net.Api
+import ir.dorehami.app.net.ApiResult
 import kotlinx.coroutines.launch
 
 private enum class HomeSection(val title: String) {
@@ -36,6 +38,7 @@ fun HomeScreen(
     hasBiometricCredential: Boolean,
     onRemoveBiometric: () -> Unit,
     onLogout: () -> Unit,
+    allowAdminTools: Boolean = true,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var open by remember { mutableStateOf<Conversation?>(null) }
@@ -43,6 +46,21 @@ fun HomeScreen(
     var confirmBiometricRemoval by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var utilityPage by remember { mutableStateOf<String?>(null) }
+    var moderationAdminAvailable by remember { mutableStateOf(false) }
+    LaunchedEffect(store, allowAdminTools) {
+        moderationAdminAvailable = false
+        if (allowAdminTools) {
+            moderationAdminAvailable = when (val result = Api.getAuthed("/admin/moderation/reports/capabilities", store)) {
+                is ApiResult.Ok -> {
+                    val values = result.json.optJSONArray("capabilities")
+                    values != null && (0 until values.length()).any { index ->
+                        values.optString(index) in setOf("moderation.reports.read", "moderation.appeals.read", "moderation.reports.decide", "moderation.appeals.decide")
+                    }
+                }
+                is ApiResult.Fail -> false
+            }
+        }
+    }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
 
@@ -76,6 +94,14 @@ fun HomeScreen(
                         onClick = { utilityPage = "پشتیبانی"; showProfile = false; scope.launch { drawerState.close() } },
                         icon = { Text("🎧") },
                     )
+                    if (moderationAdminAvailable) {
+                        NavigationDrawerItem(
+                            label = { Text("مدیریت گزارش‌ها") },
+                            selected = utilityPage == "مدیریت گزارش‌ها",
+                            onClick = { utilityPage = "مدیریت گزارش‌ها"; showProfile = false; scope.launch { drawerState.close() } },
+                            icon = { Text("🛡️") },
+                        )
+                    }
                     NavigationDrawerItem(
                         label = { Text("تنظیمات") },
                         selected = utilityPage == "تنظیمات",
@@ -162,6 +188,7 @@ fun HomeScreen(
                     utilityPage == "دوستان" -> if (Config.USE_FRIENDS_API) FriendsScreen(store) else {
                         UtilityPlaceholder("دوستان", "رابط و API دوستان آماده‌اند؛ اتصال شبکه پس از HTTPS Staging و موفقیت E2E فعال می‌شود.", "👥")
                     }
+                    utilityPage == "مدیریت گزارش‌ها" -> ModerationAdminScreen(store) { utilityPage = null }
                     utilityPage == "تماس‌ها" -> UtilityPlaceholder("تماس‌ها", "تماس صوتی و تصویری پس از تکمیل signaling، TURN و آزمون شبکه فعال می‌شود.", "📞")
                     utilityPage == "استوری" -> UtilityPlaceholder("استوری", "استوری‌ها فقط برای دوستان/مخاطبان متقابل نمایش داده می‌شوند و پس از ۲۴ ساعت منقضی خواهند شد. اتصال واقعی هنوز آماده نیست.", "⭕")
                     utilityPage == "پشتیبانی" -> UtilityPlaceholder("پشتیبانی", "گفت‌وگوی پشتیبانی و تیکت‌ها پس از اتصال سرویس عملیاتی در این بخش قرار می‌گیرند.", "🎧")
