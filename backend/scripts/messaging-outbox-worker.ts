@@ -30,7 +30,7 @@ async function claimBatch(pool: Pool): Promise<OutboxRow[]> {
   const client: PoolClient = await pool.connect();
   try {
     await client.query("BEGIN");
-    const selected = await client.query< Omit<OutboxRow, "lock_token"> >(
+    const selected = await client.query<Omit<OutboxRow, "lock_token">>(
       `SELECT id, event_type, conversation_id, message_id, payload, attempts
        FROM messaging_outbox
        WHERE published_at IS NULL
@@ -38,8 +38,8 @@ async function claimBatch(pool: Pool): Promise<OutboxRow[]> {
          AND available_at <= now()
          AND (locked_until IS NULL OR locked_until < now())
        ORDER BY created_at, id
-       FOR UPDATE SKIP LOCKED
-       LIMIT $1`,
+       LIMIT $1
+       FOR UPDATE SKIP LOCKED`,
       [batchSize],
     );
     const claimed: OutboxRow[] = [];
