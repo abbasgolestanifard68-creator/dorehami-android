@@ -277,17 +277,18 @@ export class MessagingService {
         [conversationId, userId],
       );
       if (!membership.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_AVAILABLE" });
-      const target = await client.query<{ id: string; created_at: string }>(
-        "SELECT id, created_at FROM messages WHERE id = $1::uuid AND conversation_id = $2::uuid",
-        [messageId, conversationId],
+      const advanced = await client.query<{ last_read_message_id: string }>(
+        "INSERT INTO conversation_read_receipts (conversation_id, user_id, last_read_message_id, last_read_at) SELECT $1::uuid, $2::uuid, m.id, m.created_at FROM messages m WHERE m.id = $3::uuid AND m.conversation_id = $1::uuid ON CONFLICT (conversation_id, user_id) DO UPDATE SET last_read_message_id = EXCLUDED.last_read_message_id, last_read_at = EXCLUDED.last_read_at, updated_at = now() WHERE (EXCLUDED.last_read_at, EXCLUDED.last_read_message_id) > (conversation_read_receipts.last_read_at, conversation_read_receipts.last_read_message_id) RETURNING last_read_message_id",
+        [conversationId, userId, messageId],
       );
-      const message = target.rows[0];
-      if (!message) throw new NotFoundException({ code: "MESSAGE_NOT_FOUND" });
-      await client.query(
-        "INSERT INTO conversation_read_receipts (conversation_id, user_id, last_read_message_id, last_read_at) VALUES ($1::uuid, $2::uuid, $3::uuid, $4::timestamptz) ON CONFLICT (conversation_id, user_id) DO UPDATE SET last_read_message_id = EXCLUDED.last_read_message_id, last_read_at = EXCLUDED.last_read_at, updated_at = now() WHERE (EXCLUDED.last_read_at, EXCLUDED.last_read_message_id) > (conversation_read_receipts.last_read_at, conversation_read_receipts.last_read_message_id)",
-        [conversationId, userId, message.id, message.created_at],
-      );
-      return { conversationId, lastReadMessageId: message.id };
+      if (!advanced.rowCount) {
+        const exists = await client.query(
+          "SELECT 1 FROM messages WHERE id = $1::uuid AND conversation_id = $2::uuid",
+          [messageId, conversationId],
+        );
+        if (!exists.rowCount) throw new NotFoundException({ code: "MESSAGE_NOT_FOUND" });
+      }
+      return { conversationId, lastReadMessageId: messageId };
     });
   }
 
