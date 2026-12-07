@@ -10,7 +10,7 @@ import {
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
-import { ModerationService } from "../moderation/moderation.service";
+import { ModerationService } from "./moderation.service";
 
 @ApiTags("Notifications")
 @ApiBearerAuth()
