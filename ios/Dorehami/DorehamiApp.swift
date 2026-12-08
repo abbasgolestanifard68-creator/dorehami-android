@@ -6,9 +6,9 @@ struct DorehamiApp: App {
     @StateObject private var chat: ChatEnvironment
 
     init() {
-        let s = SessionStore()
-        _session = StateObject(wrappedValue: s)
-        _chat = StateObject(wrappedValue: ChatEnvironment(session: s))
+        let store = SessionStore()
+        _session = StateObject(wrappedValue: store)
+        _chat = StateObject(wrappedValue: ChatEnvironment(session: store))
     }
 
     var body: some Scene {
@@ -40,7 +40,10 @@ struct RootView: View {
                     }
                 )
             } else if showRegister {
-                RegisterView(onBack: { showRegister = false })
+                RegisterView(
+                    onBack: { showRegister = false },
+                    onRegistered: { showRegister = false }
+                )
             } else {
                 LoginView(onRegister: { showRegister = true }, onDemo: demoAction)
             }
@@ -48,7 +51,7 @@ struct RootView: View {
         .background(Theme.background.ignoresSafeArea())
     }
 
-    /// فقط در نسخهٔ debug نمایش داده می‌شود؛ بدون سرور و بدون ذخیرهٔ توکن.
+    /// فقط در نسخهٔ Debug نمایش داده می‌شود؛ بدون سرور و بدون ذخیرهٔ توکن.
     private var demoAction: (() -> Void)? {
         #if DEBUG
         return { demo = true }
