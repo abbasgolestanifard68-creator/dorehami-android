@@ -257,8 +257,9 @@ struct LoginView: View {
                 }
             } catch let credentialError as DeviceCredentialError {
                 await MainActor.run {
-                    if case .keyLookupFailed = credentialError {
-                        // Biometric set may have changed or Keychain key may have been invalidated.
+                    if case .keyMissing = credentialError {
+                        // A definitively missing key can be re-enrolled after password login.
+                        // Other Keychain errors may be transient; never delete on ambiguity.
                         deviceCredentials.deleteKey()
                     }
                     biometricBusy = false
