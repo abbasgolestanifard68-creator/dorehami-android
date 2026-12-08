@@ -21,6 +21,7 @@
 - Run migration twice and verify idempotency/schema.
 - Policy tests cover bounded settings, exponential retry, identifier-only payloads, invalid events/payloads, and zero-subscriber acknowledgement rejection.
 - Database integration tests now exercise trigger-created outbox rows, two concurrent claimers using `FOR UPDATE SKIP LOCKED`, non-overlapping claims, expired lease recovery, retry backoff eligibility and retained dead-letter state at the bounded attempt threshold.
-- Still required: duplicate publication after a simulated crash, Redis outage behavior and graceful shutdown under integration tests.
+- Delivery-boundary unit tests now simulate Redis outage, zero subscribers, a successful publish followed by failed database acknowledgement (same eventId is redelivered, proving at-least-once semantics), and failure to persist retry state (lease recovery remains possible).
+- Still required: process-level graceful-shutdown tests and a real Redis/PostgreSQL fault-injection test of crash-after-publish.
 - Add a consumer/gateway only after access-token/session validation, active membership checks before every fan-out, revocation handling, origin restrictions, connection quotas and reconnect catch-up are implemented and tested.
 - Keep `Config.USE_FAKE_CHAT=true`; no live chat, production migration, worker activation or deployment is authorized by this change.
