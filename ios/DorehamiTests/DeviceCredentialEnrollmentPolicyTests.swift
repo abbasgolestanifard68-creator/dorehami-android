@@ -17,4 +17,16 @@ final class DeviceCredentialEnrollmentPolicyTests: XCTestCase {
             )
         )
     }
+
+    func testMarksEnrollmentOnlyForExplicitRegisteredStatus() {
+        XCTAssertTrue(
+            DeviceCredentialEnrollmentPolicy.shouldMarkEnrolled(serverStatus: "registered")
+        )
+        XCTAssertFalse(
+            DeviceCredentialEnrollmentPolicy.shouldMarkEnrolled(serverStatus: "ok")
+        )
+        XCTAssertFalse(
+            DeviceCredentialEnrollmentPolicy.shouldMarkEnrolled(serverStatus: nil)
+        )
+    }
 }
