@@ -15,7 +15,9 @@ enum AuthHelper {
             let last = json["lastName"] as? String ?? ""
             let username = json["username"] as? String ?? ""
             let name = (first + " " + last).trimmingCharacters(in: .whitespaces)
-            session.save(access: access, refresh: refresh, name: name.isEmpty ? username : name)
+            guard session.save(access: access, refresh: refresh, name: name.isEmpty ? username : name) else {
+                return "ذخیره امن نشست در دستگاه ناموفق بود؛ دوباره وارد شوید."
+            }
             return nil
         case .fail(let code, let message, _):
             if code == "validation_error" { return "نام کاربری یا رمز عبور را بررسی کنید." }
@@ -88,7 +90,6 @@ struct LoginView: View {
 }
 
 struct RegisterView: View {
-    @EnvironmentObject private var session: SessionStore
     let onBack: () -> Void
     let onRegistered: () -> Void
 
