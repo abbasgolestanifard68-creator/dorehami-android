@@ -14,14 +14,30 @@ enum Keychain {
         ]
     }
 
+    /// مقدار را بدون حذف پیشاپیش رکورد موجود به‌روزرسانی می‌کند.
+    /// در صورت نبود رکورد، آن را ایجاد می‌کند؛ رقابت هم‌زمان add نیز مدیریت می‌شود.
     @discardableResult
     static func set(_ value: String, for key: String) -> Bool {
+        guard !value.isEmpty else { return false }
         let query = baseQuery(key)
-        SecItemDelete(query as CFDictionary)
-        var add = query
-        add[kSecValueData as String] = Data(value.utf8)
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        let attributes: [String: Any] = [
+            kSecValueData as String: Data(value.utf8)
+        ]
+
+        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var add = query
+            add[kSecValueData as String] = Data(value.utf8)
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            status = SecItemAdd(add as CFDictionary, nil)
+
+            // اگر یک عملیات هم‌زمان رکورد را ساخته باشد، همان را به‌روزرسانی کن.
+            if status == errSecDuplicateItem {
+                status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+            }
+        }
+        guard status == errSecSuccess else { return false }
+        return get(key) == value
     }
 
     static func get(_ key: String) -> String? {
@@ -62,8 +78,11 @@ final class SessionStore: ObservableObject {
 
     @discardableResult
     func save(access: String, refresh: String, name: String, username: String = "") -> Bool {
-        guard Keychain.set(access, for: "access"),
-              Keychain.set(refresh, for: "refresh") else {
+        guard !access.isEmpty, !refresh.isEmpty,
+              Keychain.set(access, for: "access"),
+              Keychain.set(refresh, for: "refresh"),
+              Keychain.get("access") == access,
+              Keychain.get("refresh") == refresh else {
             clear()
             return false
         }
@@ -75,11 +94,14 @@ final class SessionStore: ObservableObject {
         return true
     }
 
-    /// ذخیرهٔ جفت توکن چرخشی؛ در شکست ذخیره‌سازی، نشست محلی باطل می‌شود.
+    /// ذخیرهٔ جفت توکن چرخشی؛ وضعیت ورود فقط پس از read-back هر دو توکن فعال می‌شود.
     @discardableResult
     func updateTokens(access: String, refresh: String) -> Bool {
-        guard Keychain.set(access, for: "access"),
-              Keychain.set(refresh, for: "refresh") else {
+        guard !access.isEmpty, !refresh.isEmpty,
+              Keychain.set(access, for: "access"),
+              Keychain.set(refresh, for: "refresh"),
+              Keychain.get("access") == access,
+              Keychain.get("refresh") == refresh else {
             clear()
             return false
         }
