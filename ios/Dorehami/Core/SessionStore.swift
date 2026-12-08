@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// ذخیرهٔ امن توکن‌ها در Keychain (معادل Keystore در اندروید).
+/// ذخیرهٔ توکن‌ها در Keychain فقط تا زمان بازبودن قفل دستگاه.
 enum Keychain {
     private static let service = "ir.dorehami.app.session"
 
@@ -13,20 +13,23 @@ enum Keychain {
         ]
     }
 
-    static func set(_ value: String, for key: String) {
-        SecItemDelete(baseQuery(key) as CFDictionary)
-        var add = baseQuery(key)
+    @discardableResult
+    static func set(_ value: String, for key: String) -> Bool {
+        let query = baseQuery(key)
+        SecItemDelete(query as CFDictionary)
+        var add = query
         add[kSecValueData as String] = Data(value.utf8)
-        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(add as CFDictionary, nil)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
     static func get(_ key: String) -> String? {
-        var q = baseQuery(key)
-        q[kSecReturnData as String] = true
-        q[kSecMatchLimit as String] = kSecMatchLimitOne
-        var out: AnyObject?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        var query = baseQuery(key)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var output: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &output) == errSecSuccess,
+              let data = output as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
@@ -35,38 +38,48 @@ enum Keychain {
     }
 }
 
-/// نشست کاربر. توکن‌ها فقط در Keychain می‌مانند؛ نام نمایشی در UserDefaults.
+/// توکن‌ها فقط در Keychain می‌مانند؛ نام نمایشی در UserDefaults ذخیره می‌شود.
 final class SessionStore: ObservableObject {
     @Published private(set) var isLoggedIn = false
     @Published private(set) var displayName = ""
 
     init() {
-        let d = UserDefaults.standard
-        // Keychain بعد از حذف اپ هم می‌ماند؛ با اولین اجرای بعد از نصب تمیزش می‌کنیم
-        if !d.bool(forKey: "hasLaunched") {
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: "hasLaunched") {
             Keychain.delete("access")
             Keychain.delete("refresh")
-            d.set(true, forKey: "hasLaunched")
+            defaults.set(true, forKey: "hasLaunched")
         }
-        isLoggedIn = Keychain.get("refresh") != nil
-        displayName = d.string(forKey: "displayName") ?? ""
+        isLoggedIn = Keychain.get("access") != nil && Keychain.get("refresh") != nil
+        displayName = defaults.string(forKey: "displayName") ?? ""
     }
 
     var accessToken: String? { Keychain.get("access") }
     var refreshToken: String? { Keychain.get("refresh") }
 
-    func save(access: String, refresh: String, name: String) {
-        Keychain.set(access, for: "access")
-        Keychain.set(refresh, for: "refresh")
+    @discardableResult
+    func save(access: String, refresh: String, name: String) -> Bool {
+        guard Keychain.set(access, for: "access"),
+              Keychain.set(refresh, for: "refresh") else {
+            clear()
+            return false
+        }
         UserDefaults.standard.set(name, forKey: "displayName")
         displayName = name
         isLoggedIn = true
+        return true
     }
 
-    /// تمدید توکن (بدون تغییر در وضعیت ورود؛ از هر thread امن است).
-    func updateTokens(access: String, refresh: String) {
-        Keychain.set(access, for: "access")
-        Keychain.set(refresh, for: "refresh")
+    /// ذخیرهٔ جفت توکن چرخشی؛ در شکست ذخیره‌سازی، نشست محلی باطل می‌شود.
+    @discardableResult
+    func updateTokens(access: String, refresh: String) -> Bool {
+        guard Keychain.set(access, for: "access"),
+              Keychain.set(refresh, for: "refresh") else {
+            clear()
+            return false
+        }
+        isLoggedIn = true
+        return true
     }
 
     func clear() {
