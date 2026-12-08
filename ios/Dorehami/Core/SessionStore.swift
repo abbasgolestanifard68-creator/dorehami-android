@@ -1,0 +1,99 @@
+import Foundation
+import Combine
+import Security
+
+/// ذخیرهٔ توکن‌ها در Keychain فقط تا زمان بازبودن قفل دستگاه.
+enum Keychain {
+    private static let service = "ir.dorehami.app.session"
+
+    private static func baseQuery(_ key: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key,
+        ]
+    }
+
+    @discardableResult
+    static func set(_ value: String, for key: String) -> Bool {
+        let query = baseQuery(key)
+        SecItemDelete(query as CFDictionary)
+        var add = query
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func get(_ key: String) -> String? {
+        var query = baseQuery(key)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var output: AnyObject?
+        guard SecItemCopyMatching(query as CFDictionary, &output) == errSecSuccess,
+              let data = output as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func delete(_ key: String) {
+        SecItemDelete(baseQuery(key) as CFDictionary)
+    }
+}
+
+/// توکن‌ها فقط در Keychain می‌مانند؛ نام نمایشی در UserDefaults ذخیره می‌شود.
+final class SessionStore: ObservableObject {
+    @Published private(set) var isLoggedIn = false
+    @Published private(set) var displayName = ""
+    private(set) var username = ""
+
+    init() {
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: "hasLaunched") {
+            Keychain.delete("access")
+            Keychain.delete("refresh")
+            defaults.set(true, forKey: "hasLaunched")
+        }
+        isLoggedIn = Keychain.get("access") != nil && Keychain.get("refresh") != nil
+        displayName = defaults.string(forKey: "displayName") ?? ""
+        username = defaults.string(forKey: "username") ?? ""
+    }
+
+    var accessToken: String? { Keychain.get("access") }
+    var refreshToken: String? { Keychain.get("refresh") }
+
+    @discardableResult
+    func save(access: String, refresh: String, name: String, username: String = "") -> Bool {
+        guard Keychain.set(access, for: "access"),
+              Keychain.set(refresh, for: "refresh") else {
+            clear()
+            return false
+        }
+        UserDefaults.standard.set(name, forKey: "displayName")
+        UserDefaults.standard.set(username, forKey: "username")
+        displayName = name
+        self.username = username
+        isLoggedIn = true
+        return true
+    }
+
+    /// ذخیرهٔ جفت توکن چرخشی؛ در شکست ذخیره‌سازی، نشست محلی باطل می‌شود.
+    @discardableResult
+    func updateTokens(access: String, refresh: String) -> Bool {
+        guard Keychain.set(access, for: "access"),
+              Keychain.set(refresh, for: "refresh") else {
+            clear()
+            return false
+        }
+        isLoggedIn = true
+        return true
+    }
+
+    func clear() {
+        Keychain.delete("access")
+        Keychain.delete("refresh")
+        UserDefaults.standard.removeObject(forKey: "displayName")
+        UserDefaults.standard.removeObject(forKey: "username")
+        displayName = ""
+        username = ""
+        isLoggedIn = false
+    }
+}

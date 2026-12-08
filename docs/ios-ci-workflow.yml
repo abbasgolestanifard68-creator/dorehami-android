@@ -1,0 +1,4 @@
+# قالب CI تاریخی؛ workflow اجرایی و مرجع اکنون در .github/workflows/ios.yml قرار دارد.
+# برای کنترل مصرف سهمیهٔ macOS، اجرای آن فقط از طریق workflow_dispatch است.
+# هیچ trigger خودکاری روی push یا pull_request فعال نیست.
+# محتوای اجرایی را در فایل مرجع .github/workflows/ios.yml نگه دارید.

@@ -1,0 +1,127 @@
+import Foundation
+
+enum ApiResult {
+    case ok([String: Any])
+    case fail(code: String, message: String, status: Int)
+}
+
+private actor RefreshGate {
+    static let shared = RefreshGate()
+    private var refreshing = false
+    private var waiters: [CheckedContinuation<Bool, Never>] = []
+
+    func joinOrLead() async -> Bool? {
+        if !refreshing {
+            refreshing = true
+            return nil
+        }
+        return await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func finish(_ result: Bool) {
+        refreshing = false
+        let pending = waiters
+        waiters.removeAll()
+        pending.forEach { $0.resume(returning: result) }
+    }
+}
+
+enum Api {
+    static func post(_ path: String, body: [String: Any], token: String? = nil) async -> ApiResult {
+        await request("POST", path, body, token)
+    }
+
+    static func get(_ path: String, token: String? = nil) async -> ApiResult {
+        await request("GET", path, nil, token)
+    }
+
+    private static func request(_ method: String, _ path: String, _ body: [String: Any]?, _ token: String?) async -> ApiResult {
+        guard let url = URL(string: Config.apiBase + "/v1" + path),
+              url.scheme == "https",
+              url.host != nil else {
+            return .fail(code: "network", message: "آدرس امن سرور نامعتبر است.", status: 0)
+        }
+        var req = URLRequest(url: url, timeoutInterval: 20)
+        req.httpMethod = method
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token = token {
+            req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        }
+        if let body = body {
+            req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            do {
+                req.httpBody = try JSONSerialization.data(withJSONObject: body)
+            } catch {
+                return .fail(code: "invalid_request", message: "ساخت درخواست ناموفق بود.", status: 0)
+            }
+        }
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            if (200...299).contains(status) { return .ok(json) }
+            return .fail(
+                code: json["code"] as? String ?? "error",
+                message: json["message"] as? String ?? "خطایی رخ داد.",
+                status: status
+            )
+        } catch {
+            return .fail(code: "network", message: "اتصال به سرور برقرار نشد.", status: 0)
+        }
+    }
+
+    /// پس از 401 فقط یک بار نشست را با قرارداد جاری /auth/session/refresh تمدید می‌کند.
+    static func postAuthed(_ path: String, body: [String: Any], store: SessionStore) async -> ApiResult {
+        let first = await post(path, body: body, token: store.accessToken)
+        guard case .fail(_, _, let status) = first, status == 401 else { return first }
+        if await refresh(store) {
+            return await post(path, body: body, token: store.accessToken)
+        }
+        return first
+    }
+
+    static func getAuthed(_ path: String, store: SessionStore) async -> ApiResult {
+        let first = await get(path, token: store.accessToken)
+        guard case .fail(_, _, let status) = first, status == 401 else { return first }
+        if await refresh(store) {
+            return await get(path, token: store.accessToken)
+        }
+        return first
+    }
+
+    /// ابطال نشست سمت سرور؛ حتی در صورت خطای شبکه، توکن‌های محلی پاک می‌شوند.
+    static func logout(_ store: SessionStore) async {
+        let result = await request("POST", "/auth/session/logout", nil, store.accessToken)
+        if case .fail(_, _, let status) = result, status == 401, await refresh(store) {
+            _ = await request("POST", "/auth/session/logout", nil, store.accessToken)
+        }
+        await MainActor.run { store.clear() }
+    }
+
+    private static func refresh(_ store: SessionStore) async -> Bool {
+        if let sharedResult = await RefreshGate.shared.joinOrLead() {
+            return sharedResult
+        }
+        let result = await performRefresh(store)
+        await RefreshGate.shared.finish(result)
+        return result
+    }
+
+    private static func performRefresh(_ store: SessionStore) async -> Bool {
+        guard let refreshToken = store.refreshToken else {
+            await MainActor.run { store.clear() }
+            return false
+        }
+        let result = await post("/auth/session/refresh", body: ["refreshToken": refreshToken])
+        guard case .ok(let json) = result,
+              let access = json["accessToken"] as? String,
+              let refresh = json["refreshToken"] as? String,
+              !access.isEmpty, !refresh.isEmpty else {
+            await MainActor.run { store.clear() }
+            return false
+        }
+        return await MainActor.run { store.updateTokens(access: access, refresh: refresh) }
+    }
+}
