@@ -96,9 +96,14 @@ export class FinanceReportingService {
       client.query(
         `SELECT
            l.currency_code AS "currencyCode",
-           COALESCE(SUM(l.eligible_base_amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS "grossSalesAmountMinor",
-           COALESCE(-SUM(l.eligible_base_amount_minor) FILTER (WHERE l.event_type = 'refund'), 0)::text AS "refundAmountMinor",
-           COALESCE(SUM(l.eligible_base_amount_minor), 0)::text AS "netSalesAmountMinor",
+           COALESCE(SUM(o.amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS "grossSalesAmountMinor",
+           COALESCE(SUM(o.vat_amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS "vatAmountMinor",
+           COALESCE(SUM(pr.amount_minor) FILTER (WHERE l.event_type = 'refund'), 0)::text AS "refundAmountMinor",
+           (
+             COALESCE(SUM(o.amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)
+             - COALESCE(SUM(pr.amount_minor) FILTER (WHERE l.event_type = 'refund'), 0)
+           )::text AS "netSalesAmountMinor",
+           COALESCE(SUM(l.eligible_base_amount_minor), 0)::text AS "netEligibleCommissionBaseAmountMinor",
            COALESCE(SUM(l.manager_gross_share_minor), 0)::text AS "managerGrossShareAmountMinor",
            COALESCE(SUM(l.dorehami_gross_share_minor), 0)::text AS "dorehamiGrossShareAmountMinor",
            COALESCE(SUM(l.manager_tax_amount_minor), 0)::text AS "managerDeductionAmountMinor",
@@ -109,6 +114,8 @@ export class FinanceReportingService {
            MAX(l.created_at) AS "lastUpdatedAt"
          FROM referral_commission_ledger l
          JOIN subscription_orders o ON o.id = l.order_id
+         LEFT JOIN payment_refunds pr
+           ON pr.id = l.refund_id AND pr.status = 'confirmed'
          ${where.clause}
          GROUP BY l.currency_code
          ORDER BY l.currency_code`,
@@ -141,15 +148,22 @@ export class FinanceReportingService {
            COALESCE(NULLIF(BTRIM(u.first_name || ' ' || u.last_name), ''), u.username, 'بدون مدیر') AS "managerLabel",
            l.acquisition_link_id AS "acquisitionLinkId",
            al.code AS "linkCode",
-           COALESCE(SUM(l.eligible_base_amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS "grossSalesAmountMinor",
-           COALESCE(-SUM(l.eligible_base_amount_minor) FILTER (WHERE l.event_type = 'refund'), 0)::text AS "refundAmountMinor",
-           COALESCE(SUM(l.eligible_base_amount_minor), 0)::text AS "netSalesAmountMinor",
+           COALESCE(SUM(o.amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS "grossSalesAmountMinor",
+           COALESCE(SUM(o.vat_amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)::text AS "vatAmountMinor",
+           COALESCE(SUM(pr.amount_minor) FILTER (WHERE l.event_type = 'refund'), 0)::text AS "refundAmountMinor",
+           (
+             COALESCE(SUM(o.amount_minor) FILTER (WHERE l.event_type = 'sale'), 0)
+             - COALESCE(SUM(pr.amount_minor) FILTER (WHERE l.event_type = 'refund'), 0)
+           )::text AS "netSalesAmountMinor",
+           COALESCE(SUM(l.eligible_base_amount_minor), 0)::text AS "netEligibleCommissionBaseAmountMinor",
            COALESCE(SUM(l.manager_gross_share_minor), 0)::text AS "managerGrossShareAmountMinor",
            COALESCE(SUM(l.manager_tax_amount_minor), 0)::text AS "managerDeductionAmountMinor",
            COALESCE(SUM(l.manager_net_amount_minor), 0)::text AS "managerNetAmountMinor",
            COUNT(DISTINCT l.order_id) FILTER (WHERE l.event_type = 'sale')::int AS "paidOrderCount"
          FROM referral_commission_ledger l
          JOIN subscription_orders o ON o.id = l.order_id
+         LEFT JOIN payment_refunds pr
+           ON pr.id = l.refund_id AND pr.status = 'confirmed'
          LEFT JOIN users u ON u.id = l.manager_user_id
          LEFT JOIN acquisition_links al ON al.id = l.acquisition_link_id
          ${where.clause}

@@ -141,3 +141,58 @@ test("ledger pagination is parameterized and bounded by the DTO", async () => {
   assert.ok(fixture.seen[0].sql.includes("LIMIT $4"));
   assert.ok(fixture.seen[0].sql.includes("OFFSET $5"));
 });
+
+
+test("summary separates actual paid sales and confirmed refunds from the commission base", async () => {
+  const fixture = serviceWithQuery(async () => ({
+    rows: [{
+      currencyCode: "IRR",
+      grossSalesAmountMinor: "120000",
+      vatAmountMinor: "10000",
+      refundAmountMinor: "20000",
+      netSalesAmountMinor: "100000",
+      netEligibleCommissionBaseAmountMinor: "90000",
+    }],
+    rowCount: 1,
+  }));
+
+  const result = await fixture.service.getSummary({ day: "2026-12-06" });
+
+  assert.equal(result.currencies[0].grossSalesAmountMinor, "120000");
+  assert.equal(result.currencies[0].vatAmountMinor, "10000");
+  assert.equal(result.currencies[0].refundAmountMinor, "20000");
+  assert.equal(result.currencies[0].netSalesAmountMinor, "100000");
+  assert.equal(result.currencies[0].netEligibleCommissionBaseAmountMinor, "90000");
+  assert.ok(fixture.seen[0].sql.includes('SUM(o.amount_minor) FILTER (WHERE l.event_type = \'sale\')'));
+  assert.ok(fixture.seen[0].sql.includes('SUM(o.vat_amount_minor) FILTER (WHERE l.event_type = \'sale\')'));
+  assert.ok(fixture.seen[0].sql.includes('SUM(pr.amount_minor) FILTER (WHERE l.event_type = \'refund\')'));
+  assert.ok(fixture.seen[0].sql.includes("LEFT JOIN payment_refunds pr"));
+  assert.ok(fixture.seen[0].sql.includes("pr.status = 'confirmed'"));
+});
+
+test("acquisition breakdown uses paid order totals and confirmed refund amounts per link", async () => {
+  const fixture = serviceWithQuery(async () => ({
+    rows: [{
+      currencyCode: "IRR",
+      managerId: "manager-1",
+      acquisitionLinkId: "link-1",
+      grossSalesAmountMinor: "120000",
+      vatAmountMinor: "10000",
+      refundAmountMinor: "20000",
+      netSalesAmountMinor: "100000",
+      netEligibleCommissionBaseAmountMinor: "90000",
+    }],
+    rowCount: 1,
+  }));
+
+  const result = await fixture.service.getAcquisitionBreakdown({
+    acquisitionLinkId: "22222222-2222-4222-8222-222222222222",
+  });
+
+  assert.equal(result.rows[0].grossSalesAmountMinor, "120000");
+  assert.equal(result.rows[0].vatAmountMinor, "10000");
+  assert.equal(result.rows[0].refundAmountMinor, "20000");
+  assert.equal(result.rows[0].netSalesAmountMinor, "100000");
+  assert.ok(fixture.seen[0].sql.includes("LEFT JOIN payment_refunds pr"));
+  assert.ok(fixture.seen[0].sql.includes('AS "netEligibleCommissionBaseAmountMinor"'));
+});
