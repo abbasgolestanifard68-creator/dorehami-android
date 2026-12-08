@@ -5,7 +5,7 @@ export type DeliverableOutboxRow = MessagingOutboxEvent & {
 };
 
 export type OutboxDeliveryDependencies = {
-  publish: (message: string) => Promise<number>;
+  publish: (channel: string, message: string) => Promise<number>;
   markPublished: (row: DeliverableOutboxRow) => Promise<void>;
   markFailed: (row: DeliverableOutboxRow) => Promise<void>;
 };
@@ -23,7 +23,7 @@ export async function deliverOutboxRow(
 ): Promise<OutboxDeliveryResult> {
   try {
     const event = toRedisMessage(row);
-    const subscriberCount = await dependencies.publish(JSON.stringify({ ...event, channel }));
+    const subscriberCount = await dependencies.publish(channel, JSON.stringify(event));
     assertRedisDeliveryAccepted(subscriberCount);
     await dependencies.markPublished(row);
     return "published";
