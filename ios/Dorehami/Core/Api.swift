@@ -142,6 +142,8 @@ enum Api {
             await MainActor.run { store.clear() }
             return false
         }
+        // Capture the token used for this request; reject a late response if logout
+        // or another completed rotation has already changed the local session.
         let result = await post("/auth/session/refresh", body: ["refreshToken": refreshToken])
         guard case .ok(let json) = result,
               let access = json["accessToken"] as? String,
@@ -155,6 +157,12 @@ enum Api {
             await MainActor.run { store.clear() }
             return false
         }
-        return await MainActor.run { store.updateTokens(access: access, refresh: refresh) }
+        return await MainActor.run {
+            store.updateTokens(
+                access: access,
+                refresh: refresh,
+                expectedRefreshToken: refreshToken
+            )
+        }
     }
 }
