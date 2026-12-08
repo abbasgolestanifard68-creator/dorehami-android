@@ -13,6 +13,8 @@
 | QA | XCTest، شبیه‌ساز، RTL، Dynamic Type، قطع شبکه | گزارش تست و شواهد قابل بازتولید |
 | انتشار | CI macOS، signing، TestFlight و App Store | فقط پس از تأیید مالک و آماده‌شدن حساب/گواهی |
 
+- سیاست حفظ نشست پس از خطای تمدید در `RefreshFailurePolicy` مستقل شده و آزمون‌های وضعیت‌های موقت (شبکه، 408، 429 و 5xx) در برابر پاسخ‌های قطعی 4xx در `ios/DorehamiTests/RefreshFailurePolicyTests.swift` اضافه شده‌اند. harness مستقل Swift 6.2.1/Linux برای ۱۴ وضعیت PASS شده؛ XCTest واقعی macOS هنوز اجرا نشده است.
+
 - برای `RefreshGate` آزمون‌های XCTest موفق/ناموفقِ fan-out و آزادشدن چرخهٔ بعدی اضافه شده‌اند (`ios/DorehamiTests/RefreshGateTests.swift`). اجرای واقعی XCTest روی macOS/Xcode هنوز انجام نشده است؛ فقط یک harness مستقل Swift 6.2.1 روی Linux برای منطق actor اجرا و با موفقیت بررسی شد.
 
 ## قواعد کار
