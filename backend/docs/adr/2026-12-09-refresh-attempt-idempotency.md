@@ -264,6 +264,20 @@ Do not add a `pending` state or `completed_at` merely for convenience. The inten
 
 The maximum ciphertext and wrapped-key sizes remain provider/response-contract decisions. Before migration, define strict application limits and corresponding database checks where stable bounds are known; do not guess a KMS ciphertext maximum. Do not constrain `presented_token_hash` to a guessed encoding/length until the exact digest encoding in the service is confirmed.
 
+### Service-level confirmation of the two token-hash columns
+
+The current `backend/src/modules/auth/session.service.ts` was inspected on `main` at the repository baseline used by this ADR:
+
+- `tokenHash()` computes SHA-256 over the UTF-8 token and stores the lowercase hexadecimal digest. Both schema columns are `text`, and the service uses that same digest representation.
+- Session creation writes the same initial refresh digest to `sessions.refresh_token_hash` and `refresh_tokens.token_hash` in one database transaction. The latter row also receives a newly generated `family_id`.
+- Refresh preflight and authoritative token lookup query `refresh_tokens.token_hash`. On successful rotation, the service inserts the replacement row into `refresh_tokens`, marks the previous row revoked and sets `replaced_by`, then updates `sessions.refresh_token_hash` to the same new digest together with the access-token digest and session expiry.
+- Logout revokes the session and all refresh-token rows for that session. Refresh-token reuse revokes the complete family and the owning session. Session expiry also revokes the family and session.
+- Therefore, `refresh_tokens` is the token-history/family/reuse ledger, while `sessions.refresh_token_hash` is a synchronized current-session digest used by the existing session model. The replay table must not replace either responsibility. The successful replay transaction must preserve the existing insert-old-token-replacement/session-digest update atomicity and add the encrypted response row to that same transaction.
+- The current service generates candidate access/refresh credentials before entering the authoritative rotation transaction. A future KMS integration must keep KMS network work outside the transaction, then revalidate all state under the existing user-first lock discipline before persisting any rotation.
+- Existing integration tests verify hash-only session storage, rotation, reuse revocation, expiry, logout, parallel reuse, and concurrent refresh/logout. They do not validate idempotent replay because the feature is not implemented.
+
+This is a source-code observation, not evidence that the code is deployed or that the tests were run in this pass.
+
 ### Migration safety and unresolved verification
 
 - No foreign key to `refresh_tokens` is proposed: replay lifetime is session-scoped, while the exact old-token row lifecycle and family uniqueness are not represented by a suitable declared parent key in the inspected DDL.
