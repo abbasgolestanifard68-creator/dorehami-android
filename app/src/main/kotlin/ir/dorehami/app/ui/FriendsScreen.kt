@@ -1,7 +1,6 @@
 package ir.dorehami.app.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -315,7 +314,9 @@ private fun FriendRow(username: String, subtitle: String, actions: @Composable R
             Spacer(Modifier.width(6.dp))
             BoxWithConstraints(Modifier.widthIn(max = 148.dp)) {
                 if (maxWidth < 124.dp) {
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) { actions() }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { actions() }
+                    }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) { actions() }
                 }
