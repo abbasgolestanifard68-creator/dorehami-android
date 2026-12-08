@@ -8,6 +8,7 @@ const row: DeliverableOutboxRow = {
   conversation_id: "conversation-456",
   message_id: "message-789",
   payload: { createdAt: "2026-12-08T10:00:00.000Z", body: "must never be published" },
+  attempts: 0,
   lock_token: "lock-token",
 };
 
