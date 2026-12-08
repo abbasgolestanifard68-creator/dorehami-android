@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 /// نگهدارندهٔ مخزن‌های چت: «ورود آزمایشی» همیشه داده نمونه، و نسخهٔ واقعی با Config.useFakeChat انتخاب می‌شود.
 final class ChatEnvironment: ObservableObject {
