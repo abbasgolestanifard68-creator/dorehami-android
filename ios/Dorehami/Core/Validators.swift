@@ -30,7 +30,7 @@ enum Validators {
 
     /// قرارداد فعلی بک‌اند: حداقل ۱۲ نویسه؛ سیاست پیچیده‌تر در کلاینت تحمیل نمی‌شود.
     static func isStrongPassword(_ password: String) -> Bool {
-        (12...128).contains(password.count)
+        (12...128).contains(password.utf16.count)
     }
 
     /// تاریخ میلادی را به شکل YYYY-MM-DD برمی‌گرداند؛ نامعتبر یا آینده = nil.
