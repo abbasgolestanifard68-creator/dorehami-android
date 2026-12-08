@@ -122,7 +122,6 @@ enum Api {
             await MainActor.run { store.clear() }
             return false
         }
-        await MainActor.run { store.updateTokens(access: access, refresh: refresh) }
-        return true
+        return await MainActor.run { store.updateTokens(access: access, refresh: refresh) }
     }
 }
