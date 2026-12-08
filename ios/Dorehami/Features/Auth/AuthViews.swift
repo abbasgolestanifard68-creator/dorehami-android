@@ -250,8 +250,10 @@ struct LoginView: View {
                 )
                 await MainActor.run {
                     if case .fail(let code, _, _) = result, code == "INVALID_DEVICE_PROOF" {
-                        // Server no longer recognizes this key. Re-enroll after password login.
-                        credentialManager.deleteKey()
+                        // The nonce may be stale or the server credential may need re-registration.
+                        // Preserve the private key; password login can safely re-enroll the same
+                        // public key (the backend upserts by user + installation).
+                        credentialManager.markEnrolled(false)
                     }
                     error = AuthHelper.handleLogin(result, session: session)
                     biometricBusy = false
