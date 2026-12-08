@@ -1,4 +1,5 @@
 import SwiftUI
+import LocalAuthentication
 
 /// پردازش پاسخ‌های احراز هویت مطابق قرارداد جاری API.
 enum AuthHelper {
@@ -28,6 +29,11 @@ enum AuthHelper {
     }
 }
 
+private struct PendingPasswordLogin {
+    let response: [String: Any]
+    let username: String
+}
+
 struct LoginView: View {
     @EnvironmentObject private var session: SessionStore
     let onRegister: () -> Void
@@ -38,6 +44,19 @@ struct LoginView: View {
     @State private var password = ""
     @State private var busy = false
     @State private var error: String?
+    @State private var biometricBusy = false
+    @State private var showBiometricOffer = false
+    @State private var pendingPasswordLogin: PendingPasswordLogin?
+
+    private var biometricAvailable: Bool {
+        let context = LAContext()
+        var error: NSError?
+        return context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error)
+    }
+
+    private var deviceCredentials: DeviceCredentialManager {
+        DeviceCredentialManager(username: Validators.normalizeUsername(username))
+    }
 
     var body: some View {
         ScrollView {
@@ -65,6 +84,15 @@ struct LoginView: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .disabled(busy || !Validators.isValidUsername(username) || password.isEmpty)
+                if biometricAvailable && deviceCredentials.isMarkedEnrolled {
+                    Button(action: loginWithBiometrics) {
+                        Label(biometricBusy ? "در حال تأیید…" : "ورود با Face ID / Touch ID",
+                              systemImage: "faceid")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(busy || biometricBusy || !Validators.isValidUsername(username))
+                }
                 Button("ثبت‌نام", action: onRegister)
                 if let demo = onDemo {
                     Button("ورود آزمایشی (فقط نسخه debug)", action: demo)
@@ -73,21 +101,154 @@ struct LoginView: View {
             }
             .padding(24)
         }
+        .alert("فعال‌سازی ورود زیستی", isPresented: $showBiometricOffer) {
+            Button("فعال‌سازی", action: enrollBiometrics)
+            Button("فعلاً نه", role: .cancel, action: finishPasswordLogin)
+        } message: {
+            Text("می‌توانید روی همین دستگاه، ورود امن با Face ID یا Touch ID را فعال کنید. کلید خصوصی در Secure Enclave می‌ماند.")
+        }
     }
 
     private func login() {
         busy = true
         error = nil
+        let normalized = Validators.normalizeUsername(username)
         let payload: [String: Any] = [
-            "username": Validators.normalizeUsername(username),
+            "username": normalized,
             "password": password,
             "installationId": Config.installationId
         ]
         Task {
             let result = await Api.post("/auth/username/login", body: payload)
             await MainActor.run {
-                error = AuthHelper.handleLogin(result, session: session)
+                switch result {
+                case .ok(let json):
+                    guard let access = json["accessToken"] as? String,
+                          let refresh = json["refreshToken"] as? String,
+                          !access.isEmpty, !refresh.isEmpty else {
+                        error = "پاسخ ورود سرور نامعتبر بود."
+                        break
+                    }
+                    if biometricAvailable && !DeviceCredentialManager(username: normalized).isMarkedEnrolled {
+                        pendingPasswordLogin = PendingPasswordLogin(response: json, username: normalized)
+                        showBiometricOffer = true
+                    } else {
+                        error = AuthHelper.handleLogin(result, session: session)
+                    }
+                case .fail:
+                    error = AuthHelper.handleLogin(result, session: session)
+                }
                 busy = false
+            }
+        }
+    }
+
+    private func finishPasswordLogin() {
+        guard let pending = pendingPasswordLogin else { return }
+        pendingPasswordLogin = nil
+        error = AuthHelper.handleLogin(.ok(pending.response), session: session)
+    }
+
+    private func enrollBiometrics() {
+        guard let pending = pendingPasswordLogin else { return }
+        biometricBusy = true
+        Task {
+            let manager = DeviceCredentialManager(username: pending.username)
+            do {
+                try manager.createKeyIfNeeded()
+                let challengeResult = await Api.postAuthed(
+                    "/auth/device-credentials/challenge",
+                    body: ["installationId": Config.installationId],
+                    store: session
+                )
+                guard case .ok(let challengeJSON) = challengeResult,
+                      let challengeId = challengeJSON["challengeId"] as? String,
+                      let challenge = challengeJSON["challenge"] as? String else {
+                    await MainActor.run {
+                        manager.deleteKey()
+                        biometricBusy = false
+                        finishPasswordLogin()
+                        error = "دریافت چالش ثبت کلید امن ناموفق بود؛ با رمز عبور وارد شدید."
+                    }
+                    return
+                }
+                let proof = try await manager.sign(challengeBase64URL: challenge, includePublicKey: true)
+                guard let publicKey = proof.publicKeyBase64 else {
+                    throw DeviceCredentialError.publicKeyExportFailed
+                }
+                let registerResult = await Api.postAuthed(
+                    "/auth/device-credentials/register",
+                    body: [
+                        "challengeId": challengeId,
+                        "challenge": challenge,
+                        "publicKeyBase64": publicKey,
+                        "signatureBase64": proof.signatureBase64
+                    ],
+                    store: session
+                )
+                await MainActor.run {
+                    if case .ok = registerResult {
+                        manager.markEnrolled(true)
+                        error = nil
+                    } else {
+                        manager.deleteKey()
+                        error = "ثبت ورود زیستی انجام نشد؛ با رمز عبور وارد شدید."
+                    }
+                    biometricBusy = false
+                    finishPasswordLogin()
+                }
+            } catch {
+                await MainActor.run {
+                    manager.deleteKey()
+                    biometricBusy = false
+                    finishPasswordLogin()
+                    self.error = "فعال‌سازی ورود زیستی کامل نشد؛ ورود با رمز عبور برقرار است."
+                }
+            }
+        }
+    }
+
+    private func loginWithBiometrics() {
+        let normalized = Validators.normalizeUsername(username)
+        biometricBusy = true
+        error = nil
+        Task {
+            let challengeResult = await Api.post(
+                "/auth/device-login/challenge",
+                body: ["username": normalized, "installationId": Config.installationId]
+            )
+            guard case .ok(let challengeJSON) = challengeResult,
+                  let challengeId = challengeJSON["challengeId"] as? String,
+                  let challenge = challengeJSON["challenge"] as? String else {
+                await MainActor.run {
+                    biometricBusy = false
+                    error = "ورود زیستی در دسترس نیست؛ با رمز عبور وارد شوید."
+                }
+                return
+            }
+            do {
+                let proof = try await deviceCredentials.sign(
+                    challengeBase64URL: challenge,
+                    includePublicKey: false
+                )
+                let result = await Api.post(
+                    "/auth/device-login/verify",
+                    body: [
+                        "challengeId": challengeId,
+                        "installationId": Config.installationId,
+                        "challenge": challenge,
+                        "signatureBase64": proof.signatureBase64
+                    ]
+                )
+                await MainActor.run {
+                    error = AuthHelper.handleLogin(result, session: session)
+                    biometricBusy = false
+                }
+            } catch {
+                await MainActor.run {
+                    biometricBusy = false
+                    self.error = "تأیید زیستی انجام نشد؛ با رمز عبور وارد شوید."
+                }
             }
         }
     }
