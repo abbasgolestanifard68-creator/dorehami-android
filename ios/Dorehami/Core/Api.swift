@@ -142,6 +142,10 @@ enum Api {
     @discardableResult
     static func logout(_ store: SessionStore) async -> Bool {
         await SessionOperationGate.shared.acquire()
+        guard !Task.isCancelled else {
+            await SessionOperationGate.shared.release()
+            return false
+        }
         let result = await performLogoutWhileExclusive(store)
         await SessionOperationGate.shared.release()
         return result
@@ -178,6 +182,11 @@ enum Api {
             return sharedResult
         }
         await SessionOperationGate.shared.acquire()
+        guard !Task.isCancelled else {
+            await SessionOperationGate.shared.release()
+            await RefreshGate.shared.finish(false)
+            return false
+        }
         let result = await performRefresh(store)
         await SessionOperationGate.shared.release()
         await RefreshGate.shared.finish(result)
@@ -185,6 +194,7 @@ enum Api {
     }
 
     private static func performRefresh(_ store: SessionStore) async -> Bool {
+        guard !Task.isCancelled else { return false }
         guard store.isLoggedIn, let refreshToken = store.refreshToken, !refreshToken.isEmpty else {
             if store.isLoggedIn {
                 await MainActor.run { store.clear() }
