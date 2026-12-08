@@ -1,5 +1,6 @@
 package ir.dorehami.app.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -198,6 +199,13 @@ fun HomeScreen(
                     BottomSection.values().forEach { section ->
                         NavigationBarItem(
                             selected = utilityPage == section.title,
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
                             onClick = {
                                 when (section) {
                                     BottomSection.MORE -> scope.launch { drawerState.open() }
@@ -282,18 +290,34 @@ private fun HomeStoriesStrip(onOpen: () -> Unit) {
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Surface(onClick = onOpen, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp, modifier = Modifier.width(88.dp)) {
+            Surface(
+                onClick = onOpen,
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+                modifier = Modifier.width(92.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp)),
+            ) {
                 Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(54.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(56.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                    ) {
                         Box(contentAlignment = Alignment.Center) { Text("+", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary) }
                     }
                     Spacer(Modifier.height(6.dp))
                     Text("استوری من", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Column(Modifier.width(210.dp).height(78.dp).padding(vertical = 4.dp), verticalArrangement = Arrangement.Center) {
-                Text("استوری دوستان اینجا نمایش داده می‌شود", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("فقط مخاطبان متقابل؛ با ماندگاری ۲۴ ساعت", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.width(218.dp).height(78.dp),
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.Center) {
+                    Text("لحظه‌های دوستان", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("استوری‌های مخاطبان متقابل اینجا دیده می‌شوند", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -390,9 +414,9 @@ private fun ProfileSectionCard(title: String, content: @Composable ColumnScope.(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(22.dp)),
     ) {
-        Column(Modifier.padding(18.dp)) {
+        Column(Modifier.padding(20.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
             content()
