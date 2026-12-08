@@ -64,7 +64,7 @@ Add a uniqueness constraint on `(session_id, attempt_id)`, plus indexes supporti
 
 ## API and client contract changes
 
-- Extend `RefreshSessionDto` with a strictly validated UUID `refreshAttemptId`; keep strict rejection of unknown fields.
+- Use the existing `Idempotency-Key` HTTP request header for a strictly validated UUID attempt identifier. `main` already includes this header in the CORS allowlist, so keep the JSON body (`RefreshSessionDto`) unchanged and continue strict rejection of unknown body fields. The controller must explicitly validate the header and reject missing, malformed, or oversized values.
 - Include the attempt ID in the request and bind it to the old refresh token digest on the server.
 - Keep the successful response shape stable unless a separately versioned contract requires otherwise.
 - Update iOS so a single logical attempt retains its UUID across transport retries and process recovery, while a new rotation gets a new UUID.
