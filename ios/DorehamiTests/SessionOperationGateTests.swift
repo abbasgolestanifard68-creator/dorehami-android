@@ -57,7 +57,9 @@ final class SessionOperationGateTests: XCTestCase {
         XCTAssertTrue(queued)
 
         await gate.release()
-        XCTAssertTrue(await waiter.value)
-        XCTAssertEqual(await gate.pendingWaiterCount, 0)
+        let waiterResult = await waiter.value
+        let remainingWaiters = await gate.pendingWaiterCount
+        XCTAssertTrue(waiterResult)
+        XCTAssertEqual(remainingWaiters, 0)
     }
 }
