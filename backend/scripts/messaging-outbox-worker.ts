@@ -140,7 +140,7 @@ async function main(): Promise<void> {
   }
 }
 
-main().catch((error: unknown) => {
-  process.stderr.write((error instanceof Error ? error.message : "Messaging outbox worker failed") + "\n");
+main().catch(() => {
+  process.stderr.write("messaging outbox worker startup/runtime failure\\n");
   process.exitCode = 1;
 });
