@@ -192,12 +192,14 @@ struct LoginView: View {
                     token: accessToken
                 )
                 await MainActor.run {
-                    if case .ok = registerResult {
+                    if case .ok(let registrationJSON) = registerResult,
+                       registrationJSON["status"] as? String == "registered" {
                         manager.markEnrolled(true)
                         error = nil
                     } else {
-                        // The server may have committed registration despite an ambiguous
-                        // transport failure. Preserve the key so a later retry is consistent.
+                        // A generic 2xx is not proof that the credential was registered.
+                        // Keep the key for a safe retry, but do not advertise biometric login.
+                        manager.markEnrolled(false)
                         error = "ثبت ورود زیستی انجام نشد؛ با رمز عبور وارد شدید."
                     }
                     biometricBusy = false
