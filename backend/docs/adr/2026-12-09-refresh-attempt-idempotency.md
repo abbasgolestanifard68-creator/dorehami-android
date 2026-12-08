@@ -287,6 +287,21 @@ This is a source-code observation, not evidence that the code is deployed or tha
 - The exact live PostgreSQL version and deployed schema have not been inspected. Repository migrations are source-of-truth evidence for this review, not proof that a particular database has applied them.
 - No SQL migration, backend source, tests, API contract, iOS behavior, `main`, or Production environment was changed in this review.
 
+## Concrete refresh request and lock plan — proposed, not implemented
+
+The current controller and service were re-read to turn the design into an implementable sequence without changing runtime behavior:
+
+- `AuthController.refresh()` currently reads only `RefreshSessionDto.refreshToken` from the JSON body and passes IP/user-agent context to `AuthService.refreshSession()`. It does not read `Idempotency-Key`. The existing strict DTO validation should remain unchanged; the new identifier belongs in the HTTP header, not the JSON body.
+- The current service preflight query can be extended to return the candidate `user_id`, `session_id`, and `family_id` for the presented token digest. Treat these values only as hints. If the token is absent, do not call KMS.
+- After a plausible preflight, create the envelope-encryption context before the authoritative transaction. Do not create a transaction or acquire a row lock before the KMS call.
+- Proposed authoritative lock order for the replay implementation is `user → session → presented refresh-token row → refresh-attempt row`. This aligns with the existing logout path's user-then-session ordering and makes the attempt row last. The current refresh query uses one joined `FOR UPDATE OF rt, s` clause and its source comment says user → refresh token → session; PostgreSQL does not provide a separately documented order between the two joined rows here. Before implementation, replace that ambiguity with explicit lock statements and verify the final hierarchy with PostgreSQL integration tests across refresh, logout, session replacement, and family-revocation paths.
+- Under those locks, revalidate ownership, status, session expiry/revocation, token hash, family, token expiry/revocation/replacement, and attempt binding. Only then generate or accept the new credential pair, serialize the stable response, encrypt locally, insert the replay record, rotate the token rows, update `sessions.refresh_token_hash` and access-token fields, and commit atomically.
+- The replay row's family binding must match the locked token's family. A uniqueness conflict on `(session_id, attempt_id)` must roll back the attempted rotation; perform the duplicate lookup and any KMS unwrap/decrypt only after the transaction has ended, then run the short final eligibility revalidation transaction before returning the response.
+- For same-family reuse revocation, preserve current semantics. If implementation introduces explicit pre-locking of multiple refresh-token rows, acquire them in deterministic primary-key order before bulk mutation; test this against concurrent refresh and logout.
+- Header validation must reject a missing, malformed, or oversized UUID before service execution. Do not add an unvalidated header pass-through. The current iOS client does not yet send this header, so do not enable automatic retries until backend staging and the client contract are both verified.
+
+This is a proposed algorithm derived from current source observations, not a claim that the header, lock refactor, KMS integration, replay table, or tests exist. No source, migration, API, client, `main`, or Production change was made.
+
 ## Baseline code audit: refresh/logout lock paths
 
 The following observations were verified against the PR's stated `main` baseline (`862750be2fb570c4d67bc4d4121b311ab7c9d527`), not against a deployed environment:
