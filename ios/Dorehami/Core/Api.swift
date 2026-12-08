@@ -5,10 +5,13 @@ enum ApiResult {
     case fail(code: String, message: String, status: Int)
 }
 
-private actor RefreshGate {
+actor RefreshGate {
     static let shared = RefreshGate()
     private var refreshing = false
     private var waiters: [CheckedContinuation<Bool, Never>] = []
+
+    // Observable within the module so concurrency behavior can be tested deterministically.
+    var pendingWaiterCount: Int { waiters.count }
 
     func joinOrLead() async -> Bool? {
         if !refreshing {
