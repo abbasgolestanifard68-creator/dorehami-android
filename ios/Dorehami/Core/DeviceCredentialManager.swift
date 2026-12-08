@@ -75,7 +75,7 @@ final class DeviceCredentialManager {
     /// امضای challenge دقیق سرور با ECDSA-SHA256؛ خروجی DER با Base64 استاندارد
     /// و کلید عمومی در قالب X.509 SubjectPublicKeyInfo است.
     func sign(challengeBase64URL: String, includePublicKey: Bool) async throws -> DeviceProof {
-        guard let challenge = Self.decodeBase64URL(challengeBase64URL), !challenge.isEmpty else {
+        guard let challenge = DeviceCredentialEncoding.decodeBase64URL(challengeBase64URL), !challenge.isEmpty else {
             throw DeviceCredentialError.invalidChallenge
         }
 
@@ -128,13 +128,10 @@ final class DeviceCredentialManager {
                   raw.count == 65 else {
                 throw DeviceCredentialError.publicKeyExportFailed
             }
-            // SubjectPublicKeyInfo DER prefix for id-ecPublicKey / prime256v1.
-            let spkiPrefix = Data([
-                0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2A, 0x86, 0x48,
-                0xCE, 0x3D, 0x02, 0x01, 0x06, 0x08, 0x2A, 0x86, 0x48,
-                0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00
-            ])
-            publicKey = spkiPrefix.appending(raw).base64EncodedString()
+            guard let spki = DeviceCredentialEncoding.subjectPublicKeyInfo(raw) else {
+                throw DeviceCredentialError.publicKeyExportFailed
+            }
+            publicKey = spki.base64EncodedString()
         } else {
             publicKey = nil
         }
@@ -157,13 +154,4 @@ final class DeviceCredentialManager {
         ]
     }
 
-    private static func decodeBase64URL(_ value: String) -> Data? {
-        var normalized = value.replacingOccurrences(of: "-", with: "+")
-            .replacingOccurrences(of: "_", with: "/")
-        let remainder = normalized.count % 4
-        if remainder != 0 {
-            normalized += String(repeating: "=", count: 4 - remainder)
-        }
-        return Data(base64Encoded: normalized)
-    }
 }
