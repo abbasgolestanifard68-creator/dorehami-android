@@ -1,6 +1,7 @@
 import { assertRedisDeliveryAccepted, toRedisMessage, type MessagingOutboxEvent } from "./outbox-policy";
 
 export type DeliverableOutboxRow = MessagingOutboxEvent & {
+  attempts: number;
   lock_token: string;
 };
 
