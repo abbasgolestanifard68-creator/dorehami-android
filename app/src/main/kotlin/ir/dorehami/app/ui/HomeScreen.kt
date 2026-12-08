@@ -361,21 +361,33 @@ private fun ProfileContent(
     onRemoveBiometric: () -> Unit,
     onLogout: () -> Unit,
 ) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 22.dp),
+        Modifier.widthIn(max = 640.dp).fillMaxWidth()
+            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("پروفایل من", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(22.dp))
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(92.dp)) {
-            Box(contentAlignment = Alignment.Center) {
-                DorehamiAvatar(name, 92.dp)
+        Spacer(Modifier.height(18.dp))
+        Surface(
+            modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(24.dp)),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(92.dp)) {
+                    Box(contentAlignment = Alignment.Center) { DorehamiAvatar(name, 92.dp) }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(if (name.isBlank()) "کاربر دورهمی" else name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("مدیریت اطلاعات و امنیت حساب", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Text(if (name.isBlank()) "کاربر دورهمی" else name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("مدیریت اطلاعات و امنیت حساب", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(22.dp))
         ProfileSectionCard("امنیت حساب") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -405,6 +417,7 @@ private fun ProfileContent(
             Text("خروج از حساب", fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(12.dp))
+    }
     }
 }
 
