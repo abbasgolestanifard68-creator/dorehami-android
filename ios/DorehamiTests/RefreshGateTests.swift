@@ -60,7 +60,7 @@ final class RefreshGateTests: XCTestCase {
         XCTAssertNil(nextLeader)
         await gate.finish(false)
     }
-}
+
 
     func testMultipleConcurrentFollowersReceiveOneSharedResult() async {
         let gate = RefreshGate()
