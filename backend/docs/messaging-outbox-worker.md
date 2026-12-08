@@ -20,6 +20,7 @@
 ## Remaining verification and rollout gates
 - Run migration twice and verify idempotency/schema.
 - Policy tests cover bounded settings, exponential retry, identifier-only payloads, invalid events/payloads, and zero-subscriber acknowledgement rejection.
-- Still required: database-backed tests for concurrent claimers, expired lease recovery, dead-letter threshold, duplicate publication after simulated crash, Redis outage and graceful shutdown.
+- Database integration tests now exercise trigger-created outbox rows, two concurrent claimers using `FOR UPDATE SKIP LOCKED`, non-overlapping claims, expired lease recovery, retry backoff eligibility and retained dead-letter state at the bounded attempt threshold.
+- Still required: duplicate publication after a simulated crash, Redis outage behavior and graceful shutdown under integration tests.
 - Add a consumer/gateway only after access-token/session validation, active membership checks before every fan-out, revocation handling, origin restrictions, connection quotas and reconnect catch-up are implemented and tested.
 - Keep `Config.USE_FAKE_CHAT=true`; no live chat, production migration, worker activation or deployment is authorized by this change.
