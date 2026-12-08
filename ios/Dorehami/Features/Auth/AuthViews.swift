@@ -7,9 +7,13 @@ enum AuthHelper {
     static func handleLogin(_ result: ApiResult, session: SessionStore) -> String? {
         switch result {
         case .ok(let json):
-            guard let access = json["accessToken"] as? String,
-                  let refresh = json["refreshToken"] as? String,
-                  !access.isEmpty, !refresh.isEmpty else {
+            let access = json["accessToken"] as? String
+            let refresh = json["refreshToken"] as? String
+            guard AuthResponsePolicy.hasAuthenticatedSession(
+                status: json["status"] as? String,
+                accessToken: access,
+                refreshToken: refresh
+            ), let access, let refresh else {
                 return "پاسخ ورود سرور نامعتبر بود."
             }
             let first = json["firstName"] as? String ?? ""
@@ -124,9 +128,13 @@ struct LoginView: View {
             await MainActor.run {
                 switch result {
                 case .ok(let json):
-                    guard let access = json["accessToken"] as? String,
-                          let refresh = json["refreshToken"] as? String,
-                          !access.isEmpty, !refresh.isEmpty else {
+                    let access = json["accessToken"] as? String
+                    let refresh = json["refreshToken"] as? String
+                    guard AuthResponsePolicy.hasAuthenticatedSession(
+                        status: json["status"] as? String,
+                        accessToken: access,
+                        refreshToken: refresh
+                    ), access != nil, refresh != nil else {
                         error = "پاسخ ورود سرور نامعتبر بود."
                         break
                     }
