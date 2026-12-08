@@ -55,8 +55,11 @@ final class DeviceCredentialManager {
         lookup[kSecMatchLimit as String] = kSecMatchLimitOne
         var existingItem: CFTypeRef?
         let lookupStatus = SecItemCopyMatching(lookup as CFDictionary, &existingItem)
-        if lookupStatus == errSecSuccess,
-           DeviceCredentialEnrollmentPolicy.shouldReuseExistingKey(hasExistingKey: true) {
+        if lookupStatus == errSecSuccess {
+            guard existingItem is SecKey,
+                  DeviceCredentialEnrollmentPolicy.shouldReuseExistingKey(hasExistingKey: true) else {
+                throw DeviceCredentialError.keyLookupFailed
+            }
             return
         }
         guard lookupStatus == errSecItemNotFound else {
