@@ -64,10 +64,28 @@ fun ChatListScreen(
             it.lastMessage.contains(normalizedQuery,ignoreCase=true)
     }
     when {
-        failed!=null -> Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-            Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                Text(failed!!,color=MaterialTheme.colorScheme.error)
-                TextButton(onClick={retry++}) { Text("تلاش دوباره") }
+        failed!=null -> Box(Modifier.fillMaxSize().padding(20.dp),contentAlignment=Alignment.Center) {
+            Surface(
+                modifier=Modifier.fillMaxWidth().widthIn(max=440.dp),
+                shape=RoundedCornerShape(22.dp),
+                color=MaterialTheme.colorScheme.surface,
+                tonalElevation=2.dp,
+                border=androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha=0.28f)),
+            ) {
+                Column(
+                    Modifier.padding(horizontal=22.dp,vertical=24.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally,
+                    verticalArrangement=Arrangement.spacedBy(10.dp),
+                ) {
+                    Surface(shape=CircleShape,color=MaterialTheme.colorScheme.errorContainer,modifier=Modifier.size(54.dp)) {
+                        Box(contentAlignment=Alignment.Center) {
+                            Text("!",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    Text("بارگذاری گفتگوها انجام نشد",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                    Text(failed!!,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+                    Button(onClick={retry++},shape=RoundedCornerShape(14.dp)) { Text("تلاش دوباره") }
+                }
             }
         }
         list==null -> Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
@@ -89,27 +107,53 @@ fun ChatListScreen(
                 },
             )
             when {
-                filteredList.isNullOrEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text(if(list.isEmpty()) { if(kind==ConversationKind.GROUP) "👥" else "💬" } else "⌕",style=MaterialTheme.typography.displaySmall)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            when {
-                                list.isEmpty() && kind==ConversationKind.GROUP -> "هنوز عضو گروهی نیستید"
-                                list.isEmpty() -> "هنوز گفتگوی خصوصی ندارید"
-                                else -> "نتیجه‌ای پیدا نشد"
-                            },
-                            style=MaterialTheme.typography.titleMedium,
-                            fontWeight=FontWeight.Bold,
-                        )
-                        Text(
-                            when {
-                                list.isEmpty() && kind==ConversationKind.GROUP -> "گروه‌های شما اینجا نمایش داده می‌شوند"
-                                list.isEmpty() -> "گفتگوهای خصوصی شما اینجا نمایش داده می‌شوند"
-                                else -> "عبارت جست‌وجو را تغییر دهید."
-                            },
-                            color=MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                filteredList.isNullOrEmpty() -> Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp),contentAlignment=Alignment.Center) {
+                    Surface(
+                        modifier=Modifier.fillMaxWidth().widthIn(max=440.dp),
+                        shape=RoundedCornerShape(24.dp),
+                        color=MaterialTheme.colorScheme.surface,
+                        tonalElevation=1.dp,
+                        border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outline),
+                    ) {
+                        Column(
+                            Modifier.padding(horizontal=22.dp,vertical=26.dp),
+                            horizontalAlignment=Alignment.CenterHorizontally,
+                            verticalArrangement=Arrangement.spacedBy(9.dp),
+                        ) {
+                            Surface(
+                                shape=CircleShape,
+                                color=MaterialTheme.colorScheme.primaryContainer,
+                                modifier=Modifier.size(68.dp),
+                            ) {
+                                Box(contentAlignment=Alignment.Center) {
+                                    Text(
+                                        if(list.isEmpty()) { if(kind==ConversationKind.GROUP) "👥" else "💬" } else "⌕",
+                                        style=MaterialTheme.typography.headlineLarge,
+                                    )
+                                }
+                            }
+                            Text(
+                                when {
+                                    list.isEmpty() && kind==ConversationKind.GROUP -> "هنوز عضو گروهی نیستید"
+                                    list.isEmpty() -> "هنوز گفتگوی خصوصی ندارید"
+                                    else -> "نتیجه‌ای پیدا نشد"
+                                },
+                                style=MaterialTheme.typography.titleMedium,
+                                fontWeight=FontWeight.Bold,
+                            )
+                            Text(
+                                when {
+                                    list.isEmpty() && kind==ConversationKind.GROUP -> "گروه‌هایی که به آن‌ها می‌پیوندید، اینجا نمایش داده می‌شوند."
+                                    list.isEmpty() -> "گفتگوهای خصوصی شما پس از شروع اولین مکالمه اینجا دیده می‌شوند."
+                                    else -> "عبارت جست‌وجو را کوتاه‌تر کنید یا آن را تغییر دهید."
+                                },
+                                color=MaterialTheme.colorScheme.onSurfaceVariant,
+                                style=MaterialTheme.typography.bodySmall,
+                            )
+                            if(normalizedQuery.isNotBlank()) {
+                                TextButton(onClick={query=""}) { Text("پاک‌کردن جست‌وجو") }
+                            }
+                        }
                     }
                 }
                 else -> LazyColumn(
