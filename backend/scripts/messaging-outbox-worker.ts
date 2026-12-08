@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { createClient } from "redis";
-import { assertRedisDeliveryAccepted, boundedInteger, retryDelaySeconds, toRedisMessage } from "../src/messaging/outbox-policy";
+import { boundedInteger, retryDelaySeconds } from "../src/messaging/outbox-policy";
+import { deliverOutboxRow } from "../src/messaging/outbox-delivery";
 
 type OutboxRow = {
   id: string;
