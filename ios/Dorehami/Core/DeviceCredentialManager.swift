@@ -14,6 +14,11 @@ enum DeviceCredentialEnrollmentPolicy {
     static func shouldReuseExistingKey(hasExistingKey: Bool) -> Bool {
         hasExistingKey
     }
+
+    /// A 2xx response alone is insufficient; only the documented server status confirms enrollment.
+    static func shouldMarkEnrolled(serverStatus: String?) -> Bool {
+        serverStatus == "registered"
+    }
 }
 
 enum DeviceCredentialError: Error {
