@@ -137,7 +137,7 @@ enum Api {
               let access = json["accessToken"] as? String,
               let refresh = json["refreshToken"] as? String,
               !access.isEmpty, !refresh.isEmpty else {
-            if case .fail(_, _, let status) = result, status == 0 || status >= 500 {
+            if case .fail(_, _, let status) = result, status == 0 || status == 408 || status == 429 || status >= 500 {
                 // قطعی نبودن پاسخ، دلیل کافی برای حذف اعتبارنامه‌های محلی نیست.
                 return false
             }
