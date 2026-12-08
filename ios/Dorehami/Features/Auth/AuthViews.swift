@@ -244,8 +244,21 @@ struct LoginView: View {
                     ]
                 )
                 await MainActor.run {
+                    if case .fail(let code, _, _) = result, code == "INVALID_DEVICE_PROOF" {
+                        // Server no longer recognizes this key. Re-enroll after password login.
+                        deviceCredentials.deleteKey()
+                    }
                     error = AuthHelper.handleLogin(result, session: session)
                     biometricBusy = false
+                }
+            } catch let credentialError as DeviceCredentialError {
+                await MainActor.run {
+                    if case .keyLookupFailed = credentialError {
+                        // Biometric set may have changed or Keychain key may have been invalidated.
+                        deviceCredentials.deleteKey()
+                    }
+                    biometricBusy = false
+                    self.error = "تأیید زیستی انجام نشد؛ با رمز عبور وارد شوید."
                 }
             } catch {
                 await MainActor.run {
