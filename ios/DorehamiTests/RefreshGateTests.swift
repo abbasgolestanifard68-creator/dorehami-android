@@ -100,4 +100,48 @@ final class RefreshGateTests: XCTestCase {
         XCTAssertNil(nextLeader)
         await gate.finish(false)
     }
+
+    func testCancelledFollowerIsRemovedAndDoesNotWaitForRefreshCompletion() async {
+        let gate = RefreshGate()
+
+        let leader = await gate.joinOrLead()
+        XCTAssertNil(leader)
+
+        let follower = Task {
+            await gate.joinOrLead()
+        }
+
+        var followerQueued = false
+        for _ in 0..<100_000 {
+            if await gate.pendingWaiterCount == 1 {
+                followerQueued = true
+                break
+            }
+            await Task.yield()
+        }
+        XCTAssertTrue(followerQueued, "The follower should join the active refresh.")
+
+        follower.cancel()
+        let cancelledResult = await follower.value
+        XCTAssertEqual(cancelledResult, false)
+        XCTAssertEqual(await gate.pendingWaiterCount, 0)
+
+        // Finishing the original refresh must not resume the cancelled caller twice.
+        await gate.finish(true)
+        let nextLeader = await gate.joinOrLead()
+        XCTAssertNil(nextLeader)
+        await gate.finish(true)
+    }
+
+    func testAlreadyCancelledCallerDoesNotBecomeRefreshLeader() async {
+        let gate = RefreshGate()
+        let task = Task {
+            await gate.joinOrLead()
+        }
+        task.cancel()
+
+        let result = await task.value
+        XCTAssertEqual(result, false)
+        XCTAssertEqual(await gate.pendingWaiterCount, 0)
+    }
 }
