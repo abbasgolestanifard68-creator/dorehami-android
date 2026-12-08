@@ -1,38 +1,4 @@
-# نسخهٔ آمادهٔ ورک‌فلوی iOS. باید در مسیر .github/workflows/ios.yml قرار بگیرد (دستی).
-name: iOS build and test
-on:
-  push:
-    paths:
-      - 'ios/**'
-      - '.github/workflows/ios.yml'
-  pull_request:
-    paths:
-      - 'ios/**'
-      - '.github/workflows/ios.yml'
-  workflow_dispatch:
-permissions:
-  contents: read
-jobs:
-  build:
-    runs-on: macos-14
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate Xcode project
-        working-directory: ios
-        run: xcodegen generate
-      - name: Build and test on simulator (unsigned)
-        working-directory: ios
-        run: >
-          xcodebuild test
-          -project Dorehami.xcodeproj
-          -scheme Dorehami
-          -destination 'platform=iOS Simulator,name=iPhone 15'
-          -resultBundlePath TestResults
-          CODE_SIGNING_ALLOWED=NO
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ios-test-results
-          path: ios/TestResults.xcresult
+# قالب CI تاریخی؛ workflow اجرایی و مرجع اکنون در .github/workflows/ios.yml قرار دارد.
+# برای کنترل مصرف سهمیهٔ macOS، اجرای آن فقط از طریق workflow_dispatch است.
+# هیچ trigger خودکاری روی push یا pull_request فعال نیست.
+# محتوای اجرایی را در فایل مرجع .github/workflows/ios.yml نگه دارید.
