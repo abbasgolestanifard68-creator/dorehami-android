@@ -8,6 +8,13 @@ struct DeviceProof {
     let publicKeyBase64: String?
 }
 
+enum DeviceCredentialEnrollmentPolicy {
+    /// A server-registered key must be reused, never silently replaced during enrollment.
+    static func shouldReuseExistingKey(isMarkedEnrolled: Bool, hasExistingKey: Bool) -> Bool {
+        isMarkedEnrolled && hasExistingKey
+    }
+}
+
 enum DeviceCredentialError: Error {
     case biometricUnavailable
     case keyCreationFailed
@@ -41,8 +48,21 @@ final class DeviceCredentialManager {
     /// Secure Enclave کلید غیرقابل‌استخراج می‌سازد؛ enrollment marker فقط پس از
     /// تأیید موفق ثبت کلید توسط سرور تنظیم می‌شود.
     func createKeyIfNeeded() throws {
-        // If a previous interrupted enrollment left an unregistered key, replace it.
-        // A server-registered key is never re-enrolled without an explicit password login.
+        var existingItem: CFTypeRef?
+        let lookupStatus = SecItemCopyMatching(keyQuery as CFDictionary, &existingItem)
+        let hasExistingKey = lookupStatus == errSecSuccess
+        if DeviceCredentialEnrollmentPolicy.shouldReuseExistingKey(
+            isMarkedEnrolled: isMarkedEnrolled,
+            hasExistingKey: hasExistingKey
+        ) {
+            return
+        }
+        // A marker without its private key means the biometric set/key was invalidated.
+        // Do not silently create a replacement for a server-registered credential.
+        if isMarkedEnrolled {
+            throw DeviceCredentialError.keyLookupFailed
+        }
+        // If an interrupted, not-yet-registered enrollment left a key, replace it.
         SecItemDelete(keyQuery as CFDictionary)
 
         var accessError: Unmanaged<CFError>?
