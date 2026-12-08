@@ -124,7 +124,8 @@ final class RefreshGateTests: XCTestCase {
         follower.cancel()
         let cancelledResult = await follower.value
         XCTAssertEqual(cancelledResult, false)
-        XCTAssertEqual(await gate.pendingWaiterCount, 0)
+        let remainingWaiters = await gate.pendingWaiterCount
+        XCTAssertEqual(remainingWaiters, 0)
 
         // Finishing the original refresh must not resume the cancelled caller twice.
         await gate.finish(true)
@@ -142,6 +143,7 @@ final class RefreshGateTests: XCTestCase {
 
         let result = await task.value
         XCTAssertEqual(result, false)
-        XCTAssertEqual(await gate.pendingWaiterCount, 0)
+        let remainingWaiters = await gate.pendingWaiterCount
+        XCTAssertEqual(remainingWaiters, 0)
     }
 }
