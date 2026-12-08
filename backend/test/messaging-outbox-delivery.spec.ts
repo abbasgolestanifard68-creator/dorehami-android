@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliverOutboxRow, type DeliverableOutboxRow } from "../src/messaging/outbox-delivery";
+import { deliverOutboxRow, processOutboxBatch, type DeliverableOutboxRow } from "../src/messaging/outbox-delivery";
 
 const row: DeliverableOutboxRow = {
   id: "event-123",
@@ -80,4 +80,35 @@ test("failure to persist retry state propagates so the lease can recover the row
     }),
     /simulated database outage/,
   );
+});
+
+test("graceful shutdown finishes the in-flight row and releases unprocessed leases", async () => {
+  let stopping = false;
+  let signalStarted!: () => void;
+  let unblockDelivery!: () => void;
+  const started = new Promise<void>((resolve) => { signalStarted = resolve; });
+  const blocked = new Promise<void>((resolve) => { unblockDelivery = resolve; });
+  const delivered: string[] = [];
+  const released: string[] = [];
+
+  const processing = processOutboxBatch(
+    [{ id: "one" }, { id: "two" }, { id: "three" }],
+    () => stopping,
+    async (item) => {
+      delivered.push(item.id);
+      if (item.id === "one") {
+        signalStarted();
+        await blocked;
+      }
+    },
+    async (item) => { released.push(item.id); },
+  );
+
+  await started;
+  stopping = true;
+  unblockDelivery();
+  await processing;
+
+  assert.deepEqual(delivered, ["one"]);
+  assert.deepEqual(released, ["two", "three"]);
 });
