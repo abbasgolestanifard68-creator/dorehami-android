@@ -217,6 +217,7 @@ struct LoginView: View {
 
     private func loginWithBiometrics() {
         let normalized = Validators.normalizeUsername(username)
+        let credentialManager = DeviceCredentialManager(username: normalized)
         biometricBusy = true
         error = nil
         Task {
@@ -234,7 +235,7 @@ struct LoginView: View {
                 return
             }
             do {
-                let proof = try await deviceCredentials.sign(
+                let proof = try await credentialManager.sign(
                     challengeBase64URL: challenge,
                     includePublicKey: false
                 )
@@ -250,7 +251,7 @@ struct LoginView: View {
                 await MainActor.run {
                     if case .fail(let code, _, _) = result, code == "INVALID_DEVICE_PROOF" {
                         // Server no longer recognizes this key. Re-enroll after password login.
-                        deviceCredentials.deleteKey()
+                        credentialManager.deleteKey()
                     }
                     error = AuthHelper.handleLogin(result, session: session)
                     biometricBusy = false
@@ -260,7 +261,7 @@ struct LoginView: View {
                     if case .keyMissing = credentialError {
                         // A definitively missing key can be re-enrolled after password login.
                         // Other Keychain errors may be transient; never delete on ambiguity.
-                        deviceCredentials.deleteKey()
+                        credentialManager.deleteKey()
                     }
                     biometricBusy = false
                     self.error = "تأیید زیستی انجام نشد؛ با رمز عبور وارد شوید."
