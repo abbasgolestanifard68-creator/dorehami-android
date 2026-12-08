@@ -221,3 +221,20 @@ In addition to the original acceptance matrix, require:
 7. Enable automatic retry only after staging evidence, mobile recovery tests, monitoring/alerts, and an explicit release approval.
 
 This addendum is a design specification, not an authorization to implement, provision infrastructure, or change production. The numeric replay TTL, KMS provider, exact PostgreSQL schema, and final lock order remain open decisions requiring deployment facts and review.
+
+
+## Baseline code audit: refresh/logout lock paths
+
+The following observations were verified against the PR's stated `main` baseline (`862750be2fb570c4d67bc4d4121b311ab7c9d527`), not against a deployed environment:
+
+- `SessionService.refresh()` first performs a non-locking token-hash lookup to obtain the user ID, then starts the authoritative transaction. It locks the active/age-verified user row with `FOR UPDATE`, then selects the matching refresh-token and session rows using `FOR UPDATE OF rt, s`. The source comment describes the order as user → refresh token → session, but the SQL locks both joined rows in one clause and does not independently demonstrate a deterministic token-before-session lock acquisition order.
+- `SessionService.logout()` locks the user row with `FOR UPDATE`, updates/revokes the session, then revokes refresh-token rows. Both paths therefore acquire the user row first; that per-user serialization is an important existing concurrency property and must be preserved.
+- The refresh controller currently reads only `RefreshSessionDto.refreshToken`; it does not read or validate `Idempotency-Key`. The global CORS configuration in `main.ts` already allows that header. Header allowlisting is not server-side validation and does not mean the protocol is implemented.
+- `AuthModule` currently provides `SessionService` with `DatabaseService`; no response-protector/KMS provider is registered. The existing refresh path creates the next access/refresh tokens before entering its authoritative transaction and returns the token pair after the database transaction resolves. There is no encrypted response record or replay lookup.
+- `refresh_tokens` has indexes on session, family, and expiry; the inspected migrations do not define an idempotency-response table or its uniqueness/expiry indexes.
+
+### Required design consequence
+
+Before adding an attempt-response row, write down and test one deterministic lock hierarchy that includes user, session, refresh token, and attempt record, then reconcile it with every existing path that revokes or mutates these rows. Preserve user-first serialization. Prefer explicit lock statements in a documented order rather than relying on a joined `FOR UPDATE OF` clause to imply order. The current code audit is limited to the auth module and matching repository search results; any future mutation path must be included before implementation.
+
+No source code, migration, API behavior, client behavior, `main`, or Production was changed by this audit.
