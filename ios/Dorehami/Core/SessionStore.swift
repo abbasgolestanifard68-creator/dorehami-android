@@ -22,7 +22,6 @@ enum Keychain {
         let query = baseQuery(key)
         let attributes: [String: Any] = [
             kSecValueData as String: Data(value.utf8),
-            // Apply the same device-only accessibility policy to legacy items on update.
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         ]
 
@@ -32,8 +31,6 @@ enum Keychain {
             add[kSecValueData as String] = Data(value.utf8)
             add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             status = SecItemAdd(add as CFDictionary, nil)
-
-            // اگر یک عملیات هم‌زمان رکورد را ساخته باشد، همان را به‌روزرسانی کن.
             if status == errSecDuplicateItem {
                 status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
             }
@@ -52,8 +49,31 @@ enum Keychain {
         return String(data: data, encoding: .utf8)
     }
 
-    static func delete(_ key: String) {
-        SecItemDelete(baseQuery(key) as CFDictionary)
+    @discardableResult
+    static func delete(_ key: String) -> Bool {
+        let status = SecItemDelete(baseQuery(key) as CFDictionary)
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+
+    /// Best-effort restoration used when a two-item token rotation partially fails.
+    @discardableResult
+    static func restore(_ value: String?, for key: String) -> Bool {
+        guard let value else { return delete(key) && get(key) == nil }
+        return set(value, for: key)
+    }
+}
+
+/// Decide whether a failed token-pair write can safely retain the previous session.
+enum SessionTokenPairRollbackPolicy {
+    static func canKeepPreviousSession(
+        previousAccessToken: String?,
+        previousRefreshToken: String?,
+        accessRestored: Bool,
+        refreshRestored: Bool
+    ) -> Bool {
+        accessRestored && refreshRestored &&
+        previousAccessToken?.isEmpty == false &&
+        previousRefreshToken?.isEmpty == false
     }
 }
 
@@ -72,7 +92,6 @@ final class SessionStore: ObservableObject {
         }
         let storedAccessToken = Keychain.get("access")
         let storedRefreshToken = Keychain.get("refresh")
-        // رکوردهای خالی/قدیمی نباید برنامه را وارد وضعیت احراز هویت‌شده کنند.
         isLoggedIn = storedAccessToken?.isEmpty == false && storedRefreshToken?.isEmpty == false
         displayName = defaults.string(forKey: "displayName") ?? ""
         username = defaults.string(forKey: "username") ?? ""
@@ -99,10 +118,9 @@ final class SessionStore: ObservableObject {
         return true
     }
 
-    /// ذخیرهٔ جفت توکن چرخشی؛ وضعیت ورود فقط پس از read-back هر دو توکن فعال می‌شود.
+    /// ذخیرهٔ جفت توکن چرخشی؛ در شکست جزئی، جفت قبلی تا حد امکان بازیابی می‌شود.
     @discardableResult
     func updateTokens(access: String, refresh: String, expectedRefreshToken: String) -> Bool {
-        // A late refresh response must not restore a session after logout or a newer rotation.
         guard RefreshTokenRotationPolicy.canApply(
             expectedRefreshToken: expectedRefreshToken,
             currentRefreshToken: refreshToken
@@ -110,12 +128,33 @@ final class SessionStore: ObservableObject {
             // A stale response must never clear a newer session.
             return false
         }
-        guard !access.isEmpty, !refresh.isEmpty,
-              Keychain.set(access, for: "access"),
-              Keychain.set(refresh, for: "refresh"),
+        guard !access.isEmpty, !refresh.isEmpty else { return false }
+
+        let previousAccess = Keychain.get("access")
+        let previousRefresh = Keychain.get("refresh")
+
+        func rollbackPreviousPair() {
+            // Restore the refresh credential first; neither value is considered valid
+            // unless both restorations are confirmed by the Keychain API.
+            let refreshRestored = Keychain.restore(previousRefresh, for: "refresh")
+            let accessRestored = Keychain.restore(previousAccess, for: "access")
+            let canKeep = SessionTokenPairRollbackPolicy.canKeepPreviousSession(
+                previousAccessToken: previousAccess,
+                previousRefreshToken: previousRefresh,
+                accessRestored: accessRestored,
+                refreshRestored: refreshRestored
+            )
+            if !canKeep { clear() }
+        }
+
+        guard Keychain.set(access, for: "access") else {
+            rollbackPreviousPair()
+            return false
+        }
+        guard Keychain.set(refresh, for: "refresh"),
               Keychain.get("access") == access,
               Keychain.get("refresh") == refresh else {
-            clear()
+            rollbackPreviousPair()
             return false
         }
         isLoggedIn = true
