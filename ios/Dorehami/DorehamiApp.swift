@@ -28,6 +28,8 @@ struct RootView: View {
     @State private var showRegister = false
     @State private var demo = false
     @State private var registrationNotice: String?
+    @State private var logoutError: String?
+    @State private var showLogoutError = false
 
     var body: some View {
         Group {
@@ -41,8 +43,15 @@ struct RootView: View {
                             session.clear()
                         } else {
                             Task {
-                                await Api.logout(session)
-                                demo = false
+                                let completed = await Api.logout(session)
+                                await MainActor.run {
+                                    if completed {
+                                        demo = false
+                                    } else {
+                                        logoutError = "ارتباط با سرور برقرار نشد یا خروج تأیید نشد. نشست شما برای جلوگیری از قفل‌شدن حساب حفظ شده است؛ دوباره تلاش کنید."
+                                        showLogoutError = true
+                                    }
+                                }
                             }
                         }
                     }
@@ -64,6 +73,11 @@ struct RootView: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .alert("خروج انجام نشد", isPresented: $showLogoutError) {
+            Button("متوجه شدم", role: .cancel) { }
+        } message: {
+            Text(logoutError ?? "لطفاً دوباره تلاش کنید.")
+        }
     }
 
     /// فقط در نسخهٔ Debug نمایش داده می‌شود؛ بدون سرور و بدون ذخیرهٔ توکن.
