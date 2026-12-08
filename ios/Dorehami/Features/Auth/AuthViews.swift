@@ -61,11 +61,12 @@ struct LoginView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                Text("دورهمی")
-                    .font(.largeTitle.bold())
-                    .foregroundColor(Theme.emerald)
-                    .padding(.top, 60)
-                    .padding(.bottom, 12)
+                Image("DorehamiLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 116, height: 116)
+                    .padding(.top, 32)
+                    .accessibilityLabel("نشان رسمی دورهمی")
                 TextField("نام کاربری", text: $username)
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
