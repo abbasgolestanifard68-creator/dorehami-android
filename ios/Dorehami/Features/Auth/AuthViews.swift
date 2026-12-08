@@ -1,24 +1,27 @@
 import SwiftUI
 
-/// نتیجهٔ پاسخ ورود/ثبت‌نام: در موفقیت نشست را ذخیره می‌کند، در خطا متن خطا را برمی‌گرداند.
+/// پردازش پاسخ‌های احراز هویت مطابق قرارداد جاری API.
 enum AuthHelper {
     @MainActor
-    static func handle(_ r: ApiResult, session: SessionStore) -> String? {
-        switch r {
+    static func handleLogin(_ result: ApiResult, session: SessionStore) -> String? {
+        switch result {
         case .ok(let json):
-            guard let t = json["tokens"] as? [String: Any],
-                  let access = t["accessToken"] as? String,
-                  let refresh = t["refreshToken"] as? String else {
-                return "پاسخ سرور نامعتبر بود."
+            guard let access = json["accessToken"] as? String,
+                  let refresh = json["refreshToken"] as? String,
+                  !access.isEmpty, !refresh.isEmpty else {
+                return "پاسخ ورود سرور نامعتبر بود."
             }
-            let u = json["user"] as? [String: Any]
-            let first = u?["firstName"] as? String ?? ""
-            let last = u?["lastName"] as? String ?? ""
+            let first = json["firstName"] as? String ?? ""
+            let last = json["lastName"] as? String ?? ""
+            let username = json["username"] as? String ?? ""
             let name = (first + " " + last).trimmingCharacters(in: .whitespaces)
-            session.save(access: access, refresh: refresh, name: name)
+            session.save(access: access, refresh: refresh, name: name.isEmpty ? username : name)
             return nil
         case .fail(let code, let message, _):
-            return code == "validation_error" ? "اطلاعات واردشده را بررسی کنید." : message
+            if code == "validation_error" { return "نام کاربری یا رمز عبور را بررسی کنید." }
+            if code == "ACCOUNT_TEMPORARILY_LOCKED" { return "حساب موقتاً قفل شده است؛ بعداً دوباره تلاش کنید." }
+            if code == "SESSION_ALREADY_ACTIVE" { return "این حساب نشست فعال دیگری دارد؛ ابتدا از آن خارج شوید." }
+            return message
         }
     }
 }
@@ -28,8 +31,8 @@ struct LoginView: View {
     let onRegister: () -> Void
     let onDemo: (() -> Void)?
 
-    @State private var id = ""
-    @State private var pass = ""
+    @State private var username = ""
+    @State private var password = ""
     @State private var busy = false
     @State private var error: String?
 
@@ -41,11 +44,11 @@ struct LoginView: View {
                     .foregroundColor(Theme.emerald)
                     .padding(.top, 60)
                     .padding(.bottom, 12)
-                TextField("نام کاربری یا شماره موبایل", text: $id)
+                TextField("نام کاربری", text: $username)
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                SecureField("رمز عبور", text: $pass)
+                SecureField("رمز عبور", text: $password)
                     .textFieldStyle(.roundedBorder)
                 if let message = error {
                     Text(message).foregroundColor(.red).font(.footnote)
@@ -55,7 +58,7 @@ struct LoginView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(busy || id.trimmingCharacters(in: .whitespaces).isEmpty || pass.isEmpty)
+                .disabled(busy || !Validators.isValidUsername(username) || password.isEmpty)
                 Button("ثبت‌نام", action: onRegister)
                 if let demo = onDemo {
                     Button("ورود آزمایشی (فقط نسخه debug)", action: demo)
@@ -69,14 +72,15 @@ struct LoginView: View {
     private func login() {
         busy = true
         error = nil
-        let trimmed = Validators.normalizeDigits(id.trimmingCharacters(in: .whitespaces))
-        let phone = Validators.normalizePhone(trimmed)
-        let key = phone != nil ? "phone" : "username"
-        let body: [String: Any] = [key: phone ?? trimmed, "password": pass]
+        let payload: [String: Any] = [
+            "username": Validators.normalizeUsername(username),
+            "password": password,
+            "installationId": Config.installationId
+        ]
         Task {
-            let r = await Api.post("/auth/login", body: body)
+            let result = await Api.post("/auth/username/login", body: payload)
             await MainActor.run {
-                error = AuthHelper.handle(r, session: session)
+                error = AuthHelper.handleLogin(result, session: session)
                 busy = false
             }
         }
@@ -86,32 +90,34 @@ struct LoginView: View {
 struct RegisterView: View {
     @EnvironmentObject private var session: SessionStore
     let onBack: () -> Void
+    let onRegistered: () -> Void
 
     @State private var first = ""
     @State private var last = ""
     @State private var username = ""
-    @State private var phone = ""
-    @State private var pass = ""
+    @State private var password = ""
     @State private var insta = ""
     @State private var birth: YMD?
     @State private var gender = "male"
     @State private var terms = false
     @State private var busy = false
     @State private var error: String?
+    @State private var success: String?
 
     /// کاربر تاریخ شمسی انتخاب می‌کند؛ برای سرور به میلادی تبدیل می‌شود.
     private var birthString: String {
-        guard let b = birth else { return "" }
-        return Jalali.toGregorianString(b.y, b.m, b.d)
+        guard let value = birth else { return "" }
+        return Jalali.toGregorianString(value.y, value.m, value.d)
     }
 
-    private func blank(_ s: String) -> Bool {
-        s.trimmingCharacters(in: .whitespaces).isEmpty
+    private func blank(_ value: String) -> Bool {
+        value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var canSubmit: Bool {
-        !busy && terms && !blank(first) && !blank(last) && !blank(username) && !blank(phone)
-            && Validators.isStrongPassword(pass) && birth != nil
+        !busy && terms && !blank(first) && !blank(last)
+            && Validators.isValidUsername(username)
+            && Validators.isStrongPassword(password) && birth != nil
     }
 
     var body: some View {
@@ -123,15 +129,13 @@ struct RegisterView: View {
                     .padding(.top, 24)
                 TextField("نام", text: $first).textFieldStyle(.roundedBorder)
                 TextField("نام خانوادگی", text: $last).textFieldStyle(.roundedBorder)
-                TextField("نام کاربری (انگلیسی)", text: $username)
+                TextField("نام کاربری (۳ تا ۳۰ نویسه انگلیسی)", text: $username)
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                TextField("شماره موبایل", text: $phone)
+                SecureField("رمز عبور (حداقل ۱۲ نویسه)", text: $password)
                     .textFieldStyle(.roundedBorder)
-                    .keyboardType(.phonePad)
-                SecureField("رمز عبور", text: $pass).textFieldStyle(.roundedBorder)
-                PasswordRules(pass: pass)
+                PasswordRules(password: password)
                 JalaliDateField(value: $birth)
                 TextField("آیدی اینستاگرام (اختیاری)", text: $insta)
                     .textFieldStyle(.roundedBorder)
@@ -142,12 +146,15 @@ struct RegisterView: View {
                     Text("زن").tag("female")
                 }
                 .pickerStyle(.segmented)
-                Toggle("قوانین را می‌پذیرم", isOn: $terms)
+                Toggle("قوانین نسخه ۱.۰ را می‌پذیرم", isOn: $terms)
                 if let message = error {
                     Text(message).foregroundColor(.red).font(.footnote)
                 }
+                if let message = success {
+                    Text(message).foregroundColor(Theme.emerald).font(.footnote)
+                }
                 Button(action: submit) {
-                    Text(busy ? "…" : "ثبت‌نام").frame(maxWidth: .infinity)
+                    Text(busy ? "…" : "ایجاد حساب").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
@@ -159,57 +166,67 @@ struct RegisterView: View {
     }
 
     private func submit() {
-        guard let ph = Validators.normalizePhone(phone) else {
-            error = "شماره موبایل معتبر نیست (مثلاً 09123456789)."
-            return
-        }
-        guard let bd = Validators.normalizeBirthDate(birthString) else {
+        guard let birthDate = Validators.normalizeBirthDate(birthString) else {
             error = "تاریخ تولد معتبر نیست؛ دوباره انتخاب کنید."
             return
         }
         busy = true
         error = nil
-        var body: [String: Any] = [
-            "firstName": first.trimmingCharacters(in: .whitespaces),
-            "lastName": last.trimmingCharacters(in: .whitespaces),
-            "username": username.trimmingCharacters(in: .whitespaces),
-            "phone": ph,
-            "password": pass,
-            "gender": gender,
-            "birthDate": bd,
-            "acceptTerms": true,
+        success = nil
+        var payload: [String: Any] = [
+            "firstName": first.trimmingCharacters(in: .whitespacesAndNewlines),
+            "lastName": last.trimmingCharacters(in: .whitespacesAndNewlines),
+            "username": Validators.normalizeUsername(username),
+            "password": password,
+            "dateOfBirth": birthDate,
+            "installationId": Config.installationId,
+            "termsAccepted": true,
+            "termsVersion": "1.0",
+            "gender": gender
         ]
-        if !blank(insta) { body["instagramId"] = insta.trimmingCharacters(in: .whitespaces) }
-        let payload = body
+        let instagram = insta.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !instagram.isEmpty { payload["instagramId"] = instagram }
         Task {
-            let r = await Api.post("/auth/register", body: payload)
+            let result = await Api.post("/auth/register", body: payload)
             await MainActor.run {
-                error = AuthHelper.handle(r, session: session)
+                switch result {
+                case .ok(let json):
+                    if json["status"] as? String == "registered" {
+                        success = "حساب ساخته شد. اکنون با نام کاربری و رمز عبور وارد شوید."
+                        onRegistered()
+                    } else {
+                        error = "پاسخ ثبت‌نام سرور نامعتبر بود."
+                    }
+                case .fail(let code, let message, _):
+                    if code == "USERNAME_UNAVAILABLE" {
+                        error = "این نام کاربری قبلاً انتخاب شده است."
+                    } else if code == "AGE_REQUIREMENT_NOT_MET" {
+                        error = "برای ساخت حساب باید حداقل ۱۸ سال داشته باشید."
+                    } else if code == "TERMS_ACCEPTANCE_REQUIRED" {
+                        error = "پذیرش قوانین برای ثبت‌نام الزامی است."
+                    } else {
+                        error = message
+                    }
+                }
                 busy = false
             }
         }
     }
 }
 
-/// فهرست قوانین رمز عبور که با تایپ کاربر زنده به‌روز می‌شود.
+/// فقط حداقل طول مصوب سرور را نمایش می‌دهد و سیاست اضافی به کاربر تحمیل نمی‌کند.
 struct PasswordRules: View {
-    let pass: String
+    let password: String
 
     var body: some View {
-        let c = Validators.checkPassword(pass)
-        let rules: [(Bool, String)] = [
-            (c.longEnough, "حداقل ۸ نویسه"),
-            (c.hasLower, "یک حرف کوچک انگلیسی (a-z)"),
-            (c.hasUpper, "یک حرف بزرگ انگلیسی (A-Z)"),
-            (c.hasDigit, "یک عدد انگلیسی (0-9)"),
-            (c.hasSymbol, "یک علامت مانند ! @ # $ % &"),
-        ]
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(0..<rules.count, id: \.self) { i in
-                Text((rules[i].0 ? "✓ " : "✗ ") + rules[i].1)
-                    .font(.footnote)
-                    .foregroundColor(rules[i].0 ? Theme.emerald : .secondary)
-            }
+        let valid = Validators.isStrongPassword(password)
+        HStack(spacing: 6) {
+            Image(systemName: valid ? "checkmark.circle.fill" : "info.circle")
+                .foregroundColor(valid ? Theme.emerald : .secondary)
+            Text("حداقل ۱۲ نویسه")
+                .font(.footnote)
+                .foregroundColor(valid ? Theme.emerald : .secondary)
+            Spacer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
