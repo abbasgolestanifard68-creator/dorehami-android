@@ -22,6 +22,8 @@ enum DeviceCredentialEncoding {
             0xCE, 0x3D, 0x02, 0x01, 0x06, 0x08, 0x2A, 0x86, 0x48,
             0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00
         ])
-        return prefix.appending(uncompressedPoint)
+        var encoded = prefix
+        encoded.append(uncompressedPoint)
+        return encoded
     }
 }
