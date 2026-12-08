@@ -212,33 +212,51 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp),
-                verticalAlignment=Alignment.CenterVertically,
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=10.dp),
+                verticalArrangement=Arrangement.spacedBy(6.dp),
             ) {
-                TextButton(onClick=onBack) { Text("بازگشت") }
-                DorehamiAvatar(conversation.title, 42.dp)
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(conversation.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                    Text(if(conversation.kind==ConversationKind.GROUP) "گروه" else "چت خصوصی",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment=Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick=onBack, contentPadding=PaddingValues(horizontal=8.dp, vertical=6.dp)) {
+                        Text("بازگشت", style=MaterialTheme.typography.labelLarge)
+                    }
+                    DorehamiAvatar(conversation.title, 44.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(conversation.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,maxLines=1)
+                        Text(
+                            if(conversation.kind==ConversationKind.GROUP) "گروه" else "چت خصوصی",
+                            style=MaterialTheme.typography.labelSmall,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                if (conversation.kind == ConversationKind.GROUP) {
-                    TextButton(enabled=!actionBusy,onClick={showGroupManagement=true}) { Text("اعضای گروه") }
-                }
-                TextButton(
-                    enabled=!actionBusy,
-                    onClick={
-                        scope.launch {
-                            actionBusy=true
-                            actionFeedback=null
-                            try { appealReports=repo.reportsAgainstMe() }
-                            catch(error:Exception) { actionFeedback=error.message ?: "دریافت وضعیت اعتراض‌ها ناموفق بود." }
-                            finally { actionBusy=false }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement=Arrangement.End,
+                    verticalAlignment=Alignment.CenterVertically,
+                ) {
+                    if (conversation.kind == ConversationKind.GROUP) {
+                        TextButton(enabled=!actionBusy,onClick={showGroupManagement=true}) {
+                            Text("مدیریت اعضا", style=MaterialTheme.typography.labelMedium)
                         }
-                    },
-                ) { Text("اعتراض‌ها") }
+                    }
+                    TextButton(
+                        enabled=!actionBusy,
+                        onClick={
+                            scope.launch {
+                                actionBusy=true
+                                actionFeedback=null
+                                try { appealReports=repo.reportsAgainstMe() }
+                                catch(error:Exception) { actionFeedback=error.message ?: "دریافت وضعیت اعتراض‌ها ناموفق بود." }
+                                finally { actionBusy=false }
+                            }
+                        },
+                    ) { Text("اعتراض‌ها", style=MaterialTheme.typography.labelMedium) }
+                }
             }
         }
         if(actionFeedback!=null) {
@@ -471,7 +489,7 @@ private fun MessageBubble(message:Message,onReport:()->Unit) {
             color=if(message.mine) scheme.primary else scheme.surface,
             contentColor=if(message.mine) scheme.onPrimary else scheme.onSurface,
             modifier=Modifier
-                .widthIn(max=300.dp)
+                .widthIn(max=360.dp)
                 .then(if(message.mine) Modifier else Modifier.border(1.dp, scheme.outline, RoundedCornerShape(18.dp))),
         ) {
             Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)) {
