@@ -103,8 +103,10 @@ final class SessionStore: ObservableObject {
     @discardableResult
     func updateTokens(access: String, refresh: String, expectedRefreshToken: String) -> Bool {
         // A late refresh response must not restore a session after logout or a newer rotation.
-        guard !expectedRefreshToken.isEmpty,
-              refreshToken == expectedRefreshToken else {
+        guard RefreshTokenRotationPolicy.canApply(
+            expectedRefreshToken: expectedRefreshToken,
+            currentRefreshToken: refreshToken
+        ) else {
             // A stale response must never clear a newer session.
             return false
         }
