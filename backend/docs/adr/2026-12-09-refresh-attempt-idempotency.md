@@ -223,6 +223,56 @@ In addition to the original acceptance matrix, require:
 This addendum is a design specification, not an authorization to implement, provision infrastructure, or change production. The numeric replay TTL, KMS provider, exact PostgreSQL schema, and final lock order remain open decisions requiring deployment facts and review.
 
 
+## Schema-grounded persistence review — 2026-12-09
+
+This section maps the proposed replay record to the repository's actual migration DDL. It is a documentation-only schema review; it does not create or apply a migration.
+
+### Verified current schema
+
+The migration inventory was read from `backend/database/migrations` on this branch. The latest numbered migration present is `019_user_profile_fields.sql`; the directory README says migrations are ordered SQL files, each run in its own transaction by the migration runner.
+
+- `001_identity_and_sessions.sql` defines `sessions.id` as UUID primary key, `sessions.user_id` as UUID NOT NULL referencing `users(id) ON DELETE CASCADE`, `installation_id varchar(64)`, legacy `refresh_token_hash text NOT NULL UNIQUE`, `access_token_hash text UNIQUE` (added by migration 002), `expires_at timestamptz NOT NULL`, and nullable `revoked_at`. The session expiry check is `expires_at > created_at`.
+- `002_session_token_rotation.sql` defines `refresh_tokens.id` as UUID primary key; `session_id uuid NOT NULL REFERENCES sessions(id) ON DELETE CASCADE`; `family_id uuid NOT NULL`; `token_hash text NOT NULL UNIQUE`; `created_at/expires_at timestamptz NOT NULL`; nullable `revoked_at`; and nullable self-reference `replaced_by uuid REFERENCES refresh_tokens(id)`. It enforces `expires_at > created_at` and indexes `session_id`, `family_id`, and `expires_at`.
+- The migrations retain both `sessions.refresh_token_hash` and the normalized `refresh_tokens.token_hash`. The replay implementation must preserve the service's existing synchronization/update semantics for these fields; it must not assume one is redundant or remove either column.
+- The inspected migrations do not define a composite unique key on `(session_id, family_id)` in `refresh_tokens`. Therefore a replay table must not invent a foreign key to that pair. `family_id` is a bound security attribute checked by the auth service and authenticated as AAD unless a separately reviewed parent key is introduced.
+- Existing child tables such as `refresh_tokens` and `auth_device_challenges` use session foreign keys with `ON DELETE CASCADE`. A replay record scoped to a session should follow the same lifecycle with `session_id REFERENCES sessions(id) ON DELETE CASCADE`, so deleting a session cannot leave replayable credentials behind.
+
+### Candidate table shape aligned to the observed DDL
+
+Subject to KMS/provider review and implementation review, the future migration (next available migration number only after rechecking the branch) should use this logical shape:
+
+| Column | Proposed PostgreSQL type / rule | Reason |
+| --- | --- | --- |
+| `id` | `uuid PRIMARY KEY DEFAULT gen_random_uuid()` | Immutable record identity; included in AAD |
+| `session_id` | `uuid NOT NULL REFERENCES sessions(id) ON DELETE CASCADE` | Session scope and lifecycle |
+| `family_id` | `uuid NOT NULL` | Authenticated binding; no unsupported FK assumption |
+| `attempt_id` | `uuid NOT NULL` | Client logical-attempt identity |
+| `presented_token_hash` | `text NOT NULL` | Matches the existing refresh-token digest column type |
+| `response_ciphertext` | `bytea NOT NULL` | Encrypted complete response bytes |
+| `response_nonce` | `bytea NOT NULL CHECK (octet_length(response_nonce) = 12)` | AES-256-GCM 96-bit nonce |
+| `response_tag` | `bytea NOT NULL CHECK (octet_length(response_tag) = 16)` | 128-bit GCM authentication tag |
+| `wrapped_data_key` | `bytea NOT NULL` | Opaque provider-wrapped DEK bytes |
+| `kms_key_version` | `text NOT NULL` | Immutable unwrap key-version identifier |
+| `aad_version` | `smallint NOT NULL CHECK (aad_version > 0)` | Versioned AAD encoding |
+| `response_format_version` | `smallint NOT NULL CHECK (response_format_version > 0)` | Versioned serialized HTTP response |
+| `created_at` | `timestamptz NOT NULL DEFAULT now()` | Server-created record time |
+| `expires_at` | `timestamptz NOT NULL CHECK (expires_at > created_at)` | Hard replay deadline |
+
+Required uniqueness: `UNIQUE (session_id, attempt_id)`. Required cleanup index: `(expires_at)`. Add an index on `presented_token_hash` only if the final query plan demonstrates a need; the normal retry lookup is scoped by session and attempt ID.
+
+Do not add a `pending` state or `completed_at` merely for convenience. The intended write inserts a complete replay row in the same transaction as the successful token rotation; an uncommitted row is invisible, and a rolled-back transaction leaves no row. This makes row existence mean committed success. If implementation later requires pre-created/incomplete rows, that is a separate design change requiring explicit state constraints and tests.
+
+The maximum ciphertext and wrapped-key sizes remain provider/response-contract decisions. Before migration, define strict application limits and corresponding database checks where stable bounds are known; do not guess a KMS ciphertext maximum. Do not constrain `presented_token_hash` to a guessed encoding/length until the exact digest encoding in the service is confirmed.
+
+### Migration safety and unresolved verification
+
+- No foreign key to `refresh_tokens` is proposed: replay lifetime is session-scoped, while the exact old-token row lifecycle and family uniqueness are not represented by a suitable declared parent key in the inspected DDL.
+- Session deletion cascade is consistent with existing session-child tables and prevents orphaned encrypted responses. Logout/revocation remains an application-level eligibility check; it must not rely on row deletion.
+- No plaintext credential, unwrapped DEK, or response JSON column is permitted.
+- Migration numbering, migration-runner behavior on the target database, role grants, exact digest encoding, and provider-specific wrapped-key limits must be rechecked before authoring executable SQL.
+- The exact live PostgreSQL version and deployed schema have not been inspected. Repository migrations are source-of-truth evidence for this review, not proof that a particular database has applied them.
+- No SQL migration, backend source, tests, API contract, iOS behavior, `main`, or Production environment was changed in this review.
+
 ## Baseline code audit: refresh/logout lock paths
 
 The following observations were verified against the PR's stated `main` baseline (`862750be2fb570c4d67bc4d4121b311ab7c9d527`), not against a deployed environment:
