@@ -1,6 +1,7 @@
 package ir.dorehami.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
@@ -122,26 +123,13 @@ fun ChatListScreen(
                             shape=RoundedCornerShape(18.dp),
                             color=MaterialTheme.colorScheme.surface,
                             tonalElevation=1.dp,
-                            modifier=Modifier.fillMaxWidth(),
+                            modifier=Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp)),
                         ) {
                             Row(
-                                Modifier.padding(horizontal=14.dp,vertical=13.dp),
+                                Modifier.padding(horizontal=15.dp,vertical=14.dp),
                                 verticalAlignment=Alignment.CenterVertically,
                             ) {
-                                Surface(
-                                    shape=CircleShape,
-                                    color=MaterialTheme.colorScheme.primaryContainer,
-                                    modifier=Modifier.size(48.dp),
-                                ) {
-                                    Box(contentAlignment=Alignment.Center) {
-                                        Text(
-                                            conversation.title.take(1).ifBlank { "د" },
-                                            color=MaterialTheme.colorScheme.primary,
-                                            style=MaterialTheme.typography.titleLarge,
-                                            fontWeight=FontWeight.Bold,
-                                        )
-                                    }
-                                }
+                                DorehamiAvatar(conversation.title, 48.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(conversation.title,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -229,11 +217,7 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                 verticalAlignment=Alignment.CenterVertically,
             ) {
                 TextButton(onClick=onBack) { Text("بازگشت") }
-                Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.size(40.dp)) {
-                    Box(contentAlignment=Alignment.Center) {
-                        Text(conversation.title.take(1).ifBlank { "د" },color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
-                    }
-                }
+                DorehamiAvatar(conversation.title, 42.dp)
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text(conversation.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
@@ -478,10 +462,17 @@ private fun MessageBubble(message:Message,onReport:()->Unit) {
     val scheme=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(),horizontalArrangement=if(message.mine) Arrangement.Start else Arrangement.End) {
         Surface(
-            shape=RoundedCornerShape(16.dp),
-            color=if(message.mine) scheme.primary else scheme.surfaceVariant,
-            contentColor=if(message.mine) scheme.onPrimary else scheme.onSurfaceVariant,
-            modifier=Modifier.widthIn(max=280.dp),
+            shape=RoundedCornerShape(
+                topStart=18.dp,
+                topEnd=18.dp,
+                bottomEnd=if(message.mine) 5.dp else 18.dp,
+                bottomStart=if(message.mine) 18.dp else 5.dp,
+            ),
+            color=if(message.mine) scheme.primary else scheme.surface,
+            contentColor=if(message.mine) scheme.onPrimary else scheme.onSurface,
+            modifier=Modifier
+                .widthIn(max=300.dp)
+                .then(if(message.mine) Modifier else Modifier.border(1.dp, scheme.outline, RoundedCornerShape(18.dp))),
         ) {
             Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {
