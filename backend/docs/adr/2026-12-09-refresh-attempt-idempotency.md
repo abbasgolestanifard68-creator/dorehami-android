@@ -281,3 +281,50 @@ Credential/challenge rows are outside the refresh replay hierarchy but should al
 - Add a static/code-search guard or review checklist so new `UPDATE sessions`, `UPDATE refresh_tokens`, or attempt-record mutations cannot bypass the lock protocol.
 
 No executable source, SQL migration, client behavior, `main`, or Production was changed by this inventory.
+
+
+## Existing integration-test coverage and remaining acceptance gaps
+
+The baseline test files were inspected (test source only; no test command was run in this documentation-only pass).
+
+### Existing session tests
+
+`backend/test/session.service.spec.ts` already contains integration cases for:
+
+- session creation stores token hashes and enforces one active session;
+- expired non-revoked session is revoked before replacement;
+- refresh rotation and old-token reuse revoking the family;
+- logout revoking the session and refresh credentials;
+- refresh expiry revoking the session;
+- access-token digest authentication and rejection after revocation;
+- parallel reuse of one refresh token;
+- concurrent refresh/logout leaving no live session or refresh token;
+- parallel session creation for one account.
+
+These are valuable baseline controls. In particular, the existing concurrent refresh/logout test already checks the final revoked state and zero active refresh tokens. It does not test an encrypted replay response because that feature is not implemented.
+
+### Existing device credential tests
+
+`backend/test/device-credential.integration.spec.ts` covers session-bound one-time registration proof, installation binding, generic and expiring device-login challenges, atomic single-use verification, and account-scoped challenge issuance limits. It also exercises a race between login-challenge issuance and credential revocation.
+
+### New tests required before enabling replay
+
+Add explicit integration tests for:
+
+1. Same `Idempotency-Key` + same old-token digest, sequential retry: exact committed response bytes are returned within TTL.
+2. Same key + same digest, concurrent requests across independent service instances: exactly one rotation, all successful callers receive the identical response.
+3. Same key + different old-token digest or different session/family: no cached response disclosure.
+4. Different keys + same old token: existing reuse detection and family revocation remain intact.
+5. Retry after expiry or cleanup: no cached response; no extension of refresh lifetime.
+6. Ciphertext/nonce/tag/wrapped-DEK/AAD tampering: fail closed with no token/session mutation.
+7. KMS timeout, throttling, access denial and unavailable old key version: no partial rotation and no plaintext fallback.
+8. Logout wins before replay's final authorization check: decrypted response is discarded.
+9. Replay authorization wins first: verify the documented linearization point and subsequent logout revocation.
+10. Concurrent attempts across two application processes using real PostgreSQL, not only an in-process mock.
+11. KMS calls are proven absent while a database transaction or row lock is held (instrumented fake provider).
+12. Log/trace/metrics assertions prove tokens, plaintext response and DEKs are never emitted.
+13. Registration-challenge issuance racing with logout is covered, and the endpoint is changed to user-first before the replay lock hierarchy is considered complete.
+
+### Test execution status
+
+No tests, migrations, build, or staging calls were executed during this documentation-only pass. The inspected package script is `tsx --test test/*.spec.ts`; the session/device integration suites require a configured `DATABASE_URL` and are skipped when the database fixture is unavailable. A passing CI run must be tied to the exact future implementation commit; existing baseline coverage must not be described as validation of the not-yet-implemented replay feature.
