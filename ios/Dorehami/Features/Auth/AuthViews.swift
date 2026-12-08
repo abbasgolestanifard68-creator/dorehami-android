@@ -169,7 +169,8 @@ struct LoginView: View {
                       let challengeId = challengeJSON["challengeId"] as? String,
                       let challenge = challengeJSON["challenge"] as? String else {
                     await MainActor.run {
-                        manager.deleteKey()
+                        // Keep the local key: a retry must use the same public key if the
+                        // previous enrollment request reached the server before a timeout.
                         biometricBusy = false
                         finishPasswordLogin()
                         error = "دریافت چالش ثبت کلید امن ناموفق بود؛ با رمز عبور وارد شدید."
@@ -195,7 +196,8 @@ struct LoginView: View {
                         manager.markEnrolled(true)
                         error = nil
                     } else {
-                        manager.deleteKey()
+                        // The server may have committed registration despite an ambiguous
+                        // transport failure. Preserve the key so a later retry is consistent.
                         error = "ثبت ورود زیستی انجام نشد؛ با رمز عبور وارد شدید."
                     }
                     biometricBusy = false
@@ -203,7 +205,8 @@ struct LoginView: View {
                 }
             } catch {
                 await MainActor.run {
-                    manager.deleteKey()
+                    // Preserve the key after any interrupted enrollment. The server may
+                    // already hold its public key; the next password login can retry safely.
                     biometricBusy = false
                     finishPasswordLogin()
                     self.error = "فعال‌سازی ورود زیستی کامل نشد؛ ورود با رمز عبور برقرار است."
