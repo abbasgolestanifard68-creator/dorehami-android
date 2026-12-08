@@ -9,7 +9,6 @@
 | احراز هویت | username/password، installation ID، Keychain، refresh/logout | تطبیق دقیق با DTOها و session policy |
 | امنیت دستگاه | Face ID/Touch ID، کلید P-256 در Secure Enclave، challenge امضاشده | کد اولیه در PR #68؛ آزمون سخت‌افزار واقعی و Simulator هنوز باز است؛ بدون ذخیرهٔ template بیومتریک |
 | شبکه و داده | URLSession، مدیریت خطا، API repository، reconnect | قرارداد API نسخه‌دار و آزمون شبکه |
-
 | پیام‌رسانی | چت، pagination، read cursors و در آینده WebSocket | عدم فعال‌سازی تا Staging و E2E |
 | QA | XCTest، شبیه‌ساز، RTL، Dynamic Type، قطع شبکه | گزارش تست و شواهد قابل بازتولید |
 | انتشار | CI macOS، signing، TestFlight و App Store | فقط پس از تأیید مالک و آماده‌شدن حساب/گواهی |
