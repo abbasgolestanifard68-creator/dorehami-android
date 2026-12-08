@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test test/*.spec.ts",
     "migrate": "tsx scripts/migrate.ts",
+    "worker:messaging-outbox": "tsx scripts/messaging-outbox-worker.ts",
     "bootstrap:owner": "tsx scripts/bootstrap-owner.ts",
     "sandbox:payment-event": "tsx scripts/sandbox-payment-event.ts"
   },

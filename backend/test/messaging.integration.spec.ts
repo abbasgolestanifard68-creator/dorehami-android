@@ -156,6 +156,152 @@ test("messaging enforces membership, direct blocks, link policy and server-deriv
       reportIds.push(submitted.report.id);
     }
 
+    // Exercise the real transactional outbox with concurrent claimers and lease recovery.
+    const outboxRows = await pool.query(
+      `SELECT id, attempts FROM messaging_outbox
+       WHERE message_id = ANY($1::uuid[])
+       ORDER BY created_at, id`,
+      [reportedMessageIds],
+    );
+    assert.equal(outboxRows.rows.length, 3, "each inserted message must atomically enqueue one outbox event");
+
+    const claimerA = await pool.connect();
+    const claimerB = await pool.connect();
+    const claimedA: Array<{ id: string; lock_token: string }> = [];
+    const claimedB: Array<{ id: string; lock_token: string }> = [];
+    try {
+      await claimerA.query("BEGIN");
+      const batchA = await claimerA.query(
+        `SELECT id FROM messaging_outbox
+         WHERE message_id = ANY($1::uuid[])
+           AND published_at IS NULL AND dead_lettered_at IS NULL
+           AND available_at <= now()
+           AND (locked_until IS NULL OR locked_until < now())
+         ORDER BY created_at, id LIMIT 2
+         FOR UPDATE SKIP LOCKED`,
+        [reportedMessageIds],
+      );
+      for (const row of batchA.rows) {
+        const token = randomUUID();
+        await claimerA.query(
+          `UPDATE messaging_outbox SET lock_token = $2::uuid,
+             locked_until = now() + interval '30 seconds'
+           WHERE id = $1::uuid`,
+          [row.id, token],
+        );
+        claimedA.push({ id: row.id, lock_token: token });
+      }
+
+      await claimerB.query("BEGIN");
+      const batchB = await claimerB.query(
+        `SELECT id FROM messaging_outbox
+         WHERE message_id = ANY($1::uuid[])
+           AND published_at IS NULL AND dead_lettered_at IS NULL
+           AND available_at <= now()
+           AND (locked_until IS NULL OR locked_until < now())
+         ORDER BY created_at, id LIMIT 2
+         FOR UPDATE SKIP LOCKED`,
+        [reportedMessageIds],
+      );
+      for (const row of batchB.rows) {
+        const token = randomUUID();
+        await claimerB.query(
+          `UPDATE messaging_outbox SET lock_token = $2::uuid,
+             locked_until = now() + interval '30 seconds'
+           WHERE id = $1::uuid`,
+          [row.id, token],
+        );
+        claimedB.push({ id: row.id, lock_token: token });
+      }
+      await claimerA.query("COMMIT");
+      await claimerB.query("COMMIT");
+    } catch (error) {
+      await claimerA.query("ROLLBACK").catch(() => undefined);
+      await claimerB.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      claimerA.release();
+      claimerB.release();
+    }
+
+    assert.equal(claimedA.length, 2);
+    assert.equal(claimedB.length, 1);
+    assert.equal(
+      new Set([...claimedA, ...claimedB].map((row) => row.id)).size,
+      3,
+      "SKIP LOCKED must prevent two concurrent workers claiming the same event",
+    );
+
+    const expiredLease = claimedA[0];
+    await pool.query(
+      "UPDATE messaging_outbox SET locked_until = now() - interval '1 second' WHERE id = $1::uuid AND lock_token = $2::uuid",
+      [expiredLease.id, expiredLease.lock_token],
+    );
+    const recoveryClient = await pool.connect();
+    let recoveredToken = randomUUID();
+    try {
+      await recoveryClient.query("BEGIN");
+      const recovered = await recoveryClient.query(
+        `SELECT id FROM messaging_outbox
+         WHERE id = $1::uuid AND published_at IS NULL AND dead_lettered_at IS NULL
+           AND available_at <= now()
+           AND (locked_until IS NULL OR locked_until < now())
+         FOR UPDATE SKIP LOCKED`,
+        [expiredLease.id],
+      );
+      assert.equal(recovered.rows.length, 1, "an expired lease must become claimable again");
+      await recoveryClient.query(
+        "UPDATE messaging_outbox SET lock_token = $2::uuid, locked_until = now() + interval '30 seconds' WHERE id = $1::uuid",
+        [expiredLease.id, recoveredToken],
+      );
+      await recoveryClient.query("COMMIT");
+    } catch (error) {
+      await recoveryClient.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      recoveryClient.release();
+    }
+
+    await pool.query(
+      `UPDATE messaging_outbox
+       SET attempts = attempts + 1, available_at = now() + interval '60 seconds',
+           locked_until = NULL, lock_token = NULL, last_error_code = 'REDIS_PUBLISH_FAILED'
+       WHERE id = $1::uuid AND lock_token = $2::uuid AND published_at IS NULL`,
+      [expiredLease.id, recoveredToken],
+    );
+    const deferredRetry = await pool.query(
+      "SELECT id FROM messaging_outbox WHERE id = $1::uuid AND available_at <= now() AND dead_lettered_at IS NULL",
+      [expiredLease.id],
+    );
+    assert.equal(deferredRetry.rows.length, 0, "backoff must keep a failed event out of the ready queue");
+
+    const deadLetter = claimedB[0];
+    await pool.query(
+      "UPDATE messaging_outbox SET attempts = 11 WHERE id = $1::uuid AND lock_token = $2::uuid",
+      [deadLetter.id, deadLetter.lock_token],
+    );
+    await pool.query(
+      `UPDATE messaging_outbox
+       SET attempts = attempts + 1,
+           available_at = now() + interval '256 seconds',
+           dead_lettered_at = CASE WHEN attempts + 1 >= 12 THEN now() ELSE NULL END,
+           locked_until = NULL, lock_token = NULL,
+           last_error_code = 'REDIS_PUBLISH_FAILED'
+       WHERE id = $1::uuid AND lock_token = $2::uuid AND published_at IS NULL`,
+      [deadLetter.id, deadLetter.lock_token],
+    );
+    const deadLetterState = await pool.query(
+      "SELECT dead_lettered_at, attempts FROM messaging_outbox WHERE id = $1::uuid",
+      [deadLetter.id],
+    );
+    assert.equal(deadLetterState.rows[0].attempts, 12);
+    assert.ok(deadLetterState.rows[0].dead_lettered_at, "the bounded retry threshold must retain the event as dead-lettered");
+    const deadLetterReady = await pool.query(
+      "SELECT id FROM messaging_outbox WHERE id = $1::uuid AND published_at IS NULL AND dead_lettered_at IS NULL",
+      [deadLetter.id],
+    );
+    assert.equal(deadLetterReady.rows.length, 0, "dead-lettered events must not return to the ready queue");
+
     const queue = await moderation.listReports("pending");
     const bobReports = await moderation.listReportsAgainstMe(bob.id);
     assert.equal(bobReports.reports.length, 0, "pending reports must not be exposed as appealable");
