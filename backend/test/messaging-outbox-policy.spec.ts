@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boundedInteger, retryDelaySeconds, toRedisMessage } from "../src/messaging/outbox-policy";
+import { assertRedisDeliveryAccepted, boundedInteger, retryDelaySeconds, toRedisMessage } from "../src/messaging/outbox-policy";
 
 test("worker numeric settings are bounded and fall back safely", () => {
   assert.equal(boundedInteger("25", 10, 1, 100), 25);
@@ -8,6 +8,14 @@ test("worker numeric settings are bounded and fall back safely", () => {
   assert.equal(boundedInteger("101", 10, 1, 100), 10);
   assert.equal(boundedInteger("2.5", 10, 1, 100), 10);
   assert.equal(boundedInteger(undefined, 10, 1, 100), 10);
+});
+
+test("outbox acknowledgement requires at least one active Redis subscriber", () => {
+  assert.doesNotThrow(() => assertRedisDeliveryAccepted(1));
+  assert.doesNotThrow(() => assertRedisDeliveryAccepted(3));
+  assert.throws(() => assertRedisDeliveryAccepted(0), /NO_REDIS_SUBSCRIBERS/);
+  assert.throws(() => assertRedisDeliveryAccepted(-1), /NO_REDIS_SUBSCRIBERS/);
+  assert.throws(() => assertRedisDeliveryAccepted(Number.NaN), /NO_REDIS_SUBSCRIBERS/);
 });
 
 test("retry delay grows exponentially and is capped at five minutes", () => {
