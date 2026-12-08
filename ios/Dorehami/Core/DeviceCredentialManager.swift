@@ -41,12 +41,9 @@ final class DeviceCredentialManager {
     /// Secure Enclave کلید غیرقابل‌استخراج می‌سازد؛ enrollment marker فقط پس از
     /// تأیید موفق ثبت کلید توسط سرور تنظیم می‌شود.
     func createKeyIfNeeded() throws {
-        var lookup = keyQuery
-        lookup[kSecReturnRef as String] = true
-        var existing: CFTypeRef?
-        let status = SecItemCopyMatching(lookup as CFDictionary, &existing)
-        if status == errSecSuccess { return }
-        guard status == errSecItemNotFound else { throw DeviceCredentialError.keyLookupFailed }
+        // If a previous interrupted enrollment left an unregistered key, replace it.
+        // A server-registered key is never re-enrolled without an explicit password login.
+        SecItemDelete(keyQuery as CFDictionary)
 
         var accessError: Unmanaged<CFError>?
         guard let access = SecAccessControlCreateWithFlags(
