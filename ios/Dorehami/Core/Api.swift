@@ -31,6 +31,13 @@ actor RefreshGate {
     }
 }
 
+/// خطاهای موقت شبکه/سرور نباید نشست محلی را باطل کنند.
+enum RefreshFailurePolicy {
+    static func shouldPreserveSession(forHTTPStatus status: Int) -> Bool {
+        status == 0 || status == 408 || status == 429 || (500...599).contains(status)
+    }
+}
+
 enum Api {
     static func post(_ path: String, body: [String: Any], token: String? = nil) async -> ApiResult {
         await request("POST", path, body, token)
@@ -140,7 +147,8 @@ enum Api {
               let access = json["accessToken"] as? String,
               let refresh = json["refreshToken"] as? String,
               !access.isEmpty, !refresh.isEmpty else {
-            if case .fail(_, _, let status) = result, status == 0 || status == 408 || status == 429 || status >= 500 {
+            if case .fail(_, _, let status) = result,
+               RefreshFailurePolicy.shouldPreserveSession(forHTTPStatus: status) {
                 // قطعی نبودن پاسخ، دلیل کافی برای حذف اعتبارنامه‌های محلی نیست.
                 return false
             }
