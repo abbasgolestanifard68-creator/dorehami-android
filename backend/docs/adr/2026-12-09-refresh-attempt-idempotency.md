@@ -238,3 +238,46 @@ The following observations were verified against the PR's stated `main` baseline
 Before adding an attempt-response row, write down and test one deterministic lock hierarchy that includes user, session, refresh token, and attempt record, then reconcile it with every existing path that revokes or mutates these rows. Preserve user-first serialization. Prefer explicit lock statements in a documented order rather than relying on a joined `FOR UPDATE OF` clause to imply order. The current code audit is limited to the auth module and matching repository search results; any future mutation path must be included before implementation.
 
 No source code, migration, API behavior, client behavior, `main`, or Production was changed by this audit.
+
+
+## Follow-up lock-path inventory: device credentials and account lifecycle
+
+A second pass covered the complete current auth service set and repository searches for session/token mutations on the `main` baseline. The inventory below is a code observation, not a claim that every possible future module has been audited.
+
+| Path | Observed row-lock sequence | Notes for refresh replay |
+| --- | --- | --- |
+| `SessionService.create` | user → (device credential, when applicable) → auth_login_state → existing sessions | User row serializes same-account session creation; expired session and refresh rows are revoked before inserting the replacement. |
+| `SessionService.refresh` | user → joined refresh-token/session rows (`FOR UPDATE OF rt, s`) → family/session updates | The SQL clause does not specify a separately observable acquisition order between the two joined rows. |
+| `SessionService.logout` | user → session update → refresh-token updates | User-first serialization is consistent with refresh and session creation. |
+| `PasswordLockoutService.verifyAttempt` | user → auth_login_state | It does not mutate sessions, but shares the account-level serialization point. |
+| `AuthService.setPassword` | non-locking grant/user preflight; then user → onboarding grant | No session mutation in this transaction. |
+| `DeviceCredentialService.register` | user → session → registration challenge; then challenge invalidation and credential upsert | Same-account serialization is via user lock. The later credential upsert means secondary resource order is not a single canonical sequence. |
+| `DeviceCredentialService.createLoginChallenge` | user → device credential → challenge insert | User-first; challenge issuance is serialized with credential revocation. |
+| `DeviceCredentialService.verifyLoginProof` | non-locking challenge hint; then user → device credential → challenge | Revalidates challenge after taking the user and credential locks. |
+| `DeviceCredentialService.revokeCredential` | user → session → device credential → challenge updates | User-first; secondary order differs from login proof and registration. |
+| `DeviceCredentialService.createRegistrationChallenge` | session only → registration challenge insert | **Exception:** this method does not lock the user row before locking the session. It can race with logout/session revocation; the later registration endpoint revalidates the session, so a stale challenge must not authorize registration. Normalize this path to user → session before extending the protocol. |
+| `SessionService.authenticate` | non-locking read | It only identifies a currently valid bearer session. Mutating endpoints must continue to revalidate under their transaction locks. |
+
+Repository search found the application-level session revocation/update statements in `SessionService`; the additional matches were migration definitions, documentation, and tests. Refresh-token row updates were likewise concentrated in `SessionService`. This search is useful evidence but is not a substitute for reviewing future migrations, administrative tooling, raw SQL, or new modules.
+
+### Refined lock-order conclusion
+
+The current implementation has a strong same-account serialization mechanism: the main mutating auth flows lock the owning `users` row first. That row lock is the primary reason the observed differences in secondary row order do not currently create competing same-user lock cycles between those flows. Do not overstate the finding as a proven global deadlock absence: the registration-challenge path is session-first, future code may bypass the user lock, and joined-row locking does not document token-versus-session order.
+
+For the replay implementation, require the following explicit hierarchy for every operation that mutates or authorizes a replay record:
+
+1. owning user row;
+2. session row;
+3. refresh-token row(s), in a deterministic order (e.g. stable primary-key order when more than one row is locked);
+4. refresh-attempt response row.
+
+Credential/challenge rows are outside the refresh replay hierarchy but should also be acquired only after the user row in any transaction that mutates them. Refactor `createRegistrationChallenge` to user-first and make its session check authoritative inside the transaction. Where refresh needs both session and token locks, prefer separate explicit lock statements in the documented order rather than relying on a joined `FOR UPDATE OF rt, s` clause. Confirm actual PostgreSQL lock behavior with integration tests before declaring the hierarchy enforced.
+
+### Additional race tests required
+
+- Registration challenge issuance races with logout: if logout commits first, no challenge may authorize later registration; if challenge issuance commits first, registration must still reject after logout.
+- Every session-mutating endpoint is tested against refresh and logout while preserving user-first serialization.
+- Multiple refresh-token rows in one family are locked in deterministic order during reuse revocation; concurrent refreshes from different accounts do not share lock resources.
+- Add a static/code-search guard or review checklist so new `UPDATE sessions`, `UPDATE refresh_tokens`, or attempt-record mutations cannot bypass the lock protocol.
+
+No executable source, SQL migration, client behavior, `main`, or Production was changed by this inventory.
