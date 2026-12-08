@@ -17,12 +17,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 val Emerald = Color(0xFF168A63)
 val EmeraldDark = Color(0xFF116149)
 val EmeraldSoft = Color(0xFFE7F5EF)
+val EmeraldWash = Color(0xFFF1F8F4)
+val GoldSoft = Color(0xFFF5EFE3)
 val Navy = Color(0xFF172B4D)
 val DeepNavy = Color(0xFF10213A)
 val White = Color(0xFFFFFFFF)
 val AppBackground = Color(0xFFF5F8F6)
 val SurfaceSoft = Color(0xFFEEF3F0)
-val TextMuted = Color(0xFF718078)
+val TextMuted = Color(0xFF59685F)
 val BorderSoft = Color(0xFFE2EAE5)
 val Gold = Color(0xFFC9A96E)
 val Danger = Color(0xFFD94B4B)
@@ -73,7 +75,10 @@ private val DorehamiTypography = Typography(
     bodyLarge = androidx.compose.ui.text.TextStyle(fontSize = 16.sp, lineHeight = 26.sp),
     bodyMedium = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 22.sp),
     labelLarge = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold),
+    titleSmall = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+    bodySmall = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, lineHeight = 20.sp),
     labelMedium = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium),
+    labelSmall = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
 )
 
 private val DorehamiShapes = Shapes(

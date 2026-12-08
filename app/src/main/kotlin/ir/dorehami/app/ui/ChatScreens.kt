@@ -1,6 +1,7 @@
 package ir.dorehami.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
@@ -63,10 +64,28 @@ fun ChatListScreen(
             it.lastMessage.contains(normalizedQuery,ignoreCase=true)
     }
     when {
-        failed!=null -> Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-            Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                Text(failed!!,color=MaterialTheme.colorScheme.error)
-                TextButton(onClick={retry++}) { Text("تلاش دوباره") }
+        failed!=null -> Box(Modifier.fillMaxSize().padding(20.dp),contentAlignment=Alignment.Center) {
+            Surface(
+                modifier=Modifier.fillMaxWidth().widthIn(max=440.dp),
+                shape=RoundedCornerShape(22.dp),
+                color=MaterialTheme.colorScheme.surface,
+                tonalElevation=2.dp,
+                border=androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha=0.28f)),
+            ) {
+                Column(
+                    Modifier.padding(horizontal=22.dp,vertical=24.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally,
+                    verticalArrangement=Arrangement.spacedBy(10.dp),
+                ) {
+                    Surface(shape=CircleShape,color=MaterialTheme.colorScheme.errorContainer,modifier=Modifier.size(54.dp)) {
+                        Box(contentAlignment=Alignment.Center) {
+                            Text("!",style=MaterialTheme.typography.headlineMedium,color=MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    Text("بارگذاری گفتگوها انجام نشد",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                    Text(failed!!,color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
+                    Button(onClick={retry++},shape=RoundedCornerShape(14.dp)) { Text("تلاش دوباره") }
+                }
             }
         }
         list==null -> Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
@@ -88,27 +107,53 @@ fun ChatListScreen(
                 },
             )
             when {
-                filteredList.isNullOrEmpty() -> Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center) {
-                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                        Text(if(list.isEmpty()) { if(kind==ConversationKind.GROUP) "👥" else "💬" } else "⌕",style=MaterialTheme.typography.displaySmall)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            when {
-                                list.isEmpty() && kind==ConversationKind.GROUP -> "هنوز عضو گروهی نیستید"
-                                list.isEmpty() -> "هنوز گفتگوی خصوصی ندارید"
-                                else -> "نتیجه‌ای پیدا نشد"
-                            },
-                            style=MaterialTheme.typography.titleMedium,
-                            fontWeight=FontWeight.Bold,
-                        )
-                        Text(
-                            when {
-                                list.isEmpty() && kind==ConversationKind.GROUP -> "گروه‌های شما اینجا نمایش داده می‌شوند"
-                                list.isEmpty() -> "گفتگوهای خصوصی شما اینجا نمایش داده می‌شوند"
-                                else -> "عبارت جست‌وجو را تغییر دهید."
-                            },
-                            color=MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                filteredList.isNullOrEmpty() -> Box(Modifier.weight(1f).fillMaxWidth().padding(20.dp),contentAlignment=Alignment.Center) {
+                    Surface(
+                        modifier=Modifier.fillMaxWidth().widthIn(max=440.dp),
+                        shape=RoundedCornerShape(24.dp),
+                        color=MaterialTheme.colorScheme.surface,
+                        tonalElevation=1.dp,
+                        border=androidx.compose.foundation.BorderStroke(1.dp,MaterialTheme.colorScheme.outline),
+                    ) {
+                        Column(
+                            Modifier.padding(horizontal=22.dp,vertical=26.dp),
+                            horizontalAlignment=Alignment.CenterHorizontally,
+                            verticalArrangement=Arrangement.spacedBy(9.dp),
+                        ) {
+                            Surface(
+                                shape=CircleShape,
+                                color=MaterialTheme.colorScheme.primaryContainer,
+                                modifier=Modifier.size(68.dp),
+                            ) {
+                                Box(contentAlignment=Alignment.Center) {
+                                    Text(
+                                        if(list.isEmpty()) { if(kind==ConversationKind.GROUP) "👥" else "💬" } else "⌕",
+                                        style=MaterialTheme.typography.headlineLarge,
+                                    )
+                                }
+                            }
+                            Text(
+                                when {
+                                    list.isEmpty() && kind==ConversationKind.GROUP -> "هنوز عضو گروهی نیستید"
+                                    list.isEmpty() -> "هنوز گفتگوی خصوصی ندارید"
+                                    else -> "نتیجه‌ای پیدا نشد"
+                                },
+                                style=MaterialTheme.typography.titleMedium,
+                                fontWeight=FontWeight.Bold,
+                            )
+                            Text(
+                                when {
+                                    list.isEmpty() && kind==ConversationKind.GROUP -> "گروه‌هایی که به آن‌ها می‌پیوندید، اینجا نمایش داده می‌شوند."
+                                    list.isEmpty() -> "گفتگوهای خصوصی شما پس از شروع اولین مکالمه اینجا دیده می‌شوند."
+                                    else -> "عبارت جست‌وجو را کوتاه‌تر کنید یا آن را تغییر دهید."
+                                },
+                                color=MaterialTheme.colorScheme.onSurfaceVariant,
+                                style=MaterialTheme.typography.bodySmall,
+                            )
+                            if(normalizedQuery.isNotBlank()) {
+                                TextButton(onClick={query=""}) { Text("پاک‌کردن جست‌وجو") }
+                            }
+                        }
                     }
                 }
                 else -> LazyColumn(
@@ -122,26 +167,13 @@ fun ChatListScreen(
                             shape=RoundedCornerShape(18.dp),
                             color=MaterialTheme.colorScheme.surface,
                             tonalElevation=1.dp,
-                            modifier=Modifier.fillMaxWidth(),
+                            modifier=Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp)),
                         ) {
                             Row(
-                                Modifier.padding(horizontal=14.dp,vertical=13.dp),
+                                Modifier.padding(horizontal=15.dp,vertical=14.dp),
                                 verticalAlignment=Alignment.CenterVertically,
                             ) {
-                                Surface(
-                                    shape=CircleShape,
-                                    color=MaterialTheme.colorScheme.primaryContainer,
-                                    modifier=Modifier.size(48.dp),
-                                ) {
-                                    Box(contentAlignment=Alignment.Center) {
-                                        Text(
-                                            conversation.title.take(1).ifBlank { "د" },
-                                            color=MaterialTheme.colorScheme.primary,
-                                            style=MaterialTheme.typography.titleLarge,
-                                            fontWeight=FontWeight.Bold,
-                                        )
-                                    }
-                                }
+                                DorehamiAvatar(conversation.title, 48.dp)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(conversation.title,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
@@ -224,37 +256,51 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=2.dp) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp),
-                verticalAlignment=Alignment.CenterVertically,
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=10.dp),
+                verticalArrangement=Arrangement.spacedBy(6.dp),
             ) {
-                TextButton(onClick=onBack) { Text("بازگشت") }
-                Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.size(40.dp)) {
-                    Box(contentAlignment=Alignment.Center) {
-                        Text(conversation.title.take(1).ifBlank { "د" },color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment=Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick=onBack, contentPadding=PaddingValues(horizontal=8.dp, vertical=6.dp)) {
+                        Text("بازگشت", style=MaterialTheme.typography.labelLarge)
+                    }
+                    DorehamiAvatar(conversation.title, 44.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(conversation.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,maxLines=1)
+                        Text(
+                            if(conversation.kind==ConversationKind.GROUP) "گروه" else "چت خصوصی",
+                            style=MaterialTheme.typography.labelSmall,
+                            color=MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(conversation.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-                    Text(if(conversation.kind==ConversationKind.GROUP) "گروه" else "چت خصوصی",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(Modifier.weight(1f))
-                if (conversation.kind == ConversationKind.GROUP) {
-                    TextButton(enabled=!actionBusy,onClick={showGroupManagement=true}) { Text("اعضای گروه") }
-                }
-                TextButton(
-                    enabled=!actionBusy,
-                    onClick={
-                        scope.launch {
-                            actionBusy=true
-                            actionFeedback=null
-                            try { appealReports=repo.reportsAgainstMe() }
-                            catch(error:Exception) { actionFeedback=error.message ?: "دریافت وضعیت اعتراض‌ها ناموفق بود." }
-                            finally { actionBusy=false }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement=Arrangement.End,
+                    verticalAlignment=Alignment.CenterVertically,
+                ) {
+                    if (conversation.kind == ConversationKind.GROUP) {
+                        TextButton(enabled=!actionBusy,onClick={showGroupManagement=true}) {
+                            Text("مدیریت اعضا", style=MaterialTheme.typography.labelMedium)
                         }
-                    },
-                ) { Text("اعتراض‌ها") }
+                    }
+                    TextButton(
+                        enabled=!actionBusy,
+                        onClick={
+                            scope.launch {
+                                actionBusy=true
+                                actionFeedback=null
+                                try { appealReports=repo.reportsAgainstMe() }
+                                catch(error:Exception) { actionFeedback=error.message ?: "دریافت وضعیت اعتراض‌ها ناموفق بود." }
+                                finally { actionBusy=false }
+                            }
+                        },
+                    ) { Text("اعتراض‌ها", style=MaterialTheme.typography.labelMedium) }
+                }
             }
         }
         if(actionFeedback!=null) {
@@ -478,10 +524,17 @@ private fun MessageBubble(message:Message,onReport:()->Unit) {
     val scheme=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(),horizontalArrangement=if(message.mine) Arrangement.Start else Arrangement.End) {
         Surface(
-            shape=RoundedCornerShape(16.dp),
-            color=if(message.mine) scheme.primary else scheme.surfaceVariant,
-            contentColor=if(message.mine) scheme.onPrimary else scheme.onSurfaceVariant,
-            modifier=Modifier.widthIn(max=280.dp),
+            shape=RoundedCornerShape(
+                topStart=18.dp,
+                topEnd=18.dp,
+                bottomEnd=if(message.mine) 5.dp else 18.dp,
+                bottomStart=if(message.mine) 18.dp else 5.dp,
+            ),
+            color=if(message.mine) scheme.primary else scheme.surface,
+            contentColor=if(message.mine) scheme.onPrimary else scheme.onSurface,
+            modifier=Modifier
+                .widthIn(max=360.dp)
+                .then(if(message.mine) Modifier else Modifier.border(1.dp, scheme.outline, RoundedCornerShape(18.dp))),
         ) {
             Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)) {
                 Row(verticalAlignment=Alignment.CenterVertically) {

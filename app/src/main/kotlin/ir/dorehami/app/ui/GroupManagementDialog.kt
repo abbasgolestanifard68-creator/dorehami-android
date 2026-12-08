@@ -1,6 +1,7 @@
 package ir.dorehami.app.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -56,14 +57,36 @@ fun GroupManagementDialog(
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("مدیریت گروه") },
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("مدیریت گروه", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "اعضا، نقش‌ها و تنظیمات مالکیت",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
         text = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(conversation.title, style = MaterialTheme.typography.titleMedium)
-                if (error != null) Text(error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (error != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.22f)),
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("مشکلی در مدیریت گروه رخ داد", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                            Text(error!!, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { refresh++ }, enabled = !busy) { Text("بارگذاری دوباره اعضا") }
+                        }
+                    }
+                }
                 if (members == null && error == null) {
                     Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
@@ -71,31 +94,61 @@ fun GroupManagementDialog(
                 } else {
                     Text("اعضای فعال (${members?.size ?: 0}/100)", style = MaterialTheme.typography.labelLarge)
                     members.orEmpty().forEach { member ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(member.username, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    when (member.role) {
-                                        "owner" -> "مالک گروه"
-                                        "admin" -> "مدیر گروه"
-                                        else -> "عضو"
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    Text(
+                                        member.username.take(1).uppercase(),
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                }
+                                Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(member.username, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        when (member.role) {
+                                            "owner" -> "مالک گروه"
+                                            "admin" -> "مدیر گروه"
+                                            else -> "عضو"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (member.role == "owner" || member.role == "admin") {
+                                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                        Text(
+                                            if (member.role == "owner") "مالک" else "مدیر",
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        )
+                                    }
+                                }
+                                TextButton(
+                                    enabled = !busy && member.role != "owner",
+                                    onClick = {
+                                        runAction({ repo.removeGroupMember(conversation.id, member.username) })
                                     },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                ) { Text("حذف", color = MaterialTheme.colorScheme.error) }
                             }
-                            TextButton(
-                                enabled = !busy && member.role != "owner",
-                                onClick = {
-                                    runAction({ repo.removeGroupMember(conversation.id, member.username) })
-                                },
-                            ) { Text("حذف") }
                         }
-                        HorizontalDivider()
                     }
                 }
 
-                Text("افزودن عضو", style = MaterialTheme.typography.labelLarge)
+                Text("افزودن عضو", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it.take(30) },
@@ -114,7 +167,7 @@ fun GroupManagementDialog(
                 ) { Text("افزودن به گروه") }
 
                 HorizontalDivider()
-                Text("تغییر نام گروه", style = MaterialTheme.typography.labelLarge)
+                Text("تغییر نام گروه", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it.take(80) },
@@ -128,7 +181,7 @@ fun GroupManagementDialog(
                 ) { Text("ذخیره نام گروه") }
 
                 HorizontalDivider()
-                Text("انتقال مالکیت", style = MaterialTheme.typography.labelLarge)
+                Text("انتقال مالکیت", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 OutlinedTextField(
                     value = transferUsername,
                     onValueChange = { transferUsername = it.take(30) },

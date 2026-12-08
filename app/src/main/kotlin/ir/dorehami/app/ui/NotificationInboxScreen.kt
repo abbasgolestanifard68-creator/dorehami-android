@@ -7,6 +7,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ir.dorehami.app.data.SessionStore
@@ -91,9 +92,17 @@ fun NotificationInboxScreen(store: SessionStore, onBack: () -> Unit) {
         }
         HorizontalDivider()
         if (error != null) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(error!!, color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { refreshKey++ }) { Text("تلاش دوباره") }
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.25f)),
+            ) {
+                Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("دریافت اعلان‌ها ناموفق بود", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+                    Text(error!!, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { refreshKey++ }) { Text("تلاش دوباره") }
+                }
             }
         } else if (loading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -101,7 +110,13 @@ fun NotificationInboxScreen(store: SessionStore, onBack: () -> Unit) {
             }
         } else if (notifications.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text("فعلاً اعلانی ندارید.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    Column(Modifier.padding(horizontal = 28.dp, vertical = 30.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("🔔", style = MaterialTheme.typography.headlineMedium)
+                        Text("فعلاً اعلانی ندارید", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("اعلان‌های جدید حساب شما در این بخش نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         } else {
             LazyColumn(

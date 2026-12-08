@@ -1,6 +1,8 @@
 package ir.dorehami.app.maps
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,6 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -69,19 +74,37 @@ fun MapSubscriptionScreen(store: SessionStore) {
 
     LaunchedEffect(repository) { load() }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Text("اشتراک نقشه", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-        Text(
-            "دسترسی نقشه فقط با تأیید سرور و در زمان اعتبار اشتراک فعال می‌شود.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Column(
+        modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()
+            .verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+        ) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("اشتراک نقشه", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text(
+                    "دسترسی امن و زمان‌دار به امکانات نقشه دورهمی",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    "فعال‌سازی فقط پس از تأیید سرور انجام می‌شود.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
 
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp)),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         ) {
@@ -124,15 +147,24 @@ fun MapSubscriptionScreen(store: SessionStore) {
                     )
                     else -> {
                         plans.forEach { plan ->
-                            Row(
+                            Surface(
                                 modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (selectedDuration == plan.durationMonths) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (selectedDuration == plan.durationMonths) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                ),
+                            ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 RadioButton(
                                     selected = selectedDuration == plan.durationMonths,
                                     onClick = { selectedDuration = plan.durationMonths; checkoutKey = null },
                                 )
-                                Column(Modifier.fillMaxWidth(0.8f)) {
+                                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                                     Text("${plan.durationMonths} ماهه", fontWeight = FontWeight.SemiBold)
                                     Text(
                                         MapMoneyFormatter.rialToToman(plan.amountRial),
@@ -146,6 +178,7 @@ fun MapSubscriptionScreen(store: SessionStore) {
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                         Text(
@@ -212,10 +245,18 @@ fun MapSubscriptionScreen(store: SessionStore) {
             ) { Text(it, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSecondaryContainer) }
         }
         Spacer(Modifier.height(4.dp))
-        Text(
-            "مکان‌یابی فقط هنگام استفاده از نقشه و پس از اجازهٔ صریح سیستم‌عامل انجام می‌شود؛ مکان‌یابی پس‌زمینه در این بخش فعال نیست.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        ) {
+            Text(
+                "مکان‌یابی فقط هنگام استفاده از نقشه و پس از اجازهٔ صریح سیستم‌عامل انجام می‌شود؛ مکان‌یابی پس‌زمینه در این بخش فعال نیست.",
+                modifier = Modifier.padding(14.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
     }
 }

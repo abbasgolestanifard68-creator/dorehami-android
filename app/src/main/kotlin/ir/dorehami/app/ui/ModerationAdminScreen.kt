@@ -94,23 +94,51 @@ fun ModerationAdminScreen(store: SessionStore, onBack: () -> Unit) {
     val canDecideAppeals = "moderation.appeals.decide" in capabilities
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onBack) { Text("بازگشت") }
-            Text("مرکز رسیدگی", style = MaterialTheme.typography.titleLarge)
-            TextButton(onClick = { retry++ }, enabled = !loading) { Text("بروزرسانی") }
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 1.dp,
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onBack) { Text("بازگشت") }
+                Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+                    Text("مرکز رسیدگی", style = MaterialTheme.typography.titleLarge)
+                    Text("گزارش‌ها و اعتراض‌های در انتظار بررسی", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { retry++ }, enabled = !loading) { Text("بروزرسانی") }
+            }
         }
         if (loading) {
             Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                 CircularProgressIndicator()
             }
         } else if (error != null) {
-            Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                Text(error!!, color = MaterialTheme.colorScheme.error)
-                TextButton(onClick = { retry++ }) { Text("تلاش دوباره") }
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.25f)),
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("بارگذاری صف رسیدگی ناموفق بود", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
+                    Text(error!!, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { retry++ }) { Text("تلاش دوباره") }
+                }
             }
         } else if (!canReadReports && !canReadAppeals) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                Text("حساب شما مجوز مشاهده صف رسیدگی را ندارد.")
+                Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                    Column(Modifier.padding(24.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("🔒", style = MaterialTheme.typography.headlineMedium)
+                        Text("دسترسی محدود است", style = MaterialTheme.typography.titleMedium)
+                        Text("حساب شما مجوز مشاهده صف رسیدگی را ندارد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         } else {
             val tabs = buildList {
@@ -125,8 +153,14 @@ fun ModerationAdminScreen(store: SessionStore, onBack: () -> Unit) {
             val showingAppeals = canReadAppeals && (!canReadReports || selectedTab == 1)
             val itemsToShow = if (showingAppeals) appeals else reports
             if (itemsToShow.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Text(if (showingAppeals) "اعتراض در انتظار بررسی وجود ندارد." else "گزارش در انتظار رسیدگی وجود ندارد.")
+                Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
+                        Column(Modifier.padding(horizontal = 24.dp, vertical = 28.dp), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(if (showingAppeals) "⚖️" else "✓", style = MaterialTheme.typography.headlineMedium)
+                            Text(if (showingAppeals) "اعتراضِ در انتظار بررسی ندارید" else "گزارشِ در انتظار رسیدگی ندارید", style = MaterialTheme.typography.titleMedium)
+                            Text("موارد جدید پس از ثبت و دریافت از سرویس در این بخش نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             } else {
                 LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
