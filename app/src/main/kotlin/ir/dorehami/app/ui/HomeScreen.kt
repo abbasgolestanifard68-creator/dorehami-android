@@ -89,8 +89,13 @@ fun HomeScreen(
             ModalDrawerSheet {
                 Column(Modifier.fillMaxHeight().padding(horizontal = 16.dp)) {
                     Spacer(Modifier.height(28.dp))
-                    Text("دورهمی", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                    Text(if (name.isBlank()) "کاربر دورهمی" else name, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        DorehamiBrandMark(size = 52.dp)
+                        Column {
+                            Text("دورهمی", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                            Text(if (name.isBlank()) "کاربر دورهمی" else name, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                     Spacer(Modifier.height(20.dp))
                     HorizontalDivider()
                     Spacer(Modifier.height(10.dp))
@@ -160,15 +165,18 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.primaryContainer,
                                 modifier = Modifier.size(42.dp),
                             ) {
-                                Box(contentAlignment = Alignment.Center) { Text("👤", style = MaterialTheme.typography.titleLarge) }
+                                DorehamiAvatar(name, 42.dp)
                             }
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
                                 Text("☰", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                             }
                             Spacer(Modifier.weight(1f))
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text("دورهمی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                                Text("آدم‌ها، نزدیک‌تر از همیشه", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("دورهمی", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                    Text("آدم‌ها، نزدیک‌تر از همیشه", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                DorehamiBrandMark(size = 38.dp)
                             }
                         }
                     }
@@ -294,11 +302,31 @@ private fun HomeStoriesStrip(onOpen: () -> Unit) {
 @Composable
 private fun UtilityPlaceholder(title: String, description: String, emoji: String) {
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Text(emoji, style = MaterialTheme.typography.displayMedium)
-        Spacer(Modifier.height(12.dp))
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 2.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                Modifier.padding(horizontal = 24.dp, vertical = 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(88.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(emoji, style = MaterialTheme.typography.displaySmall)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+                Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -315,8 +343,10 @@ private fun ProfileContent(
     ) {
         Text("پروفایل من", modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(22.dp))
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(88.dp)) {
-            Box(contentAlignment = Alignment.Center) { Text("👤", style = MaterialTheme.typography.headlineLarge) }
+        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(92.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                DorehamiAvatar(name, 92.dp)
+            }
         }
         Spacer(Modifier.height(14.dp))
         Text(if (name.isBlank()) "کاربر دورهمی" else name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -356,7 +386,12 @@ private fun ProfileContent(
 
 @Composable
 private fun ProfileSectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(Modifier.padding(18.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
