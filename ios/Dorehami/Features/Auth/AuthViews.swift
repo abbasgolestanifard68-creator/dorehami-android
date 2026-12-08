@@ -156,10 +156,13 @@ struct LoginView: View {
             let manager = DeviceCredentialManager(username: pending.username)
             do {
                 try manager.createKeyIfNeeded()
-                let challengeResult = await Api.postAuthed(
+                guard let accessToken = pending.response["accessToken"] as? String else {
+                    throw DeviceCredentialError.keyLookupFailed
+                }
+                let challengeResult = await Api.post(
                     "/auth/device-credentials/challenge",
                     body: ["installationId": Config.installationId],
-                    store: session
+                    token: accessToken
                 )
                 guard case .ok(let challengeJSON) = challengeResult,
                       let challengeId = challengeJSON["challengeId"] as? String,
@@ -176,7 +179,7 @@ struct LoginView: View {
                 guard let publicKey = proof.publicKeyBase64 else {
                     throw DeviceCredentialError.publicKeyExportFailed
                 }
-                let registerResult = await Api.postAuthed(
+                let registerResult = await Api.post(
                     "/auth/device-credentials/register",
                     body: [
                         "challengeId": challengeId,
@@ -184,7 +187,7 @@ struct LoginView: View {
                         "publicKeyBase64": publicKey,
                         "signatureBase64": proof.signatureBase64
                     ],
-                    store: session
+                    token: accessToken
                 )
                 await MainActor.run {
                     if case .ok = registerResult {
