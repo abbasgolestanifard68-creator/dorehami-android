@@ -99,3 +99,125 @@ Add a uniqueness constraint on `(session_id, attempt_id)`, plus indexes supporti
 ## Current implementation status
 
 This ADR is documentation only. No backend source, migration, API DTO, iOS contract, database, `main`, or Production environment has been changed. The implementation is blocked because the repository does not yet provide an approved KMS/envelope-encryption integration or a documented key-rotation/secret-management policy.
+
+
+## Security addendum: threat model, protector contract, and operational protocol
+
+### Threat model and trust boundaries
+
+The protected asset is the exact successful refresh response, including the newly issued access and refresh credentials. The database is treated as potentially readable by an attacker; database confidentiality alone is not a security boundary. The application process, its authenticated KMS identity, and the managed KMS are separate trust boundaries. A compromised application process can observe plaintext while handling a request and is therefore outside the protection provided by envelope encryption; process hardening, least-privilege IAM, secret-free diagnostics, and incident response remain required.
+
+The implementation and review must explicitly address:
+
+- **Stolen or malicious replay:** a consumed refresh token with a different attempt ID remains a reuse event. Possession of an attempt ID alone is insufficient to retrieve a response.
+- **Attempt-ID substitution:** the same attempt ID with a different old-token digest, session, or family is a conflict; never return the cached response and never disclose whether another binding exists.
+- **Ciphertext or metadata tampering:** altered ciphertext, nonce, tag, wrapped key, key version, expiry, or binding metadata must fail closed. Authenticated associated data must bind all security-relevant identity fields.
+- **Database read compromise:** an attacker reading the database must see only ciphertext, wrapped DEKs, token digests, and non-secret metadata. No plaintext credentials or unwrapped DEK may be persisted.
+- **KMS outage, throttling, or timeout:** no unprotected fallback is permitted. A failed key operation must not produce a token rotation, a partial commit, or a success response.
+- **Key rotation and retirement:** each record identifies the exact wrapping-key version needed to unwrap its DEK. Old versions remain decrypt-capable only for the bounded lifetime of records that reference them; retirement must account for replay expiry and cleanup completion.
+- **Logout/revocation race:** a retry racing with logout or revocation must not resurrect a session or replay credentials after revocation commits.
+- **Concurrent requests:** identical duplicate attempts converge on one committed result; distinct attempts competing for one old token preserve the existing reuse-detection policy.
+- **Observability leakage:** request/response bodies, Authorization headers, refresh tokens, access tokens, plaintext DEKs, decrypted response payloads, and KMS plaintext outputs must be excluded from logs, traces, metrics labels, crash reports, and audit metadata.
+
+Use generic client-facing errors for binding failures where distinguishing the reason would create an oracle. Internal audit events may record a stable reason code and record ID, but never credentials, raw attempt payloads, or cryptographic plaintext.
+
+### Provider-neutral protector contract
+
+Define a narrow application-owned interface; do not expose provider SDK types to the auth domain. Its conceptual responsibilities are:
+
+- `createEncryptionContext()`: obtain a fresh data-encryption key (DEK) and return its short-lived plaintext bytes, wrapped representation, and immutable key-version identifier.
+- `encrypt(plaintext, nonce, associatedData, plaintextDek)`: perform authenticated encryption using an approved AEAD implementation and return ciphertext plus authentication tag.
+- `decrypt(ciphertext, nonce, tag, associatedData, wrappedDek, keyVersion)`: unwrap the DEK through the configured KMS and authenticate/decrypt the ciphertext.
+- `destroyPlaintextKey(key)`: best-effort explicit zeroization where the runtime permits it; never claim guaranteed zeroization in a garbage-collected runtime.
+
+The interface must not accept arbitrary caller-selected algorithms or key versions. Algorithm, nonce length, tag length, encoding, and maximum payload size are fixed by reviewed configuration. The preferred construction is AES-256-GCM with a fresh 256-bit DEK per successful attempt and a cryptographically random 96-bit nonce. A fresh DEK per record materially simplifies nonce uniqueness; still generate a fresh nonce with a CSPRNG and reject malformed lengths. Use a vetted cryptographic library, not custom cryptographic code.
+
+Construct associated authenticated data from a canonical, versioned, unambiguous binary or length-prefixed encoding of: protocol version, session ID, family ID, attempt UUID, presented old-token SHA-256 digest, response format/version, and immutable record identity. Do not concatenate variable-length strings without framing. Store the AAD version so future formats can be migrated deliberately. Any mismatch must cause authentication failure.
+
+The plaintext DEK exists only in process memory for the shortest possible interval. Persist only the wrapped DEK, ciphertext, nonce, tag, KMS key-version identifier, AAD format version, and non-secret binding metadata. Do not persist a plaintext response, plaintext DEK, or bearer credential in a queue, cache, temporary file, database column, or diagnostic event.
+
+### Avoiding KMS calls under database locks
+
+The initial-attempt flow must avoid KMS network calls while holding database row locks or an open transaction:
+
+1. Compute the presented refresh-token digest and perform a non-locking preflight read to identify a plausible active session/token candidate. This read is an optimization only; it is not authoritative.
+2. If no plausible candidate exists, follow the existing invalid/reuse handling without requesting a DEK.
+3. For a plausible candidate, request a fresh DEK from KMS before beginning the transaction. If KMS is unavailable, fail closed before any rotation.
+4. Begin the database transaction; acquire locks in the established global order (user, then token/session, then attempt record, with the final exact order verified against all existing auth paths).
+5. Revalidate every preflight fact under lock: token digest, session/family ownership, active/revoked state, expiry, and attempt uniqueness. Never trust the preflight result after a race.
+6. Generate the response credentials only after authoritative validation. Serialize the complete success response using a versioned deterministic response format; encrypt locally with AEAD while the transaction is open. No KMS network call occurs inside the transaction.
+7. Persist the token rotation, session hash update, and encrypted replay record in the same transaction. Commit them atomically. Return the response only after commit succeeds.
+8. Explicitly release references to plaintext DEK and plaintext serialized response as soon as practical.
+
+A preflight race can cause an unnecessary DEK request; this is an acceptable bounded cost for avoiding KMS calls under locks. Add rate limits and KMS quotas/cost monitoring before rollout. If the KMS supports a documented local data-key cache, do not introduce one in this design without a separate security review; caching plaintext DEKs expands exposure and complicates rotation.
+
+For a duplicate retry, first perform a non-locking lookup by the scoped attempt identity and compare the supplied token digest and session/family bindings. Check completion and expiry before any unwrap request. Then unwrap/decrypt outside database locks. Before returning plaintext, re-enter a short transaction, lock in the same global order, and revalidate that the session is still active, the attempt remains eligible, the bindings and expiry are unchanged, and no logout/revocation won the race. If the final revalidation fails, discard the decrypted response and return a generic rejection. This two-phase read/decrypt/revalidate flow avoids KMS calls under locks while preventing a stale pre-check from authorizing replay after revocation.
+
+### Transaction and duplicate-request algorithm
+
+The database uniqueness constraint on `(session_id, attempt_id)` is the final arbiter for duplicate claims. The application must not rely on an in-memory mutex, Redis lock, or process-local cache for correctness.
+
+- Same attempt ID and same old-token digest: exactly one transaction wins the insert and rotation. A competing request waits/re-reads the committed record and may return the same response only after successful decryption and final eligibility revalidation.
+- Same attempt ID and different old-token digest: return a generic conflict/rejection; never return the first request's response and never overwrite its binding.
+- Different attempt IDs using the same consumed old token: preserve the existing refresh-token reuse response and family revocation semantics. The transaction that observes the consumed token must not be mistaken for a duplicate.
+- If a concurrent insert hits the unique constraint, roll back that transaction, then perform the normal duplicate lookup/decrypt/revalidation path outside locks. Do not attempt to call KMS while recovering inside the failed transaction.
+- Logout/revocation and replay must serialize through the same session/family lock discipline. The final replay authorization check must observe revocation committed before it; if replay commits its authorization first, document the exact linearization point and ensure logout immediately invalidates any subsequent attempt.
+- Database deadlocks and serialization failures may be retried only with the same logical attempt ID and old token, under a bounded retry policy. Never mint a new attempt ID merely because the database transaction was retried.
+
+### Persistence and retention refinements
+
+The proposed `refresh_attempt_responses` record should additionally include `aad_version`, `response_format_version`, and a minimal state such as `completed` (or use a schema whose row is created only as part of the successful atomic commit). Define database constraints so incomplete records cannot be replayed. Use a foreign key to the owning session with deletion/revocation semantics reviewed explicitly.
+
+Required constraints and indexes:
+
+- Unique `(session_id, attempt_id)`.
+- Index on `expires_at` for bounded batch cleanup.
+- Index on `presented_token_hash` only if query plans demonstrate it is needed; avoid adding sensitive digest indexes without a concrete lookup requirement.
+- Check constraints for valid state transitions and `expires_at > created_at`.
+- Database permissions that prevent ordinary application/reporting roles from selecting unrelated encrypted-response rows; only the auth service's least-privilege role may access them.
+
+Choose a short replay TTL based on measured mobile retry behavior and threat analysis; it must be materially shorter than refresh-token lifetime and must not extend that lifetime. The numeric TTL remains a deployment decision and must be identical across server enforcement, client persistence policy, monitoring, and cleanup. Cleanup is asynchronous and bounded; expiry enforcement occurs on every read regardless of cleanup status. A cleanup lag must never extend replay eligibility.
+
+### Key rotation and KMS failure policy
+
+Every wrapped DEK is stored with the immutable KMS key-version identifier used to wrap it. New records use the currently active key version. During rotation, old key versions remain enabled for decrypt/unwrap only until all records referencing them have expired and been deleted, plus a documented operational safety margin. Do not destroy or disable an old version merely because a new version is active. Rotation must be auditable and tested with records created both before and after the rotation boundary.
+
+KMS timeouts, access-denied responses, throttling, malformed wrapped keys, unknown key versions, and authentication-tag failures all fail closed. Never fall back to plaintext storage, a hard-coded key, a local unreviewed master key, or a different provider without an approved migration. Distinguish transient infrastructure errors from permanent integrity failures in internal metrics, but do not reveal sensitive details to clients. Alert on elevated unwrap failures, unexpected key-version use, and cleanup backlog without putting identifiers or secrets in metric labels.
+
+### HTTP replay fidelity
+
+The encrypted payload must represent the exact application-level successful response needed by the client: status code, content type, response body bytes, and only explicitly allowlisted stable headers. Do not cache hop-by-hop headers, Date, connection metadata, request IDs, Set-Cookie, or headers that must be regenerated per transport attempt. The response serializer/version must be stored and authenticated as AAD. Replays must not silently reconstruct a semantically similar but byte-different token pair; they return the exact committed credential pair and stable response representation. If the API contract later changes, version the response format and retain compatible decrypt/deserialize support for the full replay TTL.
+
+### Expanded verification matrix
+
+In addition to the original acceptance matrix, require:
+
+1. Preflight says active but the token is revoked before the transaction: no rotation and no replay row.
+2. Preflight says active but the session expires before the transaction: no rotation.
+3. KMS key generation fails, times out, or is throttled before locking: old token remains usable; no partial write.
+4. KMS unwrap fails for a legitimate retry: no response disclosure and no session mutation.
+5. Replay decrypt succeeds but logout commits before final revalidation: decrypted bytes are discarded and no credentials are returned.
+6. Replay final revalidation wins before logout: document and verify the serialization/linearization behavior; logout then revokes the session.
+7. Same attempt ID, same digest, concurrent across multiple backend processes: one rotation and byte-identical successful responses.
+8. Same attempt ID, different digest, concurrent across processes: no cross-binding response disclosure.
+9. Different attempt IDs, same old token, concurrent across processes: reuse policy is preserved deterministically.
+10. Unique-constraint conflict recovery performs no KMS call while a transaction or row lock is held.
+11. Database deadlock/serialization retry retains the same attempt ID and does not mint multiple credential pairs.
+12. AEAD tampering tests cover ciphertext, nonce, tag, wrapped DEK, key version, AAD version, session/family/attempt IDs, token digest, expiry, and response format version.
+13. Key rotation tests verify old records decrypt only while their referenced key version is retained, and new records use the active version.
+14. Cleanup lag, batch deletion, and expired-record reads never extend replay eligibility.
+15. Log, trace, metrics, crash-report, audit, and error-response tests assert that no credentials, plaintext DEKs, or decrypted bodies escape.
+16. Payload size limits and malformed stored-record encodings fail closed without excessive memory allocation.
+17. Provider contract tests run against a deterministic fake KMS for unit/integration suites; staging additionally verifies the actual selected provider and IAM policy.
+
+### Revised rollout gates
+
+1. Confirm hosting provider, deployment region, network path, workload identity/IAM model, PostgreSQL deployment, and operational owner.
+2. Compare eligible managed KMS options for data residency, availability, latency, key-version retention, auditability, IAM granularity, quotas, and cost. Do not select or provision a provider until these facts are known and the owner explicitly approves any paid or sensitive setup.
+3. Review this threat model, transaction ordering, replay TTL, response format, and provider-neutral interface with backend/security owners.
+4. Implement only in a separate feature branch after the key-management decision; add schema migration and tests without touching `main`.
+5. Deploy backend support to non-production staging and verify real KMS permissions, rotation, outage behavior, revocation races, and backward compatibility.
+6. Add the iOS `Idempotency-Key` header only after the staging contract is stable; persist one attempt ID securely across retries of the same operation.
+7. Enable automatic retry only after staging evidence, mobile recovery tests, monitoring/alerts, and an explicit release approval.
+
+This addendum is a design specification, not an authorization to implement, provision infrastructure, or change production. The numeric replay TTL, KMS provider, exact PostgreSQL schema, and final lock order remain open decisions requiring deployment facts and review.
