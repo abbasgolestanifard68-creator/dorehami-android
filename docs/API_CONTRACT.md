@@ -1,19 +1,71 @@
-# قرارداد API (پیش‌نویس)
+# قرارداد API برای کلاینت‌های Android و iOS
 
-پایه: `{API_BASE}/v1`، بدنه JSON، هدر `Authorization: Bearer <accessToken>` برای مسیرهای نیازمند ورود.
-خطا: `{ "code": "...", "message": "..." }` با کد وضعیت HTTP مناسب.
+پایهٔ همهٔ مسیرها: `{API_BASE}/v1`. بدنه و پاسخ JSON هستند. مسیرهای نیازمند نشست از هدر `Authorization: Bearer <accessToken>` استفاده می‌کنند. اعتبارسنجی DTO در سرور با رد فیلدهای ناشناخته انجام می‌شود؛ این سند جایگزین اعتبارسنجی سمت سرور نیست.
 
-## موجود در کلاینت فعلی
-| مسیر | بدنه | پاسخ |
-|------|------|------|
-| `POST /auth/login` | `phone` یا `username`، `password` | `{ user:{firstName,lastName}, tokens:{accessToken,refreshToken} }` |
-| `POST /auth/register` | `firstName,lastName,username,phone,password,gender,birthDate,acceptTerms,instagramId?` | مثل ورود |
+## ثبت‌نام و ورود با نام کاربری
 
-شمارهٔ موبایل اکنون به شکل `09123456789` ارسال می‌شود و تاریخ تولد `YYYY-MM-DD` میلادی. **بک‌اند باید تأیید کند.**
+| مسیر | احراز هویت | درخواست | پاسخ موفق |
+| --- | --- | --- | --- |
+| `POST /auth/register` | ندارد | `firstName`, `lastName`, `username`, `password`, `dateOfBirth`, `installationId`, `termsAccepted`, `termsVersion`; اختیاری: `gender`, `instagramId` | `{status:"registered", userId}` |
+| `POST /auth/username/login` | ندارد | `username`, `password`, `installationId` | `status:"authenticated"` به‌همراه `username`, `firstName`, `lastName`, `accessToken`, `refreshToken`, `tokenType`, زمان‌های انقضا و `sessionId` |
 
-## پیشنهادی — نیازمند تأیید تیم بک‌اند
-- `POST /auth/refresh` ← `{refreshToken}` ⇒ `{tokens}` (کلاینت همین را فرض کرده است)
-- `POST /auth/logout` ← ابطال refreshToken در سرور
-- `GET /conversations`، `GET /conversations/{id}/messages?before=`، `POST /conversations/{id}/messages`
-- WebSocket `/v1/ws` برای پیام لحظه‌ای و وضعیت تحویل
-- `POST /devices` برای ثبت توکن FCM
+قواعد اصلی DTO:
+- نام کاربری: ۳ تا ۳۰ نویسهٔ ASCII از حروف انگلیسی، عدد و underscore.
+- رمز عبور: ۱۲ تا ۱۲۸ نویسه.
+- تاریخ تولد: تاریخ ISO به‌شکل `YYYY-MM-DD`؛ شرط ۱۸ سال تمام فقط در سرور بررسی می‌شود.
+- `termsAccepted` باید `true) و `termsVersion` دقیقاً `1.0) باشد.
+- `installationId` شناسهٔ تصادفی پایدار برای نصب برنامه است؛ از شناسهٔ سخت‌افزاری یا تبلیغاتی استفاده نشود.
+- شمارهٔ تلفن و OTP جزو جریان فعلی ثبت‌نام/ورود با نام کاربری نیستند.
+
+## مدیریت نشست
+
+| مسیر | احراز هویت | درخواست | پاسخ موفق |
+| --- | --- | --- | --- |
+| `POST /auth/session/refresh` | ندارد؛ توکن در بدنه | `{refreshToken}` | جفت جدید `accessToken` و `refreshToken` در ریشهٔ پاسخ، همراه فرادادهٔ نشست |
+| `POST /auth/session/logout` | Bearer | بدون بدنه | ابطال نشست جاری |
+
+Refresh token چرخشی است؛ پس از refresh باید هر دو توکن جدید به‌صورت اتمیک/ایمن جایگزین شوند. در شکست ذخیرهٔ هر یک، نشست محلی نباید به‌عنوان واردشده باقی بماند.
+
+## ورود زیستی مبتنی بر کلید دستگاه
+
+کلید خصوصی P-256 باید غیرقابل‌استخراج و محافظت‌شده با Face ID/Touch ID در Secure Enclave باشد. هیچ داده یا الگوی زیستی نباید ذخیره یا ارسال شود. الگوریتم امضا ES256 / ECDSA-SHA256 است.
+
+| مسیر | احراز هویت | درخواست | پاسخ موفق |
+| --- | --- | --- | --- |
+| `POST /auth/device-credentials/challenge` | Bearer | `{installationId}` | `{challengeId, challenge, expiresInSeconds}` |
+| `POST /auth/device-credentials/register` | Bearer | `{challengeId, challenge, publicKeyBase64, signatureBase64}` | `{status:"registered"}` |
+| `POST /auth/device-credentials/revoke` | Bearer | `{installationId}` | `{status:"credential_revoked"}` |
+| `POST /auth/device-login/challenge` | ندارد | `{username, installationId}` | `{challengeId, challenge, expiresInSeconds}` |
+| `POST /auth/device-login/verify` | ندارد | `{challengeId, installationId, challenge, signatureBase64}` | پاسخ احراز هویت با توکن‌ها در ریشه، مشابه ورود با نام کاربری |
+
+قواعد باینری و امنیتی:
+- چالش سرور Base64URL است؛ کلاینت باید دقیقاً بایت‌های decodeشدهٔ همان مقدار را امضا کند، نه رشتهٔ Base64URL را.
+- کلید عمومی در قالب X.509 SubjectPublicKeyInfo DER و سپس Base64 استاندارد ارسال می‌شود.
+- امضای ECDSA-SHA256 در قالب DER و سپس Base64 استاندارد ارسال می‌شود.
+- `publicKeyBase64` و `signatureBase64) دادهٔ Base64 استاندارد هستند؛ چالش و شناسهٔ چالش باید عیناً به سرور بازگردانده شوند.
+- چالش ثبت به نشست و نصب جاری متصل است؛ چالش ورود کوتاه‌عمر و یک‌بارمصرف است. کلید باید فقط برای همان `installationId` معتبر باشد.
+- لغو credential فقط برای نصب و نشست احراز‌شدهٔ جاری انجام می‌شود. کلید محلی را فقط پس از پاسخ معتبر `credential_revoked` حذف کنید.
+- در شکست proof یا نامعتبرشدن کلید محلی، کاربر باید امکان ورود با رمز عبور و ثبت مجدد داشته باشد.
+
+## خطاهای شناخته‌شده
+
+| کد | معنا |
+| --- | --- |
+| `USERNAME_UNAVAILABLE` | نام کاربری قبلاً استفاده شده است |
+| `INSTAGRAM_ID_UNAVAILABLE` | آیدی اینستاگرام قبلاً استفاده شده است |
+| `TERMS_ACCEPTANCE_REQUIRED` | پذیرش نسخهٔ جاری قوانین لازم است |
+| `AGE_REQUIREMENT_NOT_MET` | شرط سنی ۱۸ سال احراز نشده است |
+| `ACCOUNT_TEMPORARILY_LOCKED` | محدودیت موقت پس از تلاش‌های ناموفق |
+| `SESSION_ALREADY_ACTIVE` | حساب نشست فعال دیگری دارد |
+| `INVALID_DEVICE_PROOF` | اثبات کلید دستگاه معتبر، تازه یا قابل‌استفاده نیست |
+| `DEVICE_SESSION_MISMATCH` | نشست با نصب اعلام‌شده مطابقت ندارد |
+| `DEVICE_CREDENTIAL_NOT_FOUND` | credential فعالی برای نصب جاری پیدا نشد |
+| `INVALID_REFRESH_TOKEN` | refresh token معتبر نیست یا قبلاً مصرف شده است |
+| `REFRESH_TOKEN_REUSE_DETECTED` | استفادهٔ مجدد از refresh token چرخش‌یافته شناسایی شده است |
+
+## یادداشت پیاده‌سازی
+
+- پیشوند `/v1` فقط یک بار در لایهٔ API client اضافه شود.
+- در پاسخ ورود و refresh، توکن‌ها در ریشهٔ JSON قرار دارند؛ آن‌ها را از شیء تو‌در‌توی `tokens` نخوانید.
+- محیط فعلی مستندات، قرارداد کد بک‌اند موجود در شاخهٔ اصلی را توصیف می‌کند؛ تغییر قرارداد باید هم‌زمان در DTO بک‌اند، آزمون‌های بک‌اند و هر دو کلاینت ثبت شود.
+- اجرای XCTest و ساخت iOS با Xcode/macOS هنوز باید جداگانه انجام شود؛ مرور این سند به‌تنهایی تأیید کامپایل یا اجرای دستگاه واقعی نیست.
