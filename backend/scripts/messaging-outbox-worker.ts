@@ -137,20 +137,20 @@ async function main(): Promise<void> {
                 markFailed: (claimedRow) => markFailed(pool, claimedRow),
               });
               if (result === "retry_scheduled") {
-                process.stderr.write("messaging outbox event scheduled for retry; eventId=" + row.id + "\\n");
+                process.stderr.write("messaging outbox event scheduled for retry; eventId=" + row.id + "\n");
               }
             } catch {
-              process.stderr.write("messaging outbox failure state update failed; lease will expire; eventId=" + row.id + "\\n");
+              process.stderr.write("messaging outbox failure state update failed; lease will expire; eventId=" + row.id + "\n");
             }
           },
           async (row) => {
             await releaseLease(pool, row).catch(() => {
-              process.stderr.write("messaging outbox shutdown lease release failed; lease will expire; eventId=" + row.id + "\\n");
+              process.stderr.write("messaging outbox shutdown lease release failed; lease will expire; eventId=" + row.id + "\n");
             });
           },
         );
       } catch {
-        process.stderr.write("messaging outbox batch processing failed\\n");
+        process.stderr.write("messaging outbox batch processing failed\n");
       }
       if (rows.length === 0) await new Promise((resolve) => setTimeout(resolve, pollMs));
     }
