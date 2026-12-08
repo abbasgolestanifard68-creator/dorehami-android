@@ -11,14 +11,13 @@ npm run migrate
 
 Production migration execution requires a reviewed change, backup and explicit owner approval.
 
-## Chat attachment retention
+## Current migration inventory and retention decisions
 
-- `015_chat_media_retention.sql` adds server-time expiry rules: direct attachments expire 24 hours after the first complete, server-confirmed recipient content delivery; group attachments expire 6 hours after message creation.
-- `016_chat_attachment_deletion_queue.sql` adds retry state for physical, version-pinned object deletion.
-- The messaging worker is dormant unless database and private object-storage configuration are present. It never issues an unversioned delete.
-- The direct-chat timer must be recorded through `record_chat_attachment_delivery` only after the API confirms a complete response stream and matching delivered-byte count. A client acknowledgement or presigned URL issuance is not sufficient.
-- Configure `CHAT_MEDIA_CLEANUP_INTERVAL_MS` (5,000–300,000; default 30,000) to tune cleanup polling.
-- Expiry blocks access at the API boundary as soon as `expires_at` is reached; `expired_at` is recorded only after object deletion succeeds.
+- Migrations currently present in `main`: `001`–`008` and `017`–`019`.
+- Migration files `009`–`016` are not present in the current main branch. Older notes referring to `015_chat_media_retention.sql` or `016_chat_attachment_deletion_queue.sql` are historical planning text, not executable migrations in main.
+- **Approved group-content policy:** group content is retained for 24 hours from server-recorded send/creation time. The policy is a product decision; a backend schema, API enforcement and cleanup worker have not yet been implemented in main.
+- Direct-message media retention and report-evidence retention are separate policies and must not be inferred from the group rule. No deletion/retention worker should be enabled until its corresponding policy and implementation are reviewed.
+- The current backend main has no conversation, media-upload, object-storage, malware-scanning or cleanup-worker module. Do not describe those systems as implemented or operational.
 
 ## Friendships and privacy
 

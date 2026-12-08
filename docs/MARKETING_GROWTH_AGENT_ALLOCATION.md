@@ -37,7 +37,7 @@ The existing Team 10 lead (agent 091) acts as Marketing & Growth Director / acti
 3. **Instagram launch package:** prepare the official page's positioning, handle options, bio, profile/visual direction, pinned-post plan, highlights, 30-day Reels/Stories calendar and trackable profile link; do not create or publish the account without owner approval.
 4. **Blogger advertising plan:** prepare a scored shortlist and rate comparison; audit audience geography, authenticity, median views, engagement quality, audience overlap and brand safety; propose a limited test with unique UTM/deep links or creator codes and report verified registrations/CAC. No external contact, booking or payment without owner approval.
 5. **Rapid launch content system:** create channel-specific content and creative batches for a 30-day acquisition sprint, with Persian social copy/reel/story briefs; no publishing.
-6. **30-day acquisition model:** calculate required daily verified registrations (~16,667/day), channel-level reach/conversion, CAC and budget scenarios across organic, referral, creator/community partnerships and paid channels; no spend commitment.
+6. **six-month acquisition model:** calculate required daily age-eligible registrations (~2,778/day over 180 days), channel-level reach/conversion, CAC and budget scenarios across organic, referral, creator/community partnerships and paid channels; no spend commitment.
 7. **Growth measurement:** define daily pacing and event taxonomy for visit/install/register/verify/profile-complete/first-friend/first-message/7-day-retained; specify privacy-safe analytics and quality guardrails.
 8. **Referral plan:** propose referral journey, attribution rules, abuse controls and reward economics; no payouts or payment integration.
 9. **SEO/discoverability:** prepare landing-page structure and content clusters; implementation waits for approved domain/site.
@@ -45,10 +45,10 @@ The existing Team 10 lead (agent 091) acts as Marketing & Growth Director / acti
 
 ## 4. North-star and guardrail metrics
 
-The owner-directed target is **500,000 registered accounts within 30 days (one month)**, replacing the former six-month target. This is a stretch target, not a forecast or guarantee. Required average pace is approximately 16,667 verified registrations/day. The team must produce a bottom-up feasibility model and surface budget, conversion, product-readiness and operational constraints before claiming feasibility. Report separately:
+The owner-directed target is **500,000 registered accounts in the first six months**. This is a stretch planning target, not a forecast or guarantee. Required average pace is approximately 2,778 age-eligible registrations/day over a 180-day planning window. The team must produce a bottom-up feasibility model and surface budget, conversion, product-readiness and operational constraints before claiming feasibility. Report separately:
 - Qualified reach and landing-page conversion
 - Installs and install-to-registration conversion
-- OTP verification and profile-completion conversion
+- Server-side 18+ eligibility and profile-completion conversion
 - Cost per acquired registered user (paid channels only)
 - Activation: first meaningful social action
 - D1/D7/D30 retention and cohort trends

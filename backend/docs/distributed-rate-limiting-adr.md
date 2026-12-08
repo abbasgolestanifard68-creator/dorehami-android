@@ -1,3 +1,5 @@
+> **Current product decision (2026-12-05):** Username/password registration with server-side 18+ eligibility is the approved flow. Phone ownership and SMS/OTP are not required. Legacy OTP endpoints remain disabled (HTTP 503) and must not be treated as onboarding dependencies. This ADR's OTP rate-limit notes describe legacy compatibility routes only.
+
 # ADR: Distributed API Rate Limiting
 
 - Status: Identity-aware IP + operation-subject throttling implemented on feature branch; production rollout blocked pending further review and operational hardening
@@ -77,7 +79,7 @@ The OTP policies remain dormant until a real phone-verification provider is sepa
 2. Add readiness telemetry and production Redis operational controls.
 3. Validate trusted ingress and block direct backend bypass.
 4. Run isolated staging load/abuse tests and observe 429/503 rates.
-5. Consider Production only after trusted phone verification, physical Android tests, independent security review, and explicit deployment approval.
+5. Consider Production only after physical-device Android tests, HTTPS Staging E2E, independent security review, and explicit deployment approval.
 
 No Redis server, credentials, production configuration, or deployment is created by this ADR.
 
@@ -90,4 +92,4 @@ No Redis server, credentials, production configuration, or deployment is created
 - Redis 7 and PostgreSQL 16 were active service containers during the backend test run. Tests covered cross-connection atomic Redis quotas, concurrent quota enforcement, controlled 503 outage behavior, HMAC key privacy, identity/installation tracker separation, and post-auth account quota behavior.
 - Android CI: PASS — [run 47067154384](https://github.com/abbasgolestanifard68-creator/dorehami-android/actions/runs/47067154384). Debug APK artifact ID `15699823099`, size 9,662,556 bytes, retained until 2027-03-03. It is an unsigned/debug artifact, not a release APK.
 - PR #30 remains open, Draft, unmerged. `main` remains unchanged. No Production deployment was performed.
-- Remaining: account-ID quotas must be explicitly applied to any future authenticated endpoints; refresh currently uses the refresh-token subject rather than a database-resolved session/account subject. Redis TLS/ACL/network/rotation and readiness telemetry remain deployment hardening tasks. Physical Android testing, trusted phone verification, and independent security review remain open.
+- Remaining: account-ID quotas must be explicitly applied to any future authenticated endpoints; refresh currently uses the refresh-token subject rather than a database-resolved session/account subject. Redis TLS/ACL/network/rotation and readiness telemetry remain deployment hardening tasks. Physical Android testing, HTTPS Staging E2E, and independent security review remain open. Phone verification is not required by the current signup flow.
