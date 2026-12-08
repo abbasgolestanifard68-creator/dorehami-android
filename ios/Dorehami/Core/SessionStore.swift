@@ -99,8 +99,11 @@ final class SessionStore: ObservableObject {
 
     /// ذخیرهٔ جفت توکن چرخشی؛ وضعیت ورود فقط پس از read-back هر دو توکن فعال می‌شود.
     @discardableResult
-    func updateTokens(access: String, refresh: String) -> Bool {
-        guard !access.isEmpty, !refresh.isEmpty,
+    func updateTokens(access: String, refresh: String, expectedRefreshToken: String) -> Bool {
+        // A late refresh response must not restore a session after logout or a newer rotation.
+        guard !expectedRefreshToken.isEmpty,
+              refreshToken == expectedRefreshToken,
+              !access.isEmpty, !refresh.isEmpty,
               Keychain.set(access, for: "access"),
               Keychain.set(refresh, for: "refresh"),
               Keychain.get("access") == access,
