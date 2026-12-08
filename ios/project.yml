@@ -21,6 +21,7 @@ targets:
       path: Dorehami/Info.plist
       properties:
         CFBundleDisplayName: دورهمی
+        NSFaceIDUsageDescription: برای ورود امن به دورهمی از Face ID استفاده می‌شود.
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
