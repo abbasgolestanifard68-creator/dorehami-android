@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { createClient } from "redis";
 import { boundedInteger, retryDelaySeconds } from "../src/messaging/outbox-policy";
-import { deliverOutboxRow } from "../src/messaging/outbox-delivery";
+import { deliverOutboxRow, processOutboxBatch } from "../src/messaging/outbox-delivery";
 
 type OutboxRow = {
   id: string;
@@ -58,6 +58,15 @@ async function claimBatch(pool: Pool): Promise<OutboxRow[]> {
   } finally {
     client.release();
   }
+}
+
+async function releaseLease(pool: Pool, row: OutboxRow): Promise<void> {
+  await pool.query(
+    `UPDATE messaging_outbox
+     SET locked_until = NULL, lock_token = NULL
+     WHERE id = $1 AND lock_token = $2 AND published_at IS NULL`,
+    [row.id, row.lock_token],
+  );
 }
 
 async function markPublished(pool: Pool, row: OutboxRow): Promise<void> {
@@ -116,20 +125,32 @@ async function main(): Promise<void> {
       } catch {
         process.stderr.write("messaging outbox claim failed\n");
       }
-      for (const row of rows) {
-        if (stopping) break;
-        try {
-          const result = await deliverOutboxRow(row, channel, {
-            publish: (targetChannel, message) => redis.publish(targetChannel, message),
-            markPublished: (claimedRow) => markPublished(pool, claimedRow),
-            markFailed: (claimedRow) => markFailed(pool, claimedRow),
-          });
-          if (result === "retry_scheduled") {
-            process.stderr.write("messaging outbox event scheduled for retry; eventId=" + row.id + "\n");
-          }
-        } catch {
-          process.stderr.write("messaging outbox failure state update failed; lease will expire; eventId=" + row.id + "\n");
-        }
+      try {
+        await processOutboxBatch(
+          rows,
+          () => stopping,
+          async (row) => {
+            try {
+              const result = await deliverOutboxRow(row, channel, {
+                publish: (targetChannel, message) => redis.publish(targetChannel, message),
+                markPublished: (claimedRow) => markPublished(pool, claimedRow),
+                markFailed: (claimedRow) => markFailed(pool, claimedRow),
+              });
+              if (result === "retry_scheduled") {
+                process.stderr.write("messaging outbox event scheduled for retry; eventId=" + row.id + "\\n");
+              }
+            } catch {
+              process.stderr.write("messaging outbox failure state update failed; lease will expire; eventId=" + row.id + "\\n");
+            }
+          },
+          async (row) => {
+            await releaseLease(pool, row).catch(() => {
+              process.stderr.write("messaging outbox shutdown lease release failed; lease will expire; eventId=" + row.id + "\\n");
+            });
+          },
+        );
+      } catch {
+        process.stderr.write("messaging outbox batch processing failed\\n");
       }
       if (rows.length === 0) await new Promise((resolve) => setTimeout(resolve, pollMs));
     }
