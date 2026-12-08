@@ -91,13 +91,31 @@ enum Api {
         return first
     }
 
-    /// ابطال نشست سمت سرور؛ حتی در صورت خطای شبکه، توکن‌های محلی پاک می‌شوند.
-    static func logout(_ store: SessionStore) async {
-        let result = await request("POST", "/auth/session/logout", nil, store.accessToken)
-        if case .fail(_, _, let status) = result, status == 401, await refresh(store) {
-            _ = await request("POST", "/auth/session/logout", nil, store.accessToken)
+    /// خروج فقط پس از تأیید سرور انجام می‌شود؛ خطای شبکه نباید نشست معتبر را محلی حذف کند.
+    @discardableResult
+    static func logout(_ store: SessionStore) async -> Bool {
+        let first = await request("POST", "/auth/session/logout", nil, store.accessToken)
+        if case .ok(let json) = first, json["status"] as? String == "logged_out" {
+            await MainActor.run { store.clear() }
+            return true
         }
-        await MainActor.run { store.clear() }
+        if case .fail(_, _, let status) = first, status == 401 {
+            guard await refresh(store) else {
+                // اگر refresh با پاسخ قطعیِ نامعتبر نشست را پاک کرده باشد، خروج محلی کامل است.
+                return !store.isLoggedIn
+            }
+            let retry = await request("POST", "/auth/session/logout", nil, store.accessToken)
+            if case .ok(let json) = retry, json["status"] as? String == "logged_out" {
+                await MainActor.run { store.clear() }
+                return true
+            }
+            if case .fail(_, _, let retryStatus) = retry, retryStatus == 401 {
+                await MainActor.run { store.clear() }
+                return true
+            }
+            return false
+        }
+        return false
     }
 
     private static func refresh(_ store: SessionStore) async -> Bool {
@@ -119,6 +137,10 @@ enum Api {
               let access = json["accessToken"] as? String,
               let refresh = json["refreshToken"] as? String,
               !access.isEmpty, !refresh.isEmpty else {
+            if case .fail(_, _, let status) = result, status == 0 || status >= 500 {
+                // قطعی نبودن پاسخ، دلیل کافی برای حذف اعتبارنامه‌های محلی نیست.
+                return false
+            }
             await MainActor.run { store.clear() }
             return false
         }
