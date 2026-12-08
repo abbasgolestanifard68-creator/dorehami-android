@@ -20,6 +20,7 @@ enum DeviceCredentialError: Error {
     case biometricUnavailable
     case keyCreationFailed
     case keyLookupFailed
+    case keyMissing
     case publicKeyExportFailed
     case signingFailed
     case invalidChallenge
@@ -65,7 +66,7 @@ final class DeviceCredentialManager {
         // A marker without its private key means the biometric set/key was invalidated.
         // Never silently create a replacement for a server-registered credential.
         if isMarkedEnrolled {
-            throw DeviceCredentialError.keyLookupFailed
+            throw DeviceCredentialError.keyMissing
         }
 
         var accessError: Unmanaged<CFError>?
@@ -122,9 +123,11 @@ final class DeviceCredentialManager {
         query[kSecUseAuthenticationContext as String] = context
         query[kSecUseOperationPrompt as String] = context.localizedReason
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let privateKey = item as? SecKey else {
-            throw DeviceCredentialError.keyLookupFailed
+        let keyStatus = SecItemCopyMatching(query as CFDictionary, &item)
+        guard keyStatus == errSecSuccess, let privateKey = item as? SecKey else {
+            throw keyStatus == errSecItemNotFound
+                ? DeviceCredentialError.keyMissing
+                : DeviceCredentialError.keyLookupFailed
         }
 
         let algorithm: SecKeyAlgorithm = .ecdsaSignatureMessageX962SHA256
