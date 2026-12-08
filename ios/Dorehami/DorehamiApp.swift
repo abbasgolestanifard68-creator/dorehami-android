@@ -35,8 +35,15 @@ struct RootView: View {
                     name: demo ? "کاربر آزمایشی" : session.displayName,
                     repo: demo ? chat.demo : chat.live,
                     onLogout: {
-                        session.clear()
-                        demo = false
+                        if demo {
+                            demo = false
+                            session.clear()
+                        } else {
+                            Task {
+                                await Api.logout(session)
+                                demo = false
+                            }
+                        }
                     }
                 )
             } else if showRegister {
