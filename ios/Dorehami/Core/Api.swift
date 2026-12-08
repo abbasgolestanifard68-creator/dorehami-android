@@ -68,6 +68,15 @@ enum Api {
         return first
     }
 
+    /// ابطال نشست سمت سرور؛ حتی در صورت خطای شبکه، توکن‌های محلی پاک می‌شوند.
+    static func logout(_ store: SessionStore) async {
+        let result = await request("POST", "/auth/session/logout", nil, store.accessToken)
+        if case .fail(_, _, let status) = result, status == 401, await refresh(store) {
+            _ = await request("POST", "/auth/session/logout", nil, store.accessToken)
+        }
+        await MainActor.run { store.clear() }
+    }
+
     private static func refresh(_ store: SessionStore) async -> Bool {
         guard let refreshToken = store.refreshToken else { return false }
         let result = await post("/auth/session/refresh", body: ["refreshToken": refreshToken])
@@ -75,10 +84,10 @@ enum Api {
               let access = json["accessToken"] as? String,
               let refresh = json["refreshToken"] as? String,
               !access.isEmpty, !refresh.isEmpty else {
-            store.clear()
+            await MainActor.run { store.clear() }
             return false
         }
-        store.updateTokens(access: access, refresh: refresh)
+        await MainActor.run { store.updateTokens(access: access, refresh: refresh) }
         return true
     }
 }
