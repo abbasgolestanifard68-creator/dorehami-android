@@ -16,7 +16,7 @@ enum AuthHelper {
             let last = json["lastName"] as? String ?? ""
             let username = json["username"] as? String ?? ""
             let name = (first + " " + last).trimmingCharacters(in: .whitespaces)
-            guard session.save(access: access, refresh: refresh, name: name.isEmpty ? username : name) else {
+            guard session.save(access: access, refresh: refresh, name: name.isEmpty ? username : name, username: username) else {
                 return "ذخیره امن نشست در دستگاه ناموفق بود؛ دوباره وارد شوید."
             }
             return nil
