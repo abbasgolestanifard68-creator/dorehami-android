@@ -32,3 +32,18 @@ export async function deliverOutboxRow(
     return "retry_scheduled";
   }
 }
+
+export async function processOutboxBatch<T>(
+  rows: T[],
+  isStopping: () => boolean,
+  deliver: (row: T) => Promise<void>,
+  release: (row: T) => Promise<void>,
+): Promise<void> {
+  for (const row of rows) {
+    if (isStopping()) {
+      await release(row);
+      continue;
+    }
+    await deliver(row);
+  }
+}
