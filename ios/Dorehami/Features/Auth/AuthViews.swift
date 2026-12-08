@@ -32,6 +32,7 @@ struct LoginView: View {
     @EnvironmentObject private var session: SessionStore
     let onRegister: () -> Void
     let onDemo: (() -> Void)?
+    let notice: String?
 
     @State private var username = ""
     @State private var password = ""
@@ -52,6 +53,9 @@ struct LoginView: View {
                     .autocorrectionDisabled()
                 SecureField("رمز عبور", text: $password)
                     .textFieldStyle(.roundedBorder)
+                if let notice = notice {
+                    Text(notice).foregroundColor(Theme.emerald).font(.footnote)
+                }
                 if let message = error {
                     Text(message).foregroundColor(.red).font(.footnote)
                 }
