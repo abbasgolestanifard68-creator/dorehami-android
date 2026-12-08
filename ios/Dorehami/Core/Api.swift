@@ -155,7 +155,11 @@ enum Api {
         guard case .ok(let json) = result,
               let access = json["accessToken"] as? String,
               let refresh = json["refreshToken"] as? String,
-              !access.isEmpty, !refresh.isEmpty else {
+              AuthResponsePolicy.hasAuthenticatedSession(
+                  status: json["status"] as? String,
+                  accessToken: access,
+                  refreshToken: refresh
+              ) else {
             if case .fail(_, _, let status) = result,
                RefreshFailurePolicy.shouldPreserveSession(forHTTPStatus: status) {
                 // قطعی نبودن پاسخ، دلیل کافی برای حذف اعتبارنامه‌های محلی نیست.
