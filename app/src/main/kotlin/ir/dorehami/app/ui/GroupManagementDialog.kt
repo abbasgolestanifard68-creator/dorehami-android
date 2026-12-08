@@ -81,9 +81,9 @@ fun GroupManagementDialog(
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.22f)),
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("انجام عملیات یا دریافت اطلاعات ناموفق بود", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+                            Text("مشکلی در مدیریت گروه رخ داد", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
                             Text(error!!, style = MaterialTheme.typography.bodySmall)
-                            TextButton(onClick = { refresh++ }, enabled = !busy) { Text("تلاش دوباره") }
+                            TextButton(onClick = { refresh++ }, enabled = !busy) { Text("بارگذاری دوباره اعضا") }
                         }
                     }
                 }
