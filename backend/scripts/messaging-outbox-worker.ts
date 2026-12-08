@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { createClient } from "redis";
-import { boundedInteger, retryDelaySeconds, toRedisMessage } from "../src/messaging/outbox-policy";
+import { assertRedisDeliveryAccepted, boundedInteger, retryDelaySeconds, toRedisMessage } from "../src/messaging/outbox-policy";
 
 type OutboxRow = {
   id: string;
@@ -119,7 +119,8 @@ async function main(): Promise<void> {
         if (stopping) break;
         try {
           const event = toRedisMessage(row);
-          await redis.publish(channel, JSON.stringify(event));
+          const subscriberCount = await redis.publish(channel, JSON.stringify(event));
+          assertRedisDeliveryAccepted(subscriberCount);
           await markPublished(pool, row);
         } catch {
           await markFailed(pool, row).catch(() => {
