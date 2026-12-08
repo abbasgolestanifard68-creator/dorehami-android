@@ -9,6 +9,9 @@
 - ثبت‌نام از مسیر POST /v1/auth/register استفاده می‌کند و پس از پاسخ registered کاربر را به ورود هدایت می‌کند.
 - ورود از مسیر POST /v1/auth/username/login با installationId پایدار مختص نصب استفاده می‌کند.
 - توکن‌ها در Keychain ذخیره می‌شوند؛ refresh از POST /v1/auth/session/refresh با rotation توکن‌ها استفاده می‌کند و خروج، مسیر /auth/session/logout را برای ابطال نشست فراخوانی می‌کند.
+- ورود زیستی iOS به‌صورت اختیاری با LocalAuthentication و کلید P-256 غیرقابل‌استخراج Secure Enclave پیاده‌سازی شده است؛ ثبت کلید با challenge سرور و امضای ECDSA-SHA256 انجام می‌شود. کلید عمومی در قالب X.509 SPKI/Base64 و امضا در قالب DER/Base64 با قرارداد Android/Backend هم‌راستاست.
+- ورود زیستی فقط پس از ثبت موفق credential در سرور فعال می‌شود؛ تغییر مجموعهٔ بیومتریک دستگاه کلید دارای biometryCurrentSet را نامعتبر می‌کند و ورود با رمز عبور مسیر جایگزین است. هیچ داده یا template بیومتریک ذخیره یا ارسال نمی‌شود.
+- این پیاده‌سازی هنوز روی دستگاه واقعی و Simulator با Xcode اجرا نشده؛ سازگاری رمزنگاری و رفتار Secure Enclave تا اجرای آزمون روی macOS/iPhone تأییدشده تلقی نمی‌شود.
 - چت واقعی عمداً غیرفعال است (useFakeChat = true) تا HTTPS Staging و آزمون E2E آماده شود.
 - هنوز ساخت واقعی Xcode روی macOS تأیید نشده است. هر ادعای build/test موفق منوط به اجرای CI یا Xcode است.
 
