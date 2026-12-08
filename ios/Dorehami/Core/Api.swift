@@ -38,6 +38,13 @@ enum RefreshFailurePolicy {
     }
 }
 
+/// Accept a rotated credential pair only while the request's original refresh token is current.
+enum RefreshTokenRotationPolicy {
+    static func canApply(expectedRefreshToken: String, currentRefreshToken: String?) -> Bool {
+        !expectedRefreshToken.isEmpty && currentRefreshToken == expectedRefreshToken
+    }
+}
+
 enum Api {
     static func post(_ path: String, body: [String: Any], token: String? = nil) async -> ApiResult {
         await request("POST", path, body, token)
