@@ -11,6 +11,12 @@ export function boundedInteger(value: string | undefined, fallback: number, min:
   return Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : fallback;
 }
 
+export function assertRedisDeliveryAccepted(subscriberCount: number): void {
+  if (!Number.isInteger(subscriberCount) || subscriberCount < 1) {
+    throw new Error("OUTBOX_NO_REDIS_SUBSCRIBERS");
+  }
+}
+
 export function retryDelaySeconds(nextAttempt: number): number {
   if (!Number.isInteger(nextAttempt) || nextAttempt < 1) throw new RangeError("nextAttempt must be a positive integer");
   return Math.min(300, 2 ** Math.min(nextAttempt, 8));
