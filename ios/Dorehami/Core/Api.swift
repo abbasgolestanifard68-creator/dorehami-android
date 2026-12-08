@@ -31,6 +31,35 @@ actor RefreshGate {
     }
 }
 
+
+/// Serializes refresh and logout so both cannot consume/revoke the same refresh token concurrently.
+actor SessionOperationGate {
+    static let shared = SessionOperationGate()
+    private var occupied = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        if !occupied {
+            occupied = true
+            return
+        }
+        await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func release() {
+        if waiters.isEmpty {
+            occupied = false
+        } else {
+            let next = waiters.removeFirst()
+            next.resume()
+        }
+    }
+
+    var pendingWaiterCount: Int { waiters.count }
+}
+
 /// خطاهای موقت شبکه/سرور نباید نشست محلی را باطل کنند.
 enum RefreshFailurePolicy {
     static func shouldPreserveSession(forHTTPStatus status: Int) -> Bool {
@@ -108,17 +137,26 @@ enum Api {
         return first
     }
 
-    /// خروج فقط پس از تأیید سرور انجام می‌شود؛ خطای شبکه نباید نشست معتبر را محلی حذف کند.
+    /// خروج و refresh با یک gate مشترک serialize می‌شوند تا یک refresh token
+    /// هم‌زمان مصرف و revoke نشود.
     @discardableResult
     static func logout(_ store: SessionStore) async -> Bool {
+        await SessionOperationGate.shared.acquire()
+        let result = await performLogoutWhileExclusive(store)
+        await SessionOperationGate.shared.release()
+        return result
+    }
+
+    private static func performLogoutWhileExclusive(_ store: SessionStore) async -> Bool {
         let first = await request("POST", "/auth/session/logout", nil, store.accessToken)
         if case .ok(let json) = first, json["status"] as? String == "logged_out" {
             await MainActor.run { store.clear() }
             return true
         }
         if case .fail(_, _, let status) = first, status == 401 {
-            guard await refresh(store) else {
-                // اگر refresh با پاسخ قطعیِ نامعتبر نشست را پاک کرده باشد، خروج محلی کامل است.
+            // Refresh inside the same exclusive operation; calling refresh() here
+            // would deadlock by trying to acquire the gate a second time.
+            guard await performRefresh(store) else {
                 return !store.isLoggedIn
             }
             let retry = await request("POST", "/auth/session/logout", nil, store.accessToken)
@@ -139,14 +177,18 @@ enum Api {
         if let sharedResult = await RefreshGate.shared.joinOrLead() {
             return sharedResult
         }
+        await SessionOperationGate.shared.acquire()
         let result = await performRefresh(store)
+        await SessionOperationGate.shared.release()
         await RefreshGate.shared.finish(result)
         return result
     }
 
     private static func performRefresh(_ store: SessionStore) async -> Bool {
-        guard let refreshToken = store.refreshToken else {
-            await MainActor.run { store.clear() }
+        guard store.isLoggedIn, let refreshToken = store.refreshToken, !refreshToken.isEmpty else {
+            if store.isLoggedIn {
+                await MainActor.run { store.clear() }
+            }
             return false
         }
         // Capture the token used for this request; reject a late response if logout
