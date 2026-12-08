@@ -27,6 +27,7 @@ struct RootView: View {
     @EnvironmentObject private var chat: ChatEnvironment
     @State private var showRegister = false
     @State private var demo = false
+    @State private var registrationNotice: String?
 
     var body: some View {
         Group {
@@ -49,10 +50,17 @@ struct RootView: View {
             } else if showRegister {
                 RegisterView(
                     onBack: { showRegister = false },
-                    onRegistered: { showRegister = false }
+                    onRegistered: {
+                        registrationNotice = "حساب ساخته شد؛ اکنون با نام کاربری و رمز عبور وارد شوید."
+                        showRegister = false
+                    }
                 )
             } else {
-                LoginView(onRegister: { showRegister = true }, onDemo: demoAction)
+                LoginView(
+                    onRegister: { showRegister = true },
+                    onDemo: demoAction,
+                    notice: registrationNotice
+                )
             }
         }
         .background(Theme.background.ignoresSafeArea())
