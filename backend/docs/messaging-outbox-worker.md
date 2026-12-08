@@ -5,7 +5,8 @@
 - Migration 035 adds `available_at` for retry scheduling and `dead_lettered_at` for bounded failure handling. Existing outbox rows become immediately eligible.
 - Workers claim batches in short transactions with `FOR UPDATE SKIP LOCKED`, unique lock tokens and expiring leases.
 - Only identifier metadata is published to Redis channel `dorehami:messaging:outbox`. Message bodies and sender data are never published.
-- A row is marked published only after Redis accepts the publish. Delivery is at-least-once: a crash after publish but before the database acknowledgement can cause a duplicate. Consumers must deduplicate by eventId/messageId.
+- A row is marked published only after Redis reports at least one active subscriber. A zero-subscriber publish is treated as a delivery failure and retried with backoff instead of silently discarding the event.
+- Delivery is at-least-once: a crash after publish but before the database acknowledgement can cause a duplicate. Consumers must deduplicate by eventId/messageId. A positive subscriber count confirms Redis fan-out acceptance, not that every consumer completed processing.
 - Transient failures use bounded exponential backoff; after the configured attempt limit the row is retained with `dead_lettered_at` for inspection. No row is deleted.
 - Error logs omit payloads, user content, credentials and connection strings.
 
@@ -18,6 +19,7 @@
 
 ## Remaining verification and rollout gates
 - Run migration twice and verify idempotency/schema.
-- Test concurrent claimers, expired lease recovery, retry delay, dead-letter threshold, duplicate publication after simulated crash, Redis outage and graceful shutdown.
+- Policy tests cover bounded settings, exponential retry, identifier-only payloads, invalid events/payloads, and zero-subscriber acknowledgement rejection.
+- Still required: database-backed tests for concurrent claimers, expired lease recovery, dead-letter threshold, duplicate publication after simulated crash, Redis outage and graceful shutdown.
 - Add a consumer/gateway only after access-token/session validation, active membership checks before every fan-out, revocation handling, origin restrictions, connection quotas and reconnect catch-up are implemented and tested.
 - Keep `Config.USE_FAKE_CHAT=true`; no live chat, production migration, worker activation or deployment is authorized by this change.
