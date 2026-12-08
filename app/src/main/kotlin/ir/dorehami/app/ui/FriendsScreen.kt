@@ -312,15 +312,7 @@ private fun FriendRow(username: String, subtitle: String, actions: @Composable R
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             Spacer(Modifier.width(6.dp))
-            BoxWithConstraints(Modifier.widthIn(max = 148.dp)) {
-                if (maxWidth < 124.dp) {
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) { actions() }
-                    }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) { actions() }
-                }
-            }
+            actions()
         }
     }
 }
