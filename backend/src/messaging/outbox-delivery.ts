@@ -1,0 +1,34 @@
+import { assertRedisDeliveryAccepted, toRedisMessage, type MessagingOutboxEvent } from "./outbox-policy";
+
+export type DeliverableOutboxRow = MessagingOutboxEvent & {
+  lock_token: string;
+};
+
+export type OutboxDeliveryDependencies = {
+  publish: (message: string) => Promise<number>;
+  markPublished: (row: DeliverableOutboxRow) => Promise<void>;
+  markFailed: (row: DeliverableOutboxRow) => Promise<void>;
+};
+
+export type OutboxDeliveryResult = "published" | "retry_scheduled";
+
+/**
+ * At-least-once delivery boundary. If publish succeeds but the database
+ * acknowledgement fails, the row is retried and consumers may see a duplicate.
+ */
+export async function deliverOutboxRow(
+  row: DeliverableOutboxRow,
+  channel: string,
+  dependencies: OutboxDeliveryDependencies,
+): Promise<OutboxDeliveryResult> {
+  try {
+    const event = toRedisMessage(row);
+    const subscriberCount = await dependencies.publish(JSON.stringify({ ...event, channel }));
+    assertRedisDeliveryAccepted(subscriberCount);
+    await dependencies.markPublished(row);
+    return "published";
+  } catch {
+    await dependencies.markFailed(row);
+    return "retry_scheduled";
+  }
+}
