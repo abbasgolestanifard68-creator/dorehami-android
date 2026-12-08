@@ -9,9 +9,10 @@ struct DeviceProof {
 }
 
 enum DeviceCredentialEnrollmentPolicy {
-    /// A server-registered key must be reused, never silently replaced during enrollment.
-    static func shouldReuseExistingKey(isMarkedEnrolled: Bool, hasExistingKey: Bool) -> Bool {
-        isMarkedEnrolled && hasExistingKey
+    /// Never replace a local key automatically: the server may already know its public key,
+    /// even if the local enrollment marker was lost or the previous response timed out.
+    static func shouldReuseExistingKey(hasExistingKey: Bool) -> Bool {
+        hasExistingKey
     }
 }
 
@@ -48,22 +49,24 @@ final class DeviceCredentialManager {
     /// Secure Enclave کلید غیرقابل‌استخراج می‌سازد؛ enrollment marker فقط پس از
     /// تأیید موفق ثبت کلید توسط سرور تنظیم می‌شود.
     func createKeyIfNeeded() throws {
+        var lookup = keyQuery
+        lookup[kSecReturnRef as String] = true
+        lookup[kSecMatchLimit as String] = kSecMatchLimitOne
         var existingItem: CFTypeRef?
-        let lookupStatus = SecItemCopyMatching(keyQuery as CFDictionary, &existingItem)
-        let hasExistingKey = lookupStatus == errSecSuccess
-        if DeviceCredentialEnrollmentPolicy.shouldReuseExistingKey(
-            isMarkedEnrolled: isMarkedEnrolled,
-            hasExistingKey: hasExistingKey
-        ) {
+        let lookupStatus = SecItemCopyMatching(lookup as CFDictionary, &existingItem)
+        if lookupStatus == errSecSuccess,
+           DeviceCredentialEnrollmentPolicy.shouldReuseExistingKey(hasExistingKey: true) {
             return
         }
+        guard lookupStatus == errSecItemNotFound else {
+            // Do not mistake locked/inaccessible Keychain records for missing keys.
+            throw DeviceCredentialError.keyLookupFailed
+        }
         // A marker without its private key means the biometric set/key was invalidated.
-        // Do not silently create a replacement for a server-registered credential.
+        // Never silently create a replacement for a server-registered credential.
         if isMarkedEnrolled {
             throw DeviceCredentialError.keyLookupFailed
         }
-        // If an interrupted, not-yet-registered enrollment left a key, replace it.
-        SecItemDelete(keyQuery as CFDictionary)
 
         var accessError: Unmanaged<CFError>?
         guard let access = SecAccessControlCreateWithFlags(
