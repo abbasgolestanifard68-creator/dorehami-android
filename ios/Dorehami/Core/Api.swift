@@ -7,27 +7,51 @@ enum ApiResult {
 
 actor RefreshGate {
     static let shared = RefreshGate()
+
+    private struct Waiter {
+        let id: UUID
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+
     private var refreshing = false
-    private var waiters: [CheckedContinuation<Bool, Never>] = []
+    private var waiters: [Waiter] = []
 
     // Observable within the module so concurrency behavior can be tested deterministically.
     var pendingWaiterCount: Int { waiters.count }
 
     func joinOrLead() async -> Bool? {
+        guard !Task.isCancelled else { return false }
         if !refreshing {
             refreshing = true
             return nil
         }
-        return await withCheckedContinuation { continuation in
-            waiters.append(continuation)
+
+        let waiterID = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                // Cancellation may race with continuation registration.
+                if Task.isCancelled {
+                    continuation.resume(returning: false)
+                } else {
+                    waiters.append(Waiter(id: waiterID, continuation: continuation))
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(waiterID) }
         }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        let waiter = waiters.remove(at: index)
+        waiter.continuation.resume(returning: false)
     }
 
     func finish(_ result: Bool) {
         refreshing = false
         let pending = waiters
         waiters.removeAll()
-        pending.forEach { $0.resume(returning: result) }
+        pending.forEach { $0.continuation.resume(returning: result) }
     }
 }
 
@@ -123,6 +147,9 @@ enum Api {
         let first = await post(path, body: body, token: store.accessToken)
         guard case .fail(_, _, let status) = first, status == 401 else { return first }
         if await refresh(store) {
+            guard !Task.isCancelled else {
+                return .fail(code: "cancelled", message: "درخواست لغو شد.", status: 0)
+            }
             return await post(path, body: body, token: store.accessToken)
         }
         return first
@@ -132,6 +159,9 @@ enum Api {
         let first = await get(path, token: store.accessToken)
         guard case .fail(_, _, let status) = first, status == 401 else { return first }
         if await refresh(store) {
+            guard !Task.isCancelled else {
+                return .fail(code: "cancelled", message: "درخواست لغو شد.", status: 0)
+            }
             return await get(path, token: store.accessToken)
         }
         return first
@@ -197,7 +227,7 @@ enum Api {
 
     private static func refresh(_ store: SessionStore) async -> Bool {
         if let sharedResult = await RefreshGate.shared.joinOrLead() {
-            return sharedResult
+            return Task.isCancelled ? false : sharedResult
         }
         await SessionOperationGate.shared.acquire()
         guard !Task.isCancelled else {
