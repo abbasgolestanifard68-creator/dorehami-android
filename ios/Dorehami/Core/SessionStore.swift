@@ -21,7 +21,9 @@ enum Keychain {
         guard !value.isEmpty else { return false }
         let query = baseQuery(key)
         let attributes: [String: Any] = [
-            kSecValueData as String: Data(value.utf8)
+            kSecValueData as String: Data(value.utf8),
+            // Apply the same device-only accessibility policy to legacy items on update.
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         ]
 
         var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
