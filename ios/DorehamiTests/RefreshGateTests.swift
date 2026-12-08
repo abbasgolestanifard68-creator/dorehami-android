@@ -61,3 +61,43 @@ final class RefreshGateTests: XCTestCase {
         await gate.finish(false)
     }
 }
+
+    func testMultipleConcurrentFollowersReceiveOneSharedResult() async {
+        let gate = RefreshGate()
+
+        let leader = await gate.joinOrLead()
+        XCTAssertNil(leader)
+
+        let followers = (0..<5).map { _ in
+            Task {
+                await gate.joinOrLead()
+            }
+        }
+
+        var allFollowersQueued = false
+        for _ in 0..<100_000 {
+            if await gate.pendingWaiterCount == followers.count {
+                allFollowersQueued = true
+                break
+            }
+            await Task.yield()
+        }
+        XCTAssertTrue(
+            allFollowersQueued,
+            "All concurrent callers should join the same in-flight refresh."
+        )
+
+        await gate.finish(true)
+        var results: [Bool?] = []
+        for follower in followers {
+            results.append(await follower.value)
+        }
+        XCTAssertEqual(results.count, 5)
+        XCTAssertTrue(results.allSatisfy { $0 == true })
+
+        // A new request after fan-out must become the next leader.
+        let nextLeader = await gate.joinOrLead()
+        XCTAssertNil(nextLeader)
+        await gate.finish(false)
+    }
+}
