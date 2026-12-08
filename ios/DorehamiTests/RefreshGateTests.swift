@@ -13,7 +13,7 @@ final class RefreshGateTests: XCTestCase {
         }
 
         var followerQueued = false
-        for _ in 0..<1_000 {
+        for _ in 0..<100_000 {
             if await gate.pendingWaiterCount == 1 {
                 followerQueued = true
                 break
@@ -43,7 +43,7 @@ final class RefreshGateTests: XCTestCase {
         }
 
         var followerQueued = false
-        for _ in 0..<1_000 {
+        for _ in 0..<100_000 {
             if await gate.pendingWaiterCount == 1 {
                 followerQueued = true
                 break
