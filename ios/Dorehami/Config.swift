@@ -1,8 +1,10 @@
 import Foundation
 
 enum Config {
-    /// آدرس سرور. تا آماده شدن HTTPS Staging، اتصال واقعی کلاینت فعال نمی‌شود.
-    static let apiBase = "https://api.dorehami405.ir"
+    /// آدرس سرور عمداً خالی است؛ تا زمانی که مالک یک HTTPS Staging معتبر را معرفی و تأیید نکند،
+    /// هیچ درخواست ورود/ثبت‌نام/شبکه‌ای نباید به مقصد حدس‌زده‌شده یا Production ارسال شود.
+    /// پس از آماده‌شدن Staging، این مقدار فقط با نشانی تأییدشدهٔ همان محیط جایگزین شود.
+    static let apiBase = ""
 
     /// چت واقعی تا پایان E2E روی Staging غیرفعال می‌ماند.
     static let useFakeChat = true
