@@ -43,6 +43,7 @@ enum Keychain {
 final class SessionStore: ObservableObject {
     @Published private(set) var isLoggedIn = false
     @Published private(set) var displayName = ""
+    private(set) var username = ""
 
     init() {
         let defaults = UserDefaults.standard
@@ -53,20 +54,23 @@ final class SessionStore: ObservableObject {
         }
         isLoggedIn = Keychain.get("access") != nil && Keychain.get("refresh") != nil
         displayName = defaults.string(forKey: "displayName") ?? ""
+        username = defaults.string(forKey: "username") ?? ""
     }
 
     var accessToken: String? { Keychain.get("access") }
     var refreshToken: String? { Keychain.get("refresh") }
 
     @discardableResult
-    func save(access: String, refresh: String, name: String) -> Bool {
+    func save(access: String, refresh: String, name: String, username: String = "") -> Bool {
         guard Keychain.set(access, for: "access"),
               Keychain.set(refresh, for: "refresh") else {
             clear()
             return false
         }
         UserDefaults.standard.set(name, forKey: "displayName")
+        UserDefaults.standard.set(username, forKey: "username")
         displayName = name
+        self.username = username
         isLoggedIn = true
         return true
     }
@@ -87,7 +91,9 @@ final class SessionStore: ObservableObject {
         Keychain.delete("access")
         Keychain.delete("refresh")
         UserDefaults.standard.removeObject(forKey: "displayName")
+        UserDefaults.standard.removeObject(forKey: "username")
         displayName = ""
+        username = ""
         isLoggedIn = false
     }
 }
