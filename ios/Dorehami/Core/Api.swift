@@ -137,8 +137,8 @@ enum Api {
         return first
     }
 
-    /// خروج و refresh با یک gate مشترک serialize می‌شوند تا یک refresh token
-    /// هم‌زمان مصرف و revoke نشود.
+    /// Logout uses the same single-flight refresh path as all authenticated requests.
+    /// The operation gate is released before joining refresh to preserve lock ordering.
     @discardableResult
     static func logout(_ store: SessionStore) async -> Bool {
         await SessionOperationGate.shared.acquire()
@@ -146,34 +146,52 @@ enum Api {
             await SessionOperationGate.shared.release()
             return false
         }
-        let result = await performLogoutWhileExclusive(store)
-        await SessionOperationGate.shared.release()
-        return result
-    }
 
-    private static func performLogoutWhileExclusive(_ store: SessionStore) async -> Bool {
         let first = await request("POST", "/auth/session/logout", nil, store.accessToken)
         if case .ok(let json) = first, json["status"] as? String == "logged_out" {
             await MainActor.run { store.clear() }
+            await SessionOperationGate.shared.release()
             return true
         }
+
+        let needsRefresh: Bool
         if case .fail(_, _, let status) = first, status == 401 {
-            // Refresh inside the same exclusive operation; calling refresh() here
-            // would deadlock by trying to acquire the gate a second time.
-            guard await performRefresh(store) else {
-                return !store.isLoggedIn
-            }
-            let retry = await request("POST", "/auth/session/logout", nil, store.accessToken)
-            if case .ok(let json) = retry, json["status"] as? String == "logged_out" {
-                await MainActor.run { store.clear() }
-                return true
-            }
-            if case .fail(_, _, let retryStatus) = retry, retryStatus == 401 {
-                await MainActor.run { store.clear() }
-                return true
-            }
+            needsRefresh = true
+        } else {
+            needsRefresh = false
+        }
+        await SessionOperationGate.shared.release()
+
+        guard needsRefresh else { return false }
+        guard await refresh(store) else {
+            // A definitive invalid/revoked refresh clears the local session;
+            // a temporary/network failure preserves it for a later retry.
+            return !store.isLoggedIn
+        }
+
+        await SessionOperationGate.shared.acquire()
+        guard !Task.isCancelled else {
+            await SessionOperationGate.shared.release()
             return false
         }
+        guard store.isLoggedIn else {
+            await SessionOperationGate.shared.release()
+            return true
+        }
+
+        let retry = await request("POST", "/auth/session/logout", nil, store.accessToken)
+        if case .ok(let json) = retry, json["status"] as? String == "logged_out" {
+            await MainActor.run { store.clear() }
+            await SessionOperationGate.shared.release()
+            return true
+        }
+        if case .fail(_, _, let retryStatus) = retry, retryStatus == 401 {
+            // The server no longer accepts this session; local credentials must not survive.
+            await MainActor.run { store.clear() }
+            await SessionOperationGate.shared.release()
+            return true
+        }
+        await SessionOperationGate.shared.release()
         return false
     }
 
