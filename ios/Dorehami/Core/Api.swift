@@ -252,6 +252,9 @@ enum Api {
         // Capture the token used for this request; reject a late response if logout
         // or another completed rotation has already changed the local session.
         let result = await post("/auth/session/refresh", body: ["refreshToken": refreshToken])
+        // Cancellation may race with a completed network response; never persist a
+        // rotated credential pair for a caller that has already cancelled.
+        guard !Task.isCancelled else { return false }
         guard case .ok(let json) = result,
               let access = json["accessToken"] as? String,
               let refresh = json["refreshToken"] as? String,
