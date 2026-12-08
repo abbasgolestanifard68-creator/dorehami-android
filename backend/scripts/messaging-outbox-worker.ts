@@ -119,15 +119,16 @@ async function main(): Promise<void> {
       for (const row of rows) {
         if (stopping) break;
         try {
-          const event = toRedisMessage(row);
-          const subscriberCount = await redis.publish(channel, JSON.stringify(event));
-          assertRedisDeliveryAccepted(subscriberCount);
-          await markPublished(pool, row);
-        } catch {
-          await markFailed(pool, row).catch(() => {
-            process.stderr.write("messaging outbox failure state update failed; lease will expire\n");
+          const result = await deliverOutboxRow(row, channel, {
+            publish: (targetChannel, message) => redis.publish(targetChannel, message),
+            markPublished: (claimedRow) => markPublished(pool, claimedRow),
+            markFailed: (claimedRow) => markFailed(pool, claimedRow),
           });
-          process.stderr.write("messaging outbox event failed; eventId=" + row.id + "\n");
+          if (result === "retry_scheduled") {
+            process.stderr.write("messaging outbox event scheduled for retry; eventId=" + row.id + "\\n");
+          }
+        } catch {
+          process.stderr.write("messaging outbox failure state update failed; lease will expire; eventId=" + row.id + "\\n");
         }
       }
       if (rows.length === 0) await new Promise((resolve) => setTimeout(resolve, pollMs));
