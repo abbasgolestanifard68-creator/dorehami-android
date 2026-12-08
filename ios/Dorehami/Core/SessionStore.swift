@@ -68,7 +68,10 @@ final class SessionStore: ObservableObject {
             Keychain.delete("refresh")
             defaults.set(true, forKey: "hasLaunched")
         }
-        isLoggedIn = Keychain.get("access") != nil && Keychain.get("refresh") != nil
+        let storedAccessToken = Keychain.get("access")
+        let storedRefreshToken = Keychain.get("refresh")
+        // رکوردهای خالی/قدیمی نباید برنامه را وارد وضعیت احراز هویت‌شده کنند.
+        isLoggedIn = storedAccessToken?.isEmpty == false && storedRefreshToken?.isEmpty == false
         displayName = defaults.string(forKey: "displayName") ?? ""
         username = defaults.string(forKey: "username") ?? ""
     }
