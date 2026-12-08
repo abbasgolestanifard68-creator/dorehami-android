@@ -193,7 +193,9 @@ struct LoginView: View {
                 )
                 await MainActor.run {
                     if case .ok(let registrationJSON) = registerResult,
-                       registrationJSON["status"] as? String == "registered" {
+                       DeviceCredentialEnrollmentPolicy.shouldMarkEnrolled(
+                           serverStatus: registrationJSON["status"] as? String
+                       ) {
                         manager.markEnrolled(true)
                         error = nil
                     } else {
