@@ -5,6 +5,29 @@ enum ApiResult {
     case fail(code: String, message: String, status: Int)
 }
 
+private actor RefreshGate {
+    static let shared = RefreshGate()
+    private var refreshing = false
+    private var waiters: [CheckedContinuation<Bool, Never>] = []
+
+    func joinOrLead() async -> Bool? {
+        if !refreshing {
+            refreshing = true
+            return nil
+        }
+        return await withCheckedContinuation { continuation in
+            waiters.append(continuation)
+        }
+    }
+
+    func finish(_ result: Bool) {
+        refreshing = false
+        let pending = waiters
+        waiters.removeAll()
+        pending.forEach { $0.resume(returning: result) }
+    }
+}
+
 enum Api {
     static func post(_ path: String, body: [String: Any], token: String? = nil) async -> ApiResult {
         await request("POST", path, body, token)
@@ -78,7 +101,19 @@ enum Api {
     }
 
     private static func refresh(_ store: SessionStore) async -> Bool {
-        guard let refreshToken = store.refreshToken else { return false }
+        if let sharedResult = await RefreshGate.shared.joinOrLead() {
+            return sharedResult
+        }
+        let result = await performRefresh(store)
+        await RefreshGate.shared.finish(result)
+        return result
+    }
+
+    private static func performRefresh(_ store: SessionStore) async -> Bool {
+        guard let refreshToken = store.refreshToken else {
+            await MainActor.run { store.clear() }
+            return false
+        }
         let result = await post("/auth/session/refresh", body: ["refreshToken": refreshToken])
         guard case .ok(let json) = result,
               let access = json["accessToken"] as? String,
