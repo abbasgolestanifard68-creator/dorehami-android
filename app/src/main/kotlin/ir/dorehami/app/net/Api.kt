@@ -105,15 +105,17 @@ object Api {
      * Definitive 401/403 clears the session; network and 5xx failures preserve it.
      */
     private suspend fun refresh(store: SessionStore): Boolean = refreshLock.withLock {
-        val rt = store.refreshToken ?: return false
-        val idempotencyKey = store.prepareRefreshReplayIdempotencyKey(rt) ?: return false
+        val rt = withContext(Dispatchers.IO) { store.refreshToken } ?: return false
+        val idempotencyKey = withContext(Dispatchers.IO) {
+            store.prepareRefreshReplayIdempotencyKey(rt)
+        } ?: return false
         val r = post(
             "/auth/session/refresh",
             JSONObject().put("refreshToken", rt),
             headers = mapOf("Idempotency-Key" to idempotencyKey)
         )
         if (r is ApiResult.Fail && (r.status == 401 || r.status == 403)) {
-            store.clear()
+            withContext(Dispatchers.IO) { store.clear() }
             store.sessionExpired.value = true
             return false
         }
@@ -122,9 +124,13 @@ object Api {
         val access = json.optString("accessToken")
         val refresh = json.optString("refreshToken")
         if (access.isBlank() || refresh.isBlank()) return false
-        val persisted = store.updateTokens(access, refresh, expectedRefreshToken = rt)
+        val persisted = withContext(Dispatchers.IO) {
+            store.updateTokens(access, refresh, expectedRefreshToken = rt)
+        }
         if (!persisted) return false
-        store.clearPendingRefreshReplay(expectedRefreshToken = rt)
+        withContext(Dispatchers.IO) {
+            store.clearPendingRefreshReplay(expectedRefreshToken = rt)
+        }
         true
     }
 }
