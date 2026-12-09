@@ -15,6 +15,28 @@ private actor GateConcurrencyProbe {
     }
 }
 
+private actor GateTestStartBarrier {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var waiting = false
+    private var opened = false
+
+    var isWaiting: Bool { waiting }
+
+    func pause() async {
+        guard !opened else { return }
+        waiting = true
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+        }
+    }
+
+    func open() {
+        opened = true
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
 final class SessionOperationGateTests: XCTestCase {
     func testOnlyOneSessionMutationCanRunAtATime() async {
         let gate = SessionOperationGate()
@@ -99,14 +121,78 @@ final class SessionOperationGateTests: XCTestCase {
 
     func testAlreadyCancelledCallerDoesNotAcquireGate() async {
         let gate = SessionOperationGate()
+        let barrier = GateTestStartBarrier()
         let task = Task {
-            await gate.acquire()
+            await barrier.pause()
+            return await gate.acquire()
         }
+
+        var reachedBarrier = false
+        for _ in 0..<100_000 {
+            if await barrier.isWaiting {
+                reachedBarrier = true
+                break
+            }
+            await Task.yield()
+        }
+        XCTAssertTrue(reachedBarrier)
+
+        // Cancellation is guaranteed to happen before acquire() is entered.
         task.cancel()
+        await barrier.open()
 
         let acquired = await task.value
         XCTAssertFalse(acquired)
         let remaining = await gate.pendingWaiterCount
         XCTAssertEqual(remaining, 0)
+    }
+
+    func testCancellationAfterHandoffReleasesGateForNextWaiter() async {
+        let gate = SessionOperationGate()
+        let initialAcquired = await gate.acquire()
+        XCTAssertTrue(initialAcquired)
+
+        let barrier = GateTestStartBarrier()
+        let waiter = Task {
+            let acquired = await gate.acquire()
+            guard acquired else { return false }
+            await barrier.pause()
+            if Task.isCancelled {
+                await gate.release()
+                return false
+            }
+            return true
+        }
+
+        var queued = false
+        for _ in 0..<100_000 {
+            if await gate.pendingWaiterCount == 1 {
+                queued = true
+                break
+            }
+            await Task.yield()
+        }
+        XCTAssertTrue(queued)
+
+        // release() hands ownership to the waiter, which pauses before accepting it.
+        await gate.release()
+        var reachedBarrier = false
+        for _ in 0..<100_000 {
+            if await barrier.isWaiting {
+                reachedBarrier = true
+                break
+            }
+            await Task.yield()
+        }
+        XCTAssertTrue(reachedBarrier)
+
+        waiter.cancel()
+        await barrier.open()
+        let waiterResult = await waiter.value
+        XCTAssertFalse(waiterResult)
+
+        let nextAcquired = await gate.acquire()
+        XCTAssertTrue(nextAcquired)
+        await gate.release()
     }
 }
