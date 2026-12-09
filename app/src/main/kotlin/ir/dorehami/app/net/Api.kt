@@ -24,17 +24,18 @@ object Api {
     private val refreshLock = Mutex()
     private val httpClient = OkHttpClient()
 
-    suspend fun post(path: String, body: JSONObject, token: String? = null): ApiResult = request("POST", path, body, token)
+    suspend fun post(path: String, body: JSONObject, token: String? = null, headers: Map<String, String> = emptyMap()): ApiResult = request("POST", path, body, token, headers)
 
     suspend fun get(path: String, token: String? = null): ApiResult = request("GET", path, null, token)
 
-    private suspend fun request(method: String, path: String, body: JSONObject?, token: String?): ApiResult = withContext(Dispatchers.IO) {
+    private suspend fun request(method: String, path: String, body: JSONObject?, token: String?, headers: Map<String, String> = emptyMap()): ApiResult = withContext(Dispatchers.IO) {
         try {
             val c = URL(Config.API_BASE + "/v1" + path).openConnection() as HttpURLConnection
             c.requestMethod = method
             c.connectTimeout = 15000
             c.readTimeout = 20000
             if (token != null) c.setRequestProperty("Authorization", "Bearer $token")
+            headers.forEach { (name, value) -> c.setRequestProperty(name, value) }
             if (body != null) {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -99,23 +100,39 @@ object Api {
         authed(store) { delete(path, it) }
 
     /**
-     * فرض: POST /v1/auth/refresh با {"refreshToken"} و پاسخی هم‌شکل ورود. باید با بک‌اند تأیید شود.
-     * اگر سرور refresh token را رد کند (401 یا 403)، نشست پاک می‌شود و کاربر به صفحهٔ ورود می‌رود.
-     * خطای شبکه نشست را پاک نمی‌کند.
+     * The pending key is durably stored before the request. Retries of the same
+     * refresh token reuse it so a lost post-commit response can be replayed safely.
+     * Definitive 401/403 clears the session; network and 5xx failures preserve it.
      */
     private suspend fun refresh(store: SessionStore): Boolean = refreshLock.withLock {
-        val rt = store.refreshToken ?: return false
-        val r = post("/auth/session/refresh", JSONObject().put("refreshToken", rt))
+        val rt = withContext(Dispatchers.IO) { store.refreshToken } ?: return false
+        val idempotencyKey = withContext(Dispatchers.IO) {
+            store.prepareRefreshReplayIdempotencyKey(rt)
+        } ?: return false
+        val r = post(
+            "/auth/session/refresh",
+            JSONObject().put("refreshToken", rt),
+            headers = mapOf("Idempotency-Key" to idempotencyKey)
+        )
         if (r is ApiResult.Fail && (r.status == 401 || r.status == 403)) {
-            store.clear()
-            store.sessionExpired.value = true
+            val cleared = withContext(Dispatchers.IO) {
+                store.clearIfRefreshTokenMatches(expectedRefreshToken = rt)
+            }
+            if (cleared) store.sessionExpired.value = true
             return false
         }
         val json = (r as? ApiResult.Ok)?.json ?: return false
+        if (json.optString("status") != "authenticated") return false
         val access = json.optString("accessToken")
         val refresh = json.optString("refreshToken")
         if (access.isBlank() || refresh.isBlank()) return false
-        store.updateTokens(access, refresh)
+        val persisted = withContext(Dispatchers.IO) {
+            store.updateTokens(access, refresh, expectedRefreshToken = rt)
+        }
+        if (!persisted) return false
+        withContext(Dispatchers.IO) {
+            store.clearPendingRefreshReplay(expectedRefreshToken = rt)
+        }
         true
     }
 }
