@@ -104,6 +104,7 @@ class SessionStore(context: Context) {
         if (RefreshReplayRequestPolicy.shouldClear(pending, expectedRefreshToken)) {
             p.edit().remove("refresh_pending").commit()
         }
+        Unit
     }
 
     fun updateTokens(access: String, refresh: String, expectedRefreshToken: String): Boolean = synchronized(refreshReplayLock) {
