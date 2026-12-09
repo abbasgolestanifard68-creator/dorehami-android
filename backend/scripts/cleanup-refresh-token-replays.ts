@@ -41,13 +41,13 @@ async function main(): Promise<void> {
       deleted: result.rowCount ?? 0,
       batchSize,
       moreMayRemain: (result.rowCount ?? 0) === batchSize,
-    }) + "\\n");
+    }) + "\n");
   } finally {
     await pool.end();
   }
 }
 
 main().catch((error: unknown) => {
-  process.stderr.write((error instanceof Error ? error.message : "Refresh replay cleanup failed") + "\\n");
+  process.stderr.write((error instanceof Error ? error.message : "Refresh replay cleanup failed") + "\n");
   process.exitCode = 1;
 });
