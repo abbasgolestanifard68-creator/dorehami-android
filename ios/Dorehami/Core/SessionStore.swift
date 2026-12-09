@@ -258,6 +258,17 @@ final class SessionStore: ObservableObject {
         return true
     }
 
+    /// Clear only the session that produced a definitive refresh failure; a newer login wins.
+    @discardableResult
+    func clear(ifRefreshTokenMatches expectedRefreshToken: String) -> Bool {
+        guard RefreshTokenRotationPolicy.canApply(
+            expectedRefreshToken: expectedRefreshToken,
+            currentRefreshToken: refreshToken
+        ) else { return false }
+        clear()
+        return true
+    }
+
     func clear() {
         Keychain.delete("access")
         Keychain.delete("refresh")
