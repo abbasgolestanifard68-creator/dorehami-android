@@ -23,7 +23,8 @@ final class SessionOperationGateTests: XCTestCase {
         await withTaskGroup(of: Void.self) { group in
             for _ in 0..<20 {
                 group.addTask {
-                    await gate.acquire()
+                    let acquired = await gate.acquire()
+                    guard acquired else { return }
                     await probe.enter()
                     try? await Task.sleep(nanoseconds: 2_000_000)
                     await probe.leave()
@@ -38,10 +39,12 @@ final class SessionOperationGateTests: XCTestCase {
 
     func testWaitingOperationsAreReleasedAfterCurrentOperationFinishes() async {
         let gate = SessionOperationGate()
-        await gate.acquire()
+        let initialAcquired = await gate.acquire()
+        XCTAssertTrue(initialAcquired)
 
         let waiter = Task {
-            await gate.acquire()
+            let acquired = await gate.acquire()
+            guard acquired else { return false }
             await gate.release()
             return true
         }
