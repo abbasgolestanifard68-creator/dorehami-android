@@ -115,8 +115,10 @@ object Api {
             headers = mapOf("Idempotency-Key" to idempotencyKey)
         )
         if (r is ApiResult.Fail && (r.status == 401 || r.status == 403)) {
-            withContext(Dispatchers.IO) { store.clear() }
-            store.sessionExpired.value = true
+            val cleared = withContext(Dispatchers.IO) {
+                store.clearIfRefreshTokenMatches(expectedRefreshToken = rt)
+            }
+            if (cleared) store.sessionExpired.value = true
             return false
         }
         val json = (r as? ApiResult.Ok)?.json ?: return false
