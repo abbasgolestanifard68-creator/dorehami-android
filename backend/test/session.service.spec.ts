@@ -297,3 +297,26 @@ test("expired refresh replay window does not replay credentials", { skip: !sessi
     assert.equal(state.rows[0].revoke_reason, "refresh_reuse");
   });
 });
+
+
+test("corrupt replay ciphertext fails closed without revoking the live session", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const created = await sessions!.create(userId, "installation-replay-corrupt");
+    assert.equal(created.status, "created");
+    if (created.status !== "created") return;
+    const key = randomBytes(32).toString("base64url");
+    const first = await sessions!.refresh(created.refreshToken, null, null, key);
+    assert.equal(first.status, "rotated");
+    await pool!.query(
+      "UPDATE refresh_token_replays SET ciphertext = decode('00', 'hex') WHERE session_id = $1",
+      [created.sessionId],
+    );
+    const replay = await sessions!.refresh(created.refreshToken, null, null, key);
+    assert.equal(replay.status, "refresh_replay_unavailable");
+    const state = await pool!.query("SELECT revoked_at, revoke_reason FROM sessions WHERE id = $1", [created.sessionId]);
+    assert.equal(state.rows[0].revoked_at, null);
+    assert.equal(state.rows[0].revoke_reason, null);
+    const activeTokens = await pool!.query("SELECT count(*)::int AS count FROM refresh_tokens WHERE session_id = $1 AND revoked_at IS NULL", [created.sessionId]);
+    assert.equal(activeTokens.rows[0].count, 1);
+  });
+});
