@@ -40,6 +40,13 @@ class RefreshReplayRequestPolicyTest {
     }
 
     @Test
+    fun staleRefreshFailureCannotClearANewerSession() {
+        assertFalse(RefreshReplayRequestPolicy.shouldClearSession("new-login-token", "old-refresh-token"))
+        assertTrue(RefreshReplayRequestPolicy.shouldClearSession("old-refresh-token", "old-refresh-token"))
+        assertFalse(RefreshReplayRequestPolicy.shouldClearSession(null, "old-refresh-token"))
+    }
+
+    @Test
     fun pendingKeyIsClearedOnlyForItsOriginalRefreshToken() {
         val pending = PendingRefreshReplayRequest("old-token", "a".repeat(43))
         assertTrue(RefreshReplayRequestPolicy.shouldClear(pending, "old-token"))
