@@ -47,3 +47,10 @@
 
 - **SessionOperationGate / cancellation:** صف انحصاری Refresh/Logout اکنون waiterهای لغوشده را با UUID حذف می‌کند و continuation آن‌ها را دقیقاً یک‌بار با `false` resume می‌کند. در صورت واگذاری نوبت هم‌زمان با cancellation، caller پس از بازگشت `acquire()` وضعیت Task را بررسی و قفل را آزاد می‌کند. مسیرهای logout و refresh نیز نتیجهٔ acquire را بررسی می‌کنند؛ اگر رهبر Refresh پیش از گرفتن gate لغو شود، `RefreshGate.finish(false)` اجرا می‌شود تا followerها معطل نمانند.
 - آزمون‌های XCTest برای لغو waiter صف‌شده و caller از قبل لغوشده اضافه شدند. harness مستقل Swift 6.2.1/Linux با `-strict-concurrency=complete` و warnings-as-errors برای handoff، حذف waiter و pre-cancel PASS شد. XCTest واقعی و Xcode build هنوز اجرا نشده‌اند.
+
+## قطعی‌سازی آزمون‌های لغو صف نشست — ۹ دسامبر ۲۰۲۶
+
+- آزمون‌های «caller از قبل لغوشده» در `SessionOperationGateTests` و `RefreshGateTests` اکنون با barrier کنترل‌شده اجرا می‌شوند؛ ابتدا ثابت می‌شود Task پشت barrier متوقف شده، سپس لغو و بعد barrier باز می‌شود. بنابراین نتیجه به سرعت زمان‌بندی scheduler وابسته نیست.
+- آزمون جدید `testCancellationAfterHandoffReleasesGateForNextWaiter` مسیر لغو پس از واگذاری قفل را بررسی می‌کند؛ caller باید قفل واگذارشده را آزاد کند تا درخواست بعدی بتواند وارد شود.
+- harness مستقل Linux با Swift 6.2.1 و گزینه‌های `-strict-concurrency=complete` و `-warnings-as-errors` روی منطق Gateها PASS شد: پیش‌لغو، لغو در صف، لغو بعد از handoff، لغو followerهای Refresh و handoff FIFO میان ۲۰ انتظارکننده.
+- این harness مستقل، XCTest واقعی پروژه یا Xcode Build نیست. Simulator، Keychain واقعی، URLSession روی iOS و XCTest کامل هنوز روی macOS اجرا نشده‌اند.
