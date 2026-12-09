@@ -62,3 +62,9 @@ Workflow در .github/workflows/ios.yml آماده است و فقط با workflo
 - انتظارکنندگان تمدید نشست در `RefreshGate` با لغو Task از صف خارج می‌شوند؛ لغو در رقابت با ثبت continuation نیز کنترل می‌شود.
 - پاسخ refresh پس از لغو Task اجازهٔ ذخیرهٔ توکن جدید ندارد و درخواست دارای 401 پس از لغو، دوباره ارسال نمی‌شود.
 - آزمون‌های XCTest مربوط به waiter لغوشده اضافه شده‌اند. فقط harness مستقل Swift 6.2.1/Linux اجرا شده است؛ اجرای XCTest واقعی، Xcode و Simulator همچنان به macOS نیاز دارد.
+
+## لغو امن انتظار در عملیات نشست
+
+- `SessionOperationGate` اکنون انتظارکننده‌های لغوشده را با شناسهٔ مستقل از صف حذف می‌کند و نتیجهٔ `false` می‌دهد؛ handoff قفل به انتظارکنندهٔ بعدی همچنان FIFO است.
+- مسیرهای Refresh و Logout نتیجهٔ `acquire()` را بررسی می‌کنند تا Task لغوشده عملیات شبکه را آغاز نکند و RefreshGate نیز در صورت لغو رهبر آزاد شود.
+- دو XCTest برای حذف waiter لغوشده و رد caller از قبل لغوشده اضافه شده‌اند. harness مستقل Swift 6.2.1/Linux با strict concurrency برای این رفتار PASS شده است؛ XCTest/Xcode واقعی هنوز اجرا نشده است.
