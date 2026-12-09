@@ -68,3 +68,10 @@ Workflow در .github/workflows/ios.yml آماده است و فقط با workflo
 - `SessionOperationGate` اکنون انتظارکننده‌های لغوشده را با شناسهٔ مستقل از صف حذف می‌کند و نتیجهٔ `false` می‌دهد؛ handoff قفل به انتظارکنندهٔ بعدی همچنان FIFO است.
 - مسیرهای Refresh و Logout نتیجهٔ `acquire()` را بررسی می‌کنند تا Task لغوشده عملیات شبکه را آغاز نکند و RefreshGate نیز در صورت لغو رهبر آزاد شود.
 - دو XCTest برای حذف waiter لغوشده و رد caller از قبل لغوشده اضافه شده‌اند. harness مستقل Swift 6.2.1/Linux با strict concurrency برای این رفتار PASS شده است؛ XCTest/Xcode واقعی هنوز اجرا نشده است.
+
+## قطعی‌سازی آزمون‌های لغو صف نشست — ۹ دسامبر ۲۰۲۶
+
+- آزمون‌های «caller از قبل لغوشده» در `SessionOperationGateTests` و `RefreshGateTests` اکنون با barrier کنترل‌شده اجرا می‌شوند؛ ابتدا ثابت می‌شود Task پشت barrier متوقف شده، سپس لغو و بعد barrier باز می‌شود. بنابراین نتیجه به سرعت زمان‌بندی scheduler وابسته نیست.
+- آزمون جدید `testCancellationAfterHandoffReleasesGateForNextWaiter` مسیر لغو پس از واگذاری قفل را بررسی می‌کند؛ caller باید قفل واگذارشده را آزاد کند تا درخواست بعدی بتواند وارد شود.
+- harness مستقل Linux با Swift 6.2.1 و گزینه‌های `-strict-concurrency=complete` و `-warnings-as-errors` روی منطق Gateها PASS شد: پیش‌لغو، لغو در صف، لغو بعد از handoff، لغو followerهای Refresh و handoff FIFO میان ۲۰ انتظارکننده.
+- این harness مستقل، XCTest واقعی پروژه یا Xcode Build نیست. Simulator، Keychain واقعی، URLSession روی iOS و XCTest کامل هنوز روی macOS اجرا نشده‌اند.
