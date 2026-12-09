@@ -47,6 +47,7 @@ class SessionStore(context: Context) {
     fun save(access: String, refresh: String, name: String, username: String) {
         accessToken = access
         refreshToken = refresh
+        p.edit().remove("refresh_pending").commit()
         displayName = name
         accountUsername = username.trim().lowercase()
     }
