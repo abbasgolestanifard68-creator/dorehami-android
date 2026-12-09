@@ -77,3 +77,10 @@ Workflow در .github/workflows/ios.yml آماده است و فقط با workflo
 - این harness مستقل، XCTest واقعی پروژه یا Xcode Build نیست. Simulator، Keychain واقعی، URLSession روی iOS و XCTest کامل هنوز روی macOS اجرا نشده‌اند.
 
 - **FIFO regression test:** `testFIFOHandoffPreservesConfirmedEnqueueOrder` اکنون ۲۰ waiter را یکی‌یکی ثبت می‌کند و قبل از ثبت بعدی، حضور قبلی را در صف تأیید می‌کند؛ بنابراین مقایسهٔ ترتیب واقعی با `0..<20` به زمان‌بندی هم‌زمان Taskها وابسته نیست. harness مستقل نیز با همین ترتیب enqueue مجدداً اجرا و PASS شد.
+
+## تطبیق قرارداد نشست iOS با Backend — ۹ دسامبر ۲۰۲۶
+
+- بازبینی `backend/src/modules/auth/auth.service.ts` و `auth.controller.ts` روی `main` تأیید کرد که SessionService نتیجهٔ داخلی `rotated` را AuthService به پاسخ عمومی `status: authenticated` همراه هر دو token تبدیل می‌کند؛ پاسخ Refresh با سیاست `AuthResponsePolicy` در iOS منطبق است.
+- Logout موفق در کنترلر Backend پاسخ `status: logged_out` می‌دهد؛ نشست نامعتبر با `401 UNAUTHENTICATED` رد می‌شود. شروط موفقیت و مسیر retry پس از 401 در iOS با این قرارداد هم‌خوانی دارند.
+- **شکاف باز:** کنترلر Refresh فقط `refreshToken` را از body می‌خواند و `Idempotency-Key` نمی‌پذیرد؛ پاسخ replay رمز‌شده/ذخیره‌شده نیز هنوز در Backend وجود ندارد. اگر سرور توکن را rotate کند اما پاسخ به کلاینت نرسد، کلاینت نمی‌تواند با اطمینان تشخیص دهد که refresh قبلی اجرا شده است؛ ارسال مجدد توکن قبلی ممکن است reuse تشخیص داده و کل family را revoke کند.
+- تا تکمیل و آزمون پروتکل replay در Backend و Staging، retry خودکارِ خود درخواست Refresh یا ادعای بازیابی امن از timeout مبهم اضافه/فعال نمی‌شود. وضعیت فعلی را نباید production-ready تلقی کرد.
