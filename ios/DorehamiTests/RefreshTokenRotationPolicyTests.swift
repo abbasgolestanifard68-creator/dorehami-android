@@ -26,6 +26,21 @@ final class RefreshTokenRotationPolicyTests: XCTestCase {
         )
     }
 
+    func testStaleRefreshFailureCannotClearNewerSession() {
+        XCTAssertFalse(
+            RefreshTokenRotationPolicy.canApply(
+                expectedRefreshToken: "old-refresh-token",
+                currentRefreshToken: "new-login-token"
+            )
+        )
+        XCTAssertTrue(
+            RefreshTokenRotationPolicy.canApply(
+                expectedRefreshToken: "old-refresh-token",
+                currentRefreshToken: "old-refresh-token"
+            )
+        )
+    }
+
     func testEmptyExpectedTokenIsNeverAccepted() {
         XCTAssertFalse(
             RefreshTokenRotationPolicy.canApply(
