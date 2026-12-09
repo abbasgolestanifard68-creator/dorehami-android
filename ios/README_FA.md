@@ -84,3 +84,12 @@ Workflow در .github/workflows/ios.yml آماده است و فقط با workflo
 - Logout موفق در کنترلر Backend پاسخ `status: logged_out` می‌دهد؛ نشست نامعتبر با `401 UNAUTHENTICATED` رد می‌شود. شروط موفقیت و مسیر retry پس از 401 در iOS با این قرارداد هم‌خوانی دارند.
 - **شکاف باز:** کنترلر Refresh فقط `refreshToken` را از body می‌خواند و `Idempotency-Key` نمی‌پذیرد؛ پاسخ replay رمز‌شده/ذخیره‌شده نیز هنوز در Backend وجود ندارد. اگر سرور توکن را rotate کند اما پاسخ به کلاینت نرسد، کلاینت نمی‌تواند با اطمینان تشخیص دهد که refresh قبلی اجرا شده است؛ ارسال مجدد توکن قبلی ممکن است reuse تشخیص داده و کل family را revoke کند.
 - تا تکمیل و آزمون پروتکل replay در Backend و Staging، retry خودکارِ خود درخواست Refresh یا ادعای بازیابی امن از timeout مبهم اضافه/فعال نمی‌شود. وضعیت فعلی را نباید production-ready تلقی کرد.
+
+## بازیابی امن پاسخ Refresh — ۹ دسامبر ۲۰۲۶
+
+- کلاینت iOS اکنون پیش از درخواست Refresh، جفت `refreshToken + idempotencyKey` را در یک Keychain item واحد با سطح دسترسی `WhenUnlockedThisDeviceOnly` ذخیره می‌کند. کلید ۳۲ بایت تصادفی با base64url ساخته می‌شود.
+- retry برای همان refresh token از همان Idempotency-Key استفاده می‌کند؛ کلید pending فقط پس از ذخیره و readback موفق جفت توکن جدید پاک می‌شود. Logout و پاک‌سازی نشست نیز کلید pending را حذف می‌کنند.
+- اگر pending item قابل decode نباشد، کلاینت کلید جدید تولید نمی‌کند؛ این مسیر fail-closed است تا retry اشتباه موجب reuse detection نشود.
+- درخواست `POST /v1/auth/session/refresh` هدر `Idempotency-Key` را می‌فرستد. خطاهای شبکه/408/429/5xx از جمله `REFRESH_REPLAY_UNAVAILABLE` نشست محلی را حفظ می‌کنند و pending key باقی می‌ماند.
+- آزمون‌های policy برای reuse همان کلید، ایجاد کلید جدید پس از تغییر توکن، کلید malformed و پاک‌سازی محدود به توکن اصلی اضافه شدند. XCTest واقعی و Keychain روی دستگاه هنوز به macOS نیاز دارد.
+- Backend replay implementation در PR #71 مستقل و Draft است؛ تا ادغام و اعمال migration در محیط Staging، این دو PR را نباید Production-ready دانست. API base iOS همچنان خالی است.
