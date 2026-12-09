@@ -37,6 +37,14 @@ private actor GateTestStartBarrier {
     }
 }
 
+private actor GateFIFORecorder {
+    private(set) var order: [Int] = []
+
+    func append(_ value: Int) {
+        order.append(value)
+    }
+}
+
 final class SessionOperationGateTests: XCTestCase {
     func testOnlyOneSessionMutationCanRunAtATime() async {
         let gate = SessionOperationGate()
@@ -194,5 +202,43 @@ final class SessionOperationGateTests: XCTestCase {
         let nextAcquired = await gate.acquire()
         XCTAssertTrue(nextAcquired)
         await gate.release()
+    }
+
+    func testFIFOHandoffPreservesConfirmedEnqueueOrder() async {
+        let gate = SessionOperationGate()
+        let initialAcquired = await gate.acquire()
+        XCTAssertTrue(initialAcquired)
+        let recorder = GateFIFORecorder()
+        var tasks: [Task<Void, Never>] = []
+
+        // Wait for each caller to be enqueued before creating the next one.
+        // This makes the expected FIFO order independent of scheduler timing.
+        for index in 0..<20 {
+            let waiter = Task {
+                let acquired = await gate.acquire()
+                guard acquired else { return }
+                await recorder.append(index)
+                await gate.release()
+            }
+            tasks.append(waiter)
+
+            var enqueued = false
+            for _ in 0..<100_000 {
+                if await gate.pendingWaiterCount == index + 1 {
+                    enqueued = true
+                    break
+                }
+                await Task.yield()
+            }
+            XCTAssertTrue(enqueued, "Waiter \(index) should enter the FIFO queue.")
+        }
+
+        await gate.release()
+        for task in tasks {
+            await task.value
+        }
+
+        let observedOrder = await recorder.order
+        XCTAssertEqual(observedOrder, Array(0..<20))
     }
 }
