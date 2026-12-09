@@ -3,7 +3,7 @@ import {
   Post, Req, ServiceUnavailableException, UnauthorizedException, UseGuards, ValidationPipe,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
 import { RequestOtpDto } from "./dto/request-otp.dto";
@@ -222,6 +222,7 @@ export class AuthController {
   @Post("session/refresh")
   @Throttle({ default: { limit: 10, ttl: 60_000 }, identity: { limit: 30, ttl: 10 * 60_000 } })
   @ApiOperation({ summary: "Rotate a refresh token and issue a new access token" })
+  @ApiHeader({ name: "Idempotency-Key", required: false, description: "43–128 character high-entropy base64url key, reused only for retries of this exact refresh request." })
   async refresh(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: RefreshSessionDto })) body: RefreshSessionDto,
     @Req() request: Request,
