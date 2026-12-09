@@ -308,7 +308,7 @@ enum Api {
                 // قطعی نبودن پاسخ، دلیل کافی برای حذف اعتبارنامه‌های محلی نیست.
                 return false
             }
-            await MainActor.run { store.clear() }
+            await MainActor.run { _ = store.clear(ifRefreshTokenMatches: refreshToken) }
             return false
         }
         let didPersist = await MainActor.run {
