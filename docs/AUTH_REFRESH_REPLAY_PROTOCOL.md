@@ -37,14 +37,19 @@ The response is encrypted with AES-256-GCM. The encryption key is derived with H
 
 The existing order remains user row → refresh-token row → session row → replay row. User-row serialization makes concurrent duplicates with the same key converge on one stored response. Replay lookup occurs only after confirming the session has not been revoked or expired.
 
+## Expired-record maintenance
+
+The replay window is five minutes, but expired ciphertext rows must be deleted so the table does not grow indefinitely. The backend provides a bounded cleanup command: `npm run cleanup:refresh-replays` from the `backend` directory. It requires the same `DATABASE_URL` and `DATABASE_SSL` settings as migrations, deletes at most `REFRESH_REPLAY_CLEANUP_BATCH_SIZE` rows per invocation (default 5,000; maximum 20,000), and uses `FOR UPDATE SKIP LOCKED` so concurrent cleanup invocations do not contend for the same rows. Run it from an external scheduler approximately every 10–15 minutes; repeated invocations drain any backlog in bounded batches. The application does not start this task automatically, and no scheduler or live database is configured by this PR.
+
 ## Rollout requirements
 
 1. Apply migration `006_refresh_token_replays.sql` before enabling clients that send the header.
 2. Keep old clients compatible; they continue to use one-shot rotation.
 3. Update iOS and Android clients to persist a pending key before network I/O, retry only with the same key, and clear it only after the new token pair is durably stored.
 4. Test process termination between server commit and local Keychain write on real devices.
-5. Do not claim production readiness until real staging tests cover response loss, duplicate requests, logout races, expiry, and Keychain persistence.
+5. Schedule the bounded expired-record cleanup task before production rollout and monitor its deleted-row count/backlog.
+6. Do not claim production readiness until real staging tests cover response loss, duplicate requests, logout races, expiry, and Keychain persistence.
 
 ## Current scope
 
-This PR implements the Backend protocol and database storage only. It does not update iOS/Android clients, run a staging migration, or deploy anything.
+This PR implements the Backend protocol, database storage, and an externally scheduled bounded cleanup command. The iOS and Android client integrations are tracked separately in PRs #68 and #72. No staging migration, scheduler, or deployment is activated by this PR.
