@@ -1,0 +1,33 @@
+# قالب ورک‌فلوی CI مخصوص iOS (رانر macOS). باید دستی در مسیر .github/workflows/ios.yml قرار بگیرد.
+# توجه: رانر macOS در مخازن Private دقیقه‌های بیشتری (ضریب حدود ۱۰) از سهمیه رایگان مصرف می‌کند؛ فقط با تغییر فایل‌های ios/ اجرا می‌شود.
+name: iOS
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Build and test on simulator (unsigned)
+        working-directory: ios
+        run: >
+          xcodebuild test
+          -project Dorehami.xcodeproj
+          -scheme Dorehami
+          -destination 'platform=iOS Simulator,name=iPhone 15'
+          CODE_SIGNING_ALLOWED=NO
