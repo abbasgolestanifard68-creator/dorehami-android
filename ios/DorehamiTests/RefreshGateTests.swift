@@ -1,6 +1,28 @@
 import XCTest
 @testable import Dorehami
 
+private actor GateTestStartBarrier {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var waiting = false
+    private var opened = false
+
+    var isWaiting: Bool { waiting }
+
+    func pause() async {
+        guard !opened else { return }
+        waiting = true
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+        }
+    }
+
+    func open() {
+        opened = true
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
 final class RefreshGateTests: XCTestCase {
     func testConcurrentCallersShareSuccessfulRefreshResult() async {
         let gate = RefreshGate()
@@ -136,10 +158,25 @@ final class RefreshGateTests: XCTestCase {
 
     func testAlreadyCancelledCallerDoesNotBecomeRefreshLeader() async {
         let gate = RefreshGate()
+        let barrier = GateTestStartBarrier()
         let task = Task {
-            await gate.joinOrLead()
+            await barrier.pause()
+            return await gate.joinOrLead()
         }
+
+        var reachedBarrier = false
+        for _ in 0..<100_000 {
+            if await barrier.isWaiting {
+                reachedBarrier = true
+                break
+            }
+            await Task.yield()
+        }
+        XCTAssertTrue(reachedBarrier)
+
+        // Cancellation is guaranteed to happen before joinOrLead() is entered.
         task.cancel()
+        await barrier.open()
 
         let result = await task.value
         XCTAssertEqual(result, false)
