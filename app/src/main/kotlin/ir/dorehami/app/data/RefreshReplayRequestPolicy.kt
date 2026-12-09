@@ -26,4 +26,9 @@ object RefreshReplayRequestPolicy {
         pending: PendingRefreshReplayRequest?,
         expectedRefreshToken: String
     ): Boolean = pending?.refreshToken == expectedRefreshToken
+
+    fun shouldClearSession(
+        currentRefreshToken: String?,
+        expectedRefreshToken: String
+    ): Boolean = currentRefreshToken != null && currentRefreshToken == expectedRefreshToken
 }
