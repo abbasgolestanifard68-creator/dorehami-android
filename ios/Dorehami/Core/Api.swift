@@ -59,17 +59,42 @@ actor RefreshGate {
 /// Serializes refresh and logout so both cannot consume/revoke the same refresh token concurrently.
 actor SessionOperationGate {
     static let shared = SessionOperationGate()
-    private var occupied = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
 
-    func acquire() async {
+    private struct Waiter {
+        let id: UUID
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+
+    private var occupied = false
+    private var waiters: [Waiter] = []
+
+    /// Returns false when the caller is cancelled before it receives the gate.
+    func acquire() async -> Bool {
+        guard !Task.isCancelled else { return false }
         if !occupied {
             occupied = true
-            return
+            return true
         }
-        await withCheckedContinuation { continuation in
-            waiters.append(continuation)
+
+        let waiterID = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                // Cancellation can race with continuation registration.
+                if Task.isCancelled {
+                    continuation.resume(returning: false)
+                } else {
+                    waiters.append(Waiter(id: waiterID, continuation: continuation))
+                }
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(waiterID) }
         }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        let waiter = waiters.remove(at: index)
+        waiter.continuation.resume(returning: false)
     }
 
     func release() {
@@ -77,7 +102,7 @@ actor SessionOperationGate {
             occupied = false
         } else {
             let next = waiters.removeFirst()
-            next.resume()
+            next.continuation.resume(returning: true)
         }
     }
 
@@ -171,7 +196,7 @@ enum Api {
     /// The operation gate is released before joining refresh to preserve lock ordering.
     @discardableResult
     static func logout(_ store: SessionStore) async -> Bool {
-        await SessionOperationGate.shared.acquire()
+        guard await SessionOperationGate.shared.acquire() else { return false }
         guard !Task.isCancelled else {
             await SessionOperationGate.shared.release()
             return false
@@ -199,7 +224,7 @@ enum Api {
             return !store.isLoggedIn
         }
 
-        await SessionOperationGate.shared.acquire()
+        guard await SessionOperationGate.shared.acquire() else { return false }
         guard !Task.isCancelled else {
             await SessionOperationGate.shared.release()
             return false
@@ -229,7 +254,10 @@ enum Api {
         if let sharedResult = await RefreshGate.shared.joinOrLead() {
             return Task.isCancelled ? false : sharedResult
         }
-        await SessionOperationGate.shared.acquire()
+        guard await SessionOperationGate.shared.acquire() else {
+            await RefreshGate.shared.finish(false)
+            return false
+        }
         guard !Task.isCancelled else {
             await SessionOperationGate.shared.release()
             await RefreshGate.shared.finish(false)
