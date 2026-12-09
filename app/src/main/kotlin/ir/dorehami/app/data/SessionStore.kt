@@ -127,12 +127,21 @@ class SessionStore(context: Context) {
         null
     }
 
+    /** Clear only the session that produced this refresh response; never erase a newer login. */
+    fun clearIfRefreshTokenMatches(expectedRefreshToken: String): Boolean = synchronized(refreshReplayLock) {
+        if (!RefreshReplayRequestPolicy.shouldClearSession(refreshToken, expectedRefreshToken)) return@synchronized false
+        clearLocked()
+        true
+    }
+
     /** Credentials are cleared on logout while installation identity remains stable for device binding. */
     fun clear() {
-        synchronized(refreshReplayLock) {
-            p.edit().remove("at2").remove("rt2").remove("refresh_pending")
-                .remove("name").remove("account_username").remove("at").remove("rt").commit()
-            sessionExpired.value = false
-        }
+        synchronized(refreshReplayLock) { clearLocked() }
+    }
+
+    private fun clearLocked() {
+        p.edit().remove("at2").remove("rt2").remove("refresh_pending")
+            .remove("name").remove("account_username").remove("at").remove("rt").commit()
+        sessionExpired.value = false
     }
 }
