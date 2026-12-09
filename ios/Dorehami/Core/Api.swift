@@ -124,8 +124,8 @@ enum RefreshTokenRotationPolicy {
 }
 
 enum Api {
-    static func post(_ path: String, body: [String: Any], token: String? = nil) async -> ApiResult {
-        await request("POST", path, body, token)
+    static func post(_ path: String, body: [String: Any], token: String? = nil, headers: [String: String] = [:]) async -> ApiResult {
+        await request("POST", path, body, token, headers: headers)
     }
 
     static func get(_ path: String, token: String? = nil) async -> ApiResult {
@@ -143,6 +143,9 @@ enum Api {
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         if let token = token {
             req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        }
+        for (name, value) in headers {
+            req.setValue(value, forHTTPHeaderField: name)
         }
         if let body = body {
             req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
