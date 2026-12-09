@@ -286,3 +286,41 @@ test("device login challenge issuance is capped per account across installations
     }), { status: "invalid_proof" });
   });
 });
+
+
+test("registration challenge issued during logout cannot be used after logout commits", { skip: !credentials || !sessions }, async () => {
+  await withUser(async (userId) => {
+    const installationId = "installation-registration-logout-race";
+    const session = await sessions!.create(userId, installationId);
+    assert.equal(session.status, "created");
+    if (session.status !== "created") return;
+
+    const { publicKey, privateKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const [issued, logoutResult] = await Promise.all([
+      credentials!.createRegistrationChallenge(userId, session.sessionId, installationId),
+      sessions!.logout(userId, session.sessionId),
+    ]);
+
+    assert.deepEqual(logoutResult, { revoked: true });
+    if (issued) {
+      const signature = sign("sha256", Buffer.from(issued.challenge, "base64url"), privateKey);
+      const result = await credentials!.register(userId, session.sessionId, {
+        challengeId: issued.challengeId,
+        challenge: issued.challenge,
+        publicKeyBase64: publicKey.export({ type: "spki", format: "der" }).toString("base64"),
+        signatureBase64: signature.toString("base64"),
+      });
+      assert.deepEqual(result, { status: "invalid_proof" });
+    }
+
+    const storedCredentials = await pool!.query(
+      "SELECT count(*)::int AS count FROM user_device_credentials WHERE user_id = $1 AND installation_id = $2",
+      [userId, installationId],
+    );
+    assert.equal(storedCredentials.rows[0].count, 0);
+    assert.equal(
+      await credentials!.createRegistrationChallenge(userId, session.sessionId, installationId),
+      null,
+    );
+  });
+});
