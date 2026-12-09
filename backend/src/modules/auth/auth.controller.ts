@@ -1,9 +1,9 @@
 import {
-  Body, ConflictException, Controller, ForbiddenException, HttpException, HttpStatus, Inject,
-  Post, Req, UnauthorizedException, UseGuards, ValidationPipe,
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, HttpException, HttpStatus, Inject,
+  Post, Req, ServiceUnavailableException, UnauthorizedException, UseGuards, ValidationPipe,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
 import { RequestOtpDto } from "./dto/request-otp.dto";
@@ -19,6 +19,7 @@ import { RegisterDeviceCredentialDto } from "./dto/register-device-credential.dt
 import { DeviceLoginChallengeDto } from "./dto/device-login-challenge.dto";
 import { VerifyDeviceLoginDto } from "./dto/verify-device-login.dto";
 import { AccountRateLimitGuard, AccountThrottle } from "../../common/security/account-rate-limit.guard";
+import { isValidRefreshIdempotencyKey } from "./refresh-replay-crypto";
 
 @ApiTags("Authentication")
 @Controller("auth")
@@ -221,15 +222,29 @@ export class AuthController {
   @Post("session/refresh")
   @Throttle({ default: { limit: 10, ttl: 60_000 }, identity: { limit: 30, ttl: 10 * 60_000 } })
   @ApiOperation({ summary: "Rotate a refresh token and issue a new access token" })
+  @ApiHeader({ name: "Idempotency-Key", required: false, description: "43–128 character high-entropy base64url key, reused only for retries of this exact refresh request." })
   async refresh(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: RefreshSessionDto })) body: RefreshSessionDto,
     @Req() request: Request,
   ) {
+    const rawIdempotencyKey = request.get("idempotency-key");
+    if (rawIdempotencyKey && !isValidRefreshIdempotencyKey(rawIdempotencyKey)) {
+      throw new BadRequestException({
+        code: "INVALID_IDEMPOTENCY_KEY",
+        message: "Idempotency-Key must be a high-entropy base64url value.",
+      });
+    }
     const result = await this.authService.refreshSession(body.refreshToken, {
       ipAddress: request.ip ?? null,
       userAgent: request.get("user-agent") ?? null,
-    });
+    }, rawIdempotencyKey || undefined);
     if (result.status === "authenticated") return result;
+    if (result.status === "refresh_replay_unavailable") {
+      throw new ServiceUnavailableException({
+        code: "REFRESH_REPLAY_UNAVAILABLE",
+        message: "The previous refresh response cannot be recovered safely. Keep the current session and retry later.",
+      });
+    }
     throw new UnauthorizedException({
       code: result.status === "refresh_reuse_detected" ? "REFRESH_TOKEN_REUSE_DETECTED" : "INVALID_REFRESH_TOKEN",
       message: "Refresh token is invalid, expired, or has already been used.",

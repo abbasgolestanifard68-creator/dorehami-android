@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DatabaseService } from "../database/database.service";
+import { decryptRefreshReplay, encryptRefreshReplay } from "./refresh-replay-crypto";
 
 const ACCESS_TTL_MINUTES = 15;
 const REFRESH_TTL_DAYS = 30;
@@ -21,7 +22,7 @@ export type CreateSessionResult =
 
 export type RefreshSessionResult =
   | SessionTokens
-  | { status: "invalid_refresh_token" | "refresh_expired" | "refresh_reuse_detected" };
+  | { status: "invalid_refresh_token" | "refresh_expired" | "refresh_reuse_detected" | "refresh_replay_unavailable" };
 
 function newToken(): string {
   return randomBytes(32).toString("base64url");
@@ -140,6 +141,7 @@ export class SessionService {
     presentedRefreshToken: string,
     ipAddress: string | null = null,
     userAgent: string | null = null,
+    idempotencyKey?: string,
   ): Promise<RefreshSessionResult> {
     if (!presentedRefreshToken) return { status: "invalid_refresh_token" };
     const presentedHash = tokenHash(presentedRefreshToken);
@@ -181,7 +183,62 @@ export class SessionService {
       const token = tokenResult.rows[0];
       if (!token) return { status: "invalid_refresh_token" };
 
+      // A replay must never resurrect a session that Logout or expiry has revoked.
+      if (token.session_revoked_at) return { status: "invalid_refresh_token" };
+      if (!token.session_is_valid) {
+        await client.query("UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE family_id = $1", [token.family_id]);
+        await client.query("UPDATE sessions SET revoked_at = now(), revoke_reason = 'expired' WHERE id = $1 AND revoked_at IS NULL", [token.session_id]);
+        return { status: "refresh_expired" };
+      }
+
       if (token.replaced_by) {
+        if (idempotencyKey) {
+          const replayResult = await client.query<{
+            idempotency_key_hash: string;
+            nonce: Buffer;
+            ciphertext: Buffer;
+            auth_tag: Buffer;
+            replay_is_valid: boolean;
+          }>(
+            "SELECT idempotency_key_hash, nonce, ciphertext, auth_tag, (expires_at > now()) AS replay_is_valid FROM refresh_token_replays WHERE refresh_token_id = $1 FOR UPDATE",
+            [token.id],
+          );
+          const replay = replayResult.rows[0];
+          if (replay && replay.idempotency_key_hash === tokenHash(idempotencyKey) && replay.replay_is_valid) {
+            try {
+              const decoded = JSON.parse(decryptRefreshReplay({
+                nonce: replay.nonce,
+                ciphertext: replay.ciphertext,
+                authTag: replay.auth_tag,
+              }, presentedRefreshToken, idempotencyKey)) as {
+                accessToken?: unknown;
+                refreshToken?: unknown;
+                accessExpiresAt?: unknown;
+                refreshExpiresAt?: unknown;
+              };
+              if (
+                typeof decoded.accessToken !== "string" ||
+                typeof decoded.refreshToken !== "string" ||
+                typeof decoded.accessExpiresAt !== "string" ||
+                typeof decoded.refreshExpiresAt !== "string" ||
+                !Number.isFinite(Date.parse(decoded.accessExpiresAt)) ||
+                !Number.isFinite(Date.parse(decoded.refreshExpiresAt))
+              ) return { status: "refresh_replay_unavailable" };
+              return {
+                status: "rotated",
+                sessionId: token.session_id,
+                accessToken: decoded.accessToken,
+                refreshToken: decoded.refreshToken,
+                accessExpiresAt: new Date(decoded.accessExpiresAt),
+                refreshExpiresAt: new Date(decoded.refreshExpiresAt),
+              };
+            } catch {
+              // Corrupt replay data must preserve the session, not trigger token-reuse revocation.
+              return { status: "refresh_replay_unavailable" };
+            }
+          }
+        }
+
         await client.query("UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE family_id = $1", [token.family_id]);
         await client.query("UPDATE sessions SET revoked_at = COALESCE(revoked_at, now()), revoke_reason = 'refresh_reuse' WHERE id = $1", [token.session_id]);
         await client.query(
@@ -190,8 +247,8 @@ export class SessionService {
         );
         return { status: "refresh_reuse_detected" };
       }
-      if (token.revoked_at || token.session_revoked_at) return { status: "invalid_refresh_token" };
-      if (!token.token_is_valid || !token.session_is_valid) {
+      if (token.revoked_at) return { status: "invalid_refresh_token" };
+      if (!token.token_is_valid) {
         await client.query("UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE family_id = $1", [token.family_id]);
         await client.query("UPDATE sessions SET revoked_at = now(), revoke_reason = 'expired' WHERE id = $1 AND revoked_at IS NULL", [token.session_id]);
         return { status: "refresh_expired" };
@@ -213,7 +270,7 @@ export class SessionService {
         "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1, 'auth.refresh.rotated', 'session', $2)",
         [lookup, token.session_id],
       );
-      return {
+      const rotated: SessionTokens = {
         status: "rotated",
         sessionId: token.session_id,
         accessToken,
@@ -221,6 +278,19 @@ export class SessionService {
         accessExpiresAt: session.rows[0].access_expires_at,
         refreshExpiresAt: session.rows[0].expires_at,
       };
+      if (idempotencyKey) {
+        const encrypted = encryptRefreshReplay(JSON.stringify({
+          accessToken: rotated.accessToken,
+          refreshToken: rotated.refreshToken,
+          accessExpiresAt: rotated.accessExpiresAt.toISOString(),
+          refreshExpiresAt: rotated.refreshExpiresAt.toISOString(),
+        }), presentedRefreshToken, idempotencyKey);
+        await client.query(
+          "INSERT INTO refresh_token_replays (refresh_token_id, session_id, idempotency_key_hash, nonce, ciphertext, auth_tag, expires_at) VALUES ($1, $2, $3, $4, $5, $6, now() + interval '5 minutes')",
+          [token.id, token.session_id, tokenHash(idempotencyKey), encrypted.nonce, encrypted.ciphertext, encrypted.authTag],
+        );
+      }
+      return rotated;
     });
   }
 
