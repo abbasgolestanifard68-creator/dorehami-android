@@ -132,7 +132,7 @@ enum Api {
         await request("GET", path, nil, token)
     }
 
-    private static func request(_ method: String, _ path: String, _ body: [String: Any]?, _ token: String?) async -> ApiResult {
+    private static func request(_ method: String, _ path: String, _ body: [String: Any]?, _ token: String?, headers: [String: String] = [:]) async -> ApiResult {
         guard let url = URL(string: Config.apiBase + "/v1" + path),
               url.scheme == "https",
               url.host != nil else {
@@ -277,9 +277,18 @@ enum Api {
             }
             return false
         }
+        // Persist request identity before network I/O. If the server commits but
+        // the response is lost, the next attempt must reuse this exact key.
+        guard let idempotencyKey = store.prepareRefreshReplayIdempotencyKey(for: refreshToken) else {
+            return false
+        }
         // Capture the token used for this request; reject a late response if logout
         // or another completed rotation has already changed the local session.
-        let result = await post("/auth/session/refresh", body: ["refreshToken": refreshToken])
+        let result = await post(
+            "/auth/session/refresh",
+            body: ["refreshToken": refreshToken],
+            headers: ["Idempotency-Key": idempotencyKey]
+        )
         // Cancellation may race with a completed network response; never persist a
         // rotated credential pair for a caller that has already cancelled.
         guard !Task.isCancelled else { return false }
@@ -299,12 +308,18 @@ enum Api {
             await MainActor.run { store.clear() }
             return false
         }
-        return await MainActor.run {
+        let didPersist = await MainActor.run {
             store.updateTokens(
                 access: access,
                 refresh: refresh,
                 expectedRefreshToken: refreshToken
             )
         }
+        if didPersist {
+            await MainActor.run {
+                store.clearPendingRefreshReplay(for: refreshToken)
+            }
+        }
+        return didPersist
     }
 }
