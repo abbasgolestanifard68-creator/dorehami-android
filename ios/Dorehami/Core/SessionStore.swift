@@ -125,6 +125,7 @@ final class SessionStore: ObservableObject {
         if !defaults.bool(forKey: "hasLaunched") {
             Keychain.delete("access")
             Keychain.delete("refresh")
+            Keychain.delete("refreshPending")
             defaults.set(true, forKey: "hasLaunched")
         }
         let storedAccessToken = Keychain.get("access")
