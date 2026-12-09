@@ -75,3 +75,5 @@ Workflow در .github/workflows/ios.yml آماده است و فقط با workflo
 - آزمون جدید `testCancellationAfterHandoffReleasesGateForNextWaiter` مسیر لغو پس از واگذاری قفل را بررسی می‌کند؛ caller باید قفل واگذارشده را آزاد کند تا درخواست بعدی بتواند وارد شود.
 - harness مستقل Linux با Swift 6.2.1 و گزینه‌های `-strict-concurrency=complete` و `-warnings-as-errors` روی منطق Gateها PASS شد: پیش‌لغو، لغو در صف، لغو بعد از handoff، لغو followerهای Refresh و handoff FIFO میان ۲۰ انتظارکننده.
 - این harness مستقل، XCTest واقعی پروژه یا Xcode Build نیست. Simulator، Keychain واقعی، URLSession روی iOS و XCTest کامل هنوز روی macOS اجرا نشده‌اند.
+
+- **FIFO regression test:** `testFIFOHandoffPreservesConfirmedEnqueueOrder` اکنون ۲۰ waiter را یکی‌یکی ثبت می‌کند و قبل از ثبت بعدی، حضور قبلی را در صف تأیید می‌کند؛ بنابراین مقایسهٔ ترتیب واقعی با `0..<20` به زمان‌بندی هم‌زمان Taskها وابسته نیست. harness مستقل نیز با همین ترتیب enqueue مجدداً اجرا و PASS شد.
