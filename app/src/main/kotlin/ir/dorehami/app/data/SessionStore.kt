@@ -92,19 +92,20 @@ class SessionStore(context: Context) {
         pending.idempotencyKey
     }
 
-    fun clearPendingRefreshReplay(expectedRefreshToken: String) = synchronized(refreshReplayLock) {
-        val raw = p.getString("refresh_pending", null) ?: return@synchronized
-        val plaintext = crypto.decrypt(raw) ?: return@synchronized
-        val pending = try {
-            val json = JSONObject(plaintext)
-            PendingRefreshReplayRequest(json.getString("refreshToken"), json.getString("idempotencyKey"))
-        } catch (_: Exception) {
-            return@synchronized
+    fun clearPendingRefreshReplay(expectedRefreshToken: String) {
+        synchronized(refreshReplayLock) {
+            val raw = p.getString("refresh_pending", null) ?: return@synchronized
+            val plaintext = crypto.decrypt(raw) ?: return@synchronized
+            val pending = try {
+                val json = JSONObject(plaintext)
+                PendingRefreshReplayRequest(json.getString("refreshToken"), json.getString("idempotencyKey"))
+            } catch (_: Exception) {
+                return@synchronized
+            }
+            if (RefreshReplayRequestPolicy.shouldClear(pending, expectedRefreshToken)) {
+                p.edit().remove("refresh_pending").commit()
+            }
         }
-        if (RefreshReplayRequestPolicy.shouldClear(pending, expectedRefreshToken)) {
-            p.edit().remove("refresh_pending").commit()
-        }
-        Unit
     }
 
     fun updateTokens(access: String, refresh: String, expectedRefreshToken: String): Boolean = synchronized(refreshReplayLock) {
@@ -127,9 +128,11 @@ class SessionStore(context: Context) {
     }
 
     /** Credentials are cleared on logout while installation identity remains stable for device binding. */
-    fun clear() = synchronized(refreshReplayLock) {
-        p.edit().remove("at2").remove("rt2").remove("refresh_pending")
-            .remove("name").remove("account_username").remove("at").remove("rt").commit()
-        sessionExpired.value = false
+    fun clear() {
+        synchronized(refreshReplayLock) {
+            p.edit().remove("at2").remove("rt2").remove("refresh_pending")
+                .remove("name").remove("account_username").remove("at").remove("rt").commit()
+            sessionExpired.value = false
+        }
     }
 }
