@@ -179,7 +179,7 @@ final class SessionStore: ObservableObject {
             newIdempotencyKey: newKey
         ) else { return nil }
 
-        if pending == existing { return pending.idempotencyKey }
+        if let existing, pending == existing { return pending.idempotencyKey }
         guard let data = try? JSONEncoder().encode(pending),
               let encoded = String(data: data, encoding: .utf8),
               Keychain.set(encoded, for: "refreshPending"),
