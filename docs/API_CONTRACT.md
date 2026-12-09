@@ -69,3 +69,12 @@ Refresh token چرخشی است؛ پس از refresh باید هر دو توکن 
 - در پاسخ ورود و refresh، توکن‌ها در ریشهٔ JSON قرار دارند؛ آن‌ها را از شیء تو‌در‌توی `tokens` نخوانید.
 - محیط فعلی مستندات، قرارداد کد بک‌اند موجود در شاخهٔ اصلی را توصیف می‌کند؛ تغییر قرارداد باید هم‌زمان در DTO بک‌اند، آزمون‌های بک‌اند و هر دو کلاینت ثبت شود.
 - اجرای XCTest و ساخت iOS با Xcode/macOS هنوز باید جداگانه انجام شود؛ مرور این سند به‌تنهایی تأیید کامپایل یا اجرای دستگاه واقعی نیست.
+
+## بازیابی امن پاسخ Refresh — ۹ دسامبر ۲۰۲۶
+
+- کلاینت iOS اکنون پیش از درخواست Refresh، جفت `refreshToken + idempotencyKey` را در یک Keychain item واحد با سطح دسترسی `WhenUnlockedThisDeviceOnly` ذخیره می‌کند. کلید ۳۲ بایت تصادفی با base64url ساخته می‌شود.
+- retry برای همان refresh token از همان Idempotency-Key استفاده می‌کند؛ کلید pending فقط پس از ذخیره و readback موفق جفت توکن جدید پاک می‌شود. Logout و پاک‌سازی نشست نیز کلید pending را حذف می‌کنند.
+- اگر pending item قابل decode نباشد، کلاینت کلید جدید تولید نمی‌کند؛ این مسیر fail-closed است تا retry اشتباه موجب reuse detection نشود.
+- درخواست `POST /v1/auth/session/refresh` هدر `Idempotency-Key` را می‌فرستد. خطاهای شبکه/408/429/5xx از جمله `REFRESH_REPLAY_UNAVAILABLE` نشست محلی را حفظ می‌کنند و pending key باقی می‌ماند.
+- آزمون‌های policy برای reuse همان کلید، ایجاد کلید جدید پس از تغییر توکن، کلید malformed و پاک‌سازی محدود به توکن اصلی اضافه شدند. XCTest واقعی و Keychain روی دستگاه هنوز به macOS نیاز دارد.
+- Backend replay implementation در PR #71 مستقل و Draft است؛ تا ادغام و اعمال migration در محیط Staging، این دو PR را نباید Production-ready دانست. API base iOS همچنان خالی است.
