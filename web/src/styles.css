@@ -1,0 +1,55 @@
+:root {
+  --emerald: #168a63;
+  --navy: #172b4d;
+  --gold: #c9a227;
+  --bg: #ffffff;
+  --fg: #1b1f24;
+  --muted: #5b6573;
+  --border: #d5dbe3;
+  --error: #b3261e;
+  color-scheme: light dark;
+  font-family: system-ui, 'Vazirmatn', 'Tahoma', sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #172b4d;
+    --fg: #f1f4f8;
+    --muted: #b6c2d3;
+    --border: #3a4f78;
+    --error: #ffb4ab;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); }
+
+.card { max-width: 440px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { color: var(--emerald); font-size: 1.6rem; }
+form { display: flex; flex-direction: column; gap: 12px; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 0.95rem; }
+label.inline { flex-direction: row; align-items: center; gap: 8px; }
+fieldset { border: 1px solid var(--border); border-radius: 8px; display: flex; gap: 16px; flex-wrap: wrap; }
+input, select { padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+input[type='radio'], input[type='checkbox'] { padding: 0; }
+button { padding: 12px; border: 0; border-radius: 8px; background: var(--emerald); color: #fff; font: inherit; cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.secondary { background: transparent; color: inherit; border: 1px solid var(--border); }
+button.link { background: transparent; color: var(--emerald); width: 100%; margin-top: 8px; }
+.error { color: var(--error); margin: 0; }
+.notice { background: rgba(22, 138, 99, 0.12); padding: 8px 12px; border-radius: 8px; }
+.hint { color: var(--muted); font-size: 0.85rem; margin: 0; }
+
+.rules { list-style: none; margin: 0; padding: 0; font-size: 0.85rem; }
+.rules .ok { color: var(--emerald); }
+.rules .no { color: var(--muted); }
+
+.jalali { position: relative; }
+.jalali-panel { margin-top: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; }
+.jalali-panel .row { display: flex; gap: 8px; }
+.jalali-panel .row select { flex: 1; }
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.grid.weekdays { font-size: 0.8rem; color: var(--muted); }
+button.day { padding: 8px 0; background: transparent; color: inherit; border-radius: 50%; }
+button.day.selected { background: var(--emerald); color: #fff; }
+button.day:disabled { opacity: 0.35; }
