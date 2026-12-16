@@ -312,3 +312,29 @@ test("staff queue overview returns only queues the operator is assigned to", asy
   const queues = await service.listStaffQueues(userId);
   assert.deepEqual(queues.map((queue) => queue.queueKey), ["user_support", "finance"]);
 });
+
+test("owner is not misclassified as an acquisition manager by broad owner capabilities", async () => {
+  let insertValues: unknown[] | undefined;
+  const database = fakeDatabase(async (sql, values) => {
+    if (sql.includes("SELECT ticket.id")) return { rows: [] };
+    if (sql.includes("INSERT INTO support_tickets")) {
+      insertValues = values;
+      return { rows: [{ id: ticketId, ticket_number: "1008", status: "open", created_at: new Date("2026-12-16T00:00:00Z") }] };
+    }
+    return { rows: [] };
+  });
+  const ownerAuthorization = {
+    hasRole: async (_userId: string, roleKey: string) => roleKey === "acquisition_manager" ? false : true,
+    hasAllCapabilities: async () => true,
+    canAccessQueue: async () => true,
+  } as unknown as AuthorizationService;
+  const service = new SupportService(database, ownerAuthorization);
+  await service.createTicket(userId, {
+    category: "profile",
+    subject: "مشکل پروفایل",
+    message: "در ویرایش پروفایل مشکل دارم",
+    clientMessageId: "owner-ticket-request-12345",
+  });
+  assert.equal(insertValues?.[0], "user_support");
+  assert.equal(insertValues?.[2], "user");
+});
