@@ -68,6 +68,7 @@ fun AcquisitionWalletScreen(store: SessionStore) {
     var withholdingIrr by remember { mutableLongStateOf(0L) }
     var withdrawalsEnabled by remember { mutableStateOf(false) }
     var minimumIrr by remember { mutableStateOf<Long?>(null) }
+    var dailyLimitIrr by remember { mutableStateOf<Long?>(null) }
     var destinations by remember { mutableStateOf(emptyList<WalletDestination>()) }
     var withdrawals by remember { mutableStateOf(emptyList<WalletWithdrawal>()) }
     var sheba by rememberSaveable { mutableStateOf("") }
@@ -90,6 +91,7 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                 withholdingIrr = json.optLong("withholdingIrr")
                 withdrawalsEnabled = json.optBoolean("withdrawalsEnabled")
                 minimumIrr = if (json.isNull("minimumWithdrawalIrr")) null else json.optLong("minimumWithdrawalIrr")
+                dailyLimitIrr = if (json.isNull("dailyLimitIrr")) null else json.optLong("dailyLimitIrr")
             }
             is ApiResult.Fail -> error = response.message
         }
@@ -221,6 +223,7 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                 Text("ثبت برداشت هنوز توسط مالک فعال نشده است. تا تعیین سقف‌ها و دوره انتظار، امکان ثبت درخواست وجود ندارد.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
             minimumIrr?.let { Text("حداقل برداشت: ${walletToman(it)}", style = MaterialTheme.typography.labelSmall) }
+            dailyLimitIrr?.let { Text("سقف مجموع برداشت روزانه: ${walletToman(it)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
             Button(
                 onClick = {
                     val toman = amountToman.toLongOrNull() ?: 0L
