@@ -1,5 +1,11 @@
-import { ApiProperty } from "@nestjs/swagger";
-import { Equals, IsBoolean, IsDateString, IsIn, IsOptional, IsString, Length, Matches } from "class-validator";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { ArrayMaxSize, ArrayUnique, Equals, IsArray, IsBoolean, IsDateString, IsIn, IsOptional, IsString, Length, Matches, MaxLength } from "class-validator";
+
+export const REGISTRATION_INTEREST_CODES = [
+  "sports", "music", "movies", "books", "travel", "technology", "cooking", "art",
+  "gaming", "fitness", "nature", "photography", "business", "education", "cars",
+  "pets", "fashion", "food", "entrepreneurship", "volunteering",
+] as const;
 
 export class UsernameRegistrationDto {
   @ApiProperty({ minLength: 1, maxLength: 80 })
@@ -17,12 +23,26 @@ export class UsernameRegistrationDto {
   @IsIn(["male", "female"])
   gender?: "male" | "female";
 
-  @ApiProperty({ minLength: 1, maxLength: 30, required: false })
+  @ApiPropertyOptional({ maxLength: 30 })
   @IsOptional()
   @IsString()
   @Length(1, 30)
   @Matches(/^[A-Za-z0-9._]+$/)
   instagramId?: string;
+
+  @ApiPropertyOptional({ maxLength: 300, description: "Optional profile biography." })
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  bio?: string;
+
+  @ApiPropertyOptional({ type: [String], enum: REGISTRATION_INTEREST_CODES, maxItems: 10 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ArrayUnique()
+  @IsIn(REGISTRATION_INTEREST_CODES, { each: true })
+  interests?: (typeof REGISTRATION_INTEREST_CODES)[number][];
 
   @ApiProperty({ minLength: 3, maxLength: 30, example: "dorehami_user" })
   @IsString()
@@ -36,7 +56,7 @@ export class UsernameRegistrationDto {
   password!: string;
 
   @ApiProperty({ example: "1995-08-21", description: "ISO date; used only for server-side 18+ eligibility." })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(/^\\d{4}-\\d{2}-\\d{2}$/)
   @IsDateString({ strict: true })
   dateOfBirth!: string;
 
