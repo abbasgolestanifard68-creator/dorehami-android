@@ -12,6 +12,7 @@ import {
 } from "@nestjs/common";
 import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
+import { Throttle } from "@nestjs/throttler";
 import { CreateSupportTicketDto } from "./dto/create-support-ticket.dto";
 import { SendSupportMessageDto } from "./dto/send-support-message.dto";
 import { SupportMessageCursorDto } from "./dto/support-message-cursor.dto";
@@ -23,6 +24,7 @@ export class SupportController {
   constructor(private readonly support: SupportService) {}
 
   @Post("tickets")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   createTicket(
     @Req() request: AuthenticatedRequest,
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
@@ -45,6 +47,7 @@ export class SupportController {
   }
 
   @Post("tickets/:ticketId/messages")
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   sendTicketMessage(
     @Req() request: AuthenticatedRequest,
     @Param("ticketId", new ParseUUIDPipe()) ticketId: string,
@@ -55,6 +58,7 @@ export class SupportController {
   }
 
   @Post("chat/sessions")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   createChatSession(
     @Req() request: AuthenticatedRequest,
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
@@ -74,6 +78,7 @@ export class SupportController {
   }
 
   @Post("chat/sessions/:sessionId/messages")
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   sendChatMessage(
     @Req() request: AuthenticatedRequest,
     @Param("sessionId", new ParseUUIDPipe()) sessionId: string,
