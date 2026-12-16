@@ -65,6 +65,20 @@ object Api {
     }
 
 
+    suspend fun put(path: String, body: JSONObject, token: String? = null): ApiResult = withContext(Dispatchers.IO) {
+        try {
+            val requestBody = body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val builder = Request.Builder().url(Config.API_BASE + "/v1" + path).put(requestBody)
+                .header("Accept", "application/json")
+            if (token != null) builder.header("Authorization", "Bearer $token")
+            httpClient.newCall(builder.build()).execute().use { response ->
+                val text = response.body?.string() ?: "{}"
+                val json = try { if (text.trimStart().startsWith("[")) JSONObject().put("items", JSONArray(text)) else JSONObject(text) } catch (_: Exception) { JSONObject() }
+                if (response.isSuccessful) ApiResult.Ok(json) else ApiResult.Fail(json.optString("code", "error"), json.optString("message", "خطایی رخ داد."), response.code)
+            }
+        } catch (_: Exception) { ApiResult.Fail("network", "اتصال به سرور برقرار نشد.") }
+    }
+
     suspend fun patch(path: String, body: JSONObject, token: String? = null): ApiResult = withContext(Dispatchers.IO) {
         try {
             val requestBody = body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
@@ -92,6 +106,9 @@ object Api {
             if (status in 200..299) ApiResult.Ok(json) else ApiResult.Fail(json.optString("code", "error"), json.optString("message", "خطایی رخ داد."), status)
         } catch (_: Exception) { ApiResult.Fail("network", "اتصال به سرور برقرار نشد.") }
     }
+
+    suspend fun putAuthed(path: String, body: JSONObject, store: SessionStore): ApiResult =
+        authed(store) { put(path, body, it) }
 
     suspend fun patchAuthed(path: String, body: JSONObject, store: SessionStore): ApiResult =
         authed(store) { patch(path, body, it) }
