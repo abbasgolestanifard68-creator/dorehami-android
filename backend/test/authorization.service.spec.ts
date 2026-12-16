@@ -53,3 +53,25 @@ test("queue access is denied when no explicit assignment exists", async () => {
   const authorization = new AuthorizationService(database);
   assert.equal(await authorization.hasQueueAssignment("00000000-0000-4000-8000-000000000001", "acquisition_support"), false);
 });
+
+test("owner capability bypasses per-queue assignment while retaining required capability", async () => {
+  let queries = 0;
+  const database = fakeDatabase(async (sql) => {
+    queries += 1;
+    assert.match(sql, /access_role_capabilities/);
+    return { rows: [
+      { capability_key: "access.roles.manage" },
+      { capability_key: "support.user_queue.read" },
+    ] };
+  });
+  const authorization = new AuthorizationService(database);
+  assert.equal(
+    await authorization.canAccessQueue(
+      "00000000-0000-4000-8000-000000000001",
+      "user_support",
+      "support.user_queue.read",
+    ),
+    true,
+  );
+  assert.equal(queries, 1, "owner access should not require an additional queue assignment");
+});
