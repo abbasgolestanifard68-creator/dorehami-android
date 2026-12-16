@@ -24,6 +24,15 @@ object Api {
     private val refreshLock = Mutex()
     private val httpClient = OkHttpClient()
 
+    private fun failure(json: JSONObject, status: Int): ApiResult.Fail {
+        val nested = json.optJSONObject("error")
+        return ApiResult.Fail(
+            nested?.optString("code", json.optString("code", "error")) ?: json.optString("code", "error"),
+            nested?.optString("message", json.optString("message", "خطایی رخ داد.")) ?: json.optString("message", "خطایی رخ داد."),
+            status,
+        )
+    }
+
     suspend fun post(path: String, body: JSONObject, token: String? = null, headers: Map<String, String> = emptyMap()): ApiResult = request("POST", path, body, token, headers)
 
     suspend fun get(path: String, token: String? = null): ApiResult = request("GET", path, null, token)
@@ -45,7 +54,7 @@ object Api {
             val text = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
             val json = try { if (text.trimStart().startsWith("[")) JSONObject().put("items", JSONArray(text)) else JSONObject(text) } catch (e: Exception) { JSONObject() }
             if (status in 200..299) ApiResult.Ok(json)
-            else ApiResult.Fail(json.optString("code", "error"), json.optString("message", "خطایی رخ داد."), status)
+            else failure(json, status)
         } catch (e: Exception) {
             ApiResult.Fail("network", "اتصال به سرور برقرار نشد.")
         }
@@ -74,7 +83,7 @@ object Api {
             httpClient.newCall(builder.build()).execute().use { response ->
                 val text = response.body?.string() ?: "{}"
                 val json = try { if (text.trimStart().startsWith("[")) JSONObject().put("items", JSONArray(text)) else JSONObject(text) } catch (_: Exception) { JSONObject() }
-                if (response.isSuccessful) ApiResult.Ok(json) else ApiResult.Fail(json.optString("code", "error"), json.optString("message", "خطایی رخ داد."), response.code)
+                if (response.isSuccessful) ApiResult.Ok(json) else failure(json, response.code)
             }
         } catch (_: Exception) { ApiResult.Fail("network", "اتصال به سرور برقرار نشد.") }
     }
