@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS user_role_assignments (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   role_id uuid NOT NULL REFERENCES access_roles(id) ON DELETE RESTRICT,
   assigned_by_user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  reason varchar(500) NOT NULL,
+  reason varchar(500) NOT NULL CHECK (length(btrim(reason)) > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz,
   revoked_at timestamptz,
@@ -38,11 +38,11 @@ CREATE TABLE IF NOT EXISTS user_role_assignments (
          (revoked_at IS NOT NULL AND revoked_by_user_id IS NOT NULL))
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_user_role_assignments_active
+CREATE UNIQUE INDEX IF NOT EXISTS uq_user_role_assignments_permanent
   ON user_role_assignments(user_id, role_id)
-  WHERE revoked_at IS NULL;
+  WHERE revoked_at IS NULL AND expires_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_user_role_assignments_user_active
-  ON user_role_assignments(user_id, expires_at)
+  ON user_role_assignments(user_id, role_id, expires_at)
   WHERE revoked_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS staff_queue_assignments (
@@ -61,9 +61,9 @@ CREATE TABLE IF NOT EXISTS staff_queue_assignments (
          (revoked_at IS NOT NULL AND revoked_by_user_id IS NOT NULL))
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_queue_assignments_active
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_queue_assignments_permanent
   ON staff_queue_assignments(staff_user_id, queue_key)
-  WHERE revoked_at IS NULL;
+  WHERE revoked_at IS NULL AND expires_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_staff_queue_assignments_queue_active
   ON staff_queue_assignments(queue_key, staff_user_id, expires_at)
   WHERE revoked_at IS NULL;
