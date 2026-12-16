@@ -5,6 +5,25 @@ import { MapService } from "../src/modules/map/map.service";
 
 const userId = "d1f6b8f1-8c31-4f2e-8e71-7c5c6e5f91a1";
 
+test("map status purges expired locations and returns no coordinates", async () => {
+  const calls: string[] = [];
+  const database = {
+    transaction: async (work: (client: { query: (sql: string, values?: unknown[]) => Promise<any> }) => Promise<unknown>) =>
+      work({ query: async (sql: string) => {
+        calls.push(sql);
+        return { rows: [{ sharing_enabled: false, location_fresh: false }], rowCount: 1 };
+      } }),
+  };
+  const subscriptions = { getAvailability: async () => ({ purchaseAvailable: false, hasActiveSubscription: false }) };
+  const service = new MapService(database as any, subscriptions as any);
+  const result = await service.getStatus(userId);
+  assert.ok(calls[0].includes("DELETE FROM user_locations WHERE expires_at <= now()"));
+  assert.equal(result.locationSharingEnabled, false);
+  assert.equal(result.locationFresh, false);
+  assert.equal(result.radiusMeters, 25_000);
+  assert.equal("latitude" in result, false);
+});
+
 test("location consent can always be revoked and current presence is deleted", async () => {
   const calls: string[] = [];
   const database = {
