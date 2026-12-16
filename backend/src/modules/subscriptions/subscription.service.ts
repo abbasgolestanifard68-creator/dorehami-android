@@ -451,7 +451,8 @@ export class SubscriptionService {
     if (active && (dto.priceIrr == null || dto.priceIrr <= 0)) {
       throw new BadRequestException({ code: "INVALID_SUBSCRIPTION_PRICE", message: "An active plan must have a positive IRR price." });
     }
-    const result = await this.database.transaction(async (client) => {
+    try {
+      const result = await this.database.transaction(async (client) => {
       const inserted = await client.query<{ id: string; plan_key: string; duration_months: number; price_irr: string | null; is_active: boolean }>(
         `INSERT INTO subscription_plans(plan_key, duration_months, price_irr, currency, is_active)
          VALUES ($1, $2, $3, 'IRR', $4)
@@ -463,9 +464,15 @@ export class SubscriptionService {
         "INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'subscription.plan.created', 'subscription_plan', $2, $3::jsonb)",
         [actorUserId, plan.id, JSON.stringify({ planKey: plan.plan_key, durationMonths: plan.duration_months, priceIrr: plan.price_irr, isActive: plan.is_active })],
       );
-      return plan;
-    });
-    return result;
+        return plan;
+      });
+      return result;
+    } catch (error) {
+      if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") {
+        throw new ConflictException({ code: "SUBSCRIPTION_PLAN_ALREADY_EXISTS", message: "A plan with this key or duration already exists." });
+      }
+      throw error;
+    }
   }
 
   async updatePlan(planId: string, dto: UpdateSubscriptionPlanDto, actorUserId: string) {
@@ -497,8 +504,13 @@ export class SubscriptionService {
   }
 
   async getFinanceReport(from?: string, to?: string) {
-    if (from && to && Date.parse(from) >= Date.parse(to)) {
+    const fromTime = from ? Date.parse(from) : undefined;
+    const toTime = to ? Date.parse(to) : Date.now();
+    if (fromTime !== undefined && (!Number.isFinite(fromTime) || fromTime >= toTime)) {
       throw new BadRequestException({ code: "INVALID_DATE_RANGE", message: "The report start must be earlier than the report end." });
+    }
+    if (fromTime !== undefined && toTime - fromTime > 366 * 24 * 60 * 60 * 1000) {
+      throw new BadRequestException({ code: "REPORT_RANGE_TOO_LARGE", message: "The report range cannot exceed 366 days." });
     }
     const result = await this.database.transaction((client) =>
       client.query<{
@@ -509,8 +521,8 @@ export class SubscriptionService {
         `SELECT status, COUNT(*)::text AS order_count,
                 COALESCE(SUM(amount_irr_snapshot), 0)::text AS total_amount_irr
          FROM subscription_orders
-         WHERE ($1::timestamptz IS NULL OR created_at >= $1::timestamptz)
-           AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz)
+         WHERE created_at >= COALESCE($1::timestamptz, now() - interval '30 days')
+           AND created_at < COALESCE($2::timestamptz, now())
          GROUP BY status
          ORDER BY status`,
         [from ?? null, to ?? null],
