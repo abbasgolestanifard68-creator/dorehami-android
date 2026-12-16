@@ -201,23 +201,6 @@ export class SubscriptionService {
     // No provider is registered in this build. Fail before creating a dangling order.
     const provider = this.paymentProviders.getDefault();
 
-    const planResult = await this.database.transaction((client) =>
-      client.query<{
-        id: string;
-        plan_key: string;
-        duration_months: number;
-        price_irr: string;
-        currency: string;
-      }>(
-        `SELECT id, plan_key, duration_months, price_irr, currency
-         FROM subscription_plans
-         WHERE id = $1 AND is_active = true AND price_irr IS NOT NULL`,
-        [planId],
-      ),
-    );
-    const plan = planResult.rows[0];
-    if (!plan) throw new NotFoundException({ code: "SUBSCRIPTION_PLAN_NOT_FOUND", message: "The selected plan is not available." });
-
     const order = await this.database.transaction(async (client) => {
       const existing = await client.query<{
         id: string;
@@ -232,7 +215,7 @@ export class SubscriptionService {
       );
       if (existing.rows[0]) {
         const prior = existing.rows[0];
-        if (prior.plan_id !== plan.id) {
+        if (prior.plan_id !== planId) {
           throw new ConflictException({ code: "IDEMPOTENCY_KEY_REUSED", message: "This Idempotency-Key was already used for a different plan." });
         }
         if (prior.status !== "pending") {
@@ -243,16 +226,56 @@ export class SubscriptionService {
         }
         return { id: prior.id, amountIrr: Number(prior.amount_irr_snapshot), currency: prior.currency_snapshot };
       }
+
+      // Lock the plan while taking the immutable price/duration snapshot.
+      const planResult = await client.query<{
+        id: string;
+        plan_key: string;
+        duration_months: number;
+        price_irr: string;
+        currency: string;
+      }>(
+        `SELECT id, plan_key, duration_months, price_irr, currency
+         FROM subscription_plans
+         WHERE id = $1 AND is_active = true AND price_irr IS NOT NULL
+         FOR SHARE`,
+        [planId],
+      );
+      const plan = planResult.rows[0];
+      if (!plan) throw new NotFoundException({ code: "SUBSCRIPTION_PLAN_NOT_FOUND", message: "The selected plan is not available." });
+
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO subscription_orders
            (user_id, plan_id, plan_key_snapshot, duration_months_snapshot,
             amount_irr_snapshot, currency_snapshot, idempotency_key)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (user_id, idempotency_key) DO NOTHING
          RETURNING id`,
         [userId, plan.id, plan.plan_key, plan.duration_months, plan.price_irr, plan.currency, idempotencyKey],
       );
-      const orderId = inserted.rows[0]?.id;
-      if (!orderId) throw new ServiceUnavailableException({ code: "SUBSCRIPTION_ORDER_CREATE_FAILED", message: "The order could not be created." });
+      if (!inserted.rows[0]) {
+        const raced = await client.query<{
+          id: string;
+          plan_id: string;
+          amount_irr_snapshot: string;
+          currency_snapshot: string;
+          status: string;
+          payment_provider: string | null;
+        }>(
+          "SELECT id, plan_id, amount_irr_snapshot, currency_snapshot, status, payment_provider FROM subscription_orders WHERE user_id = $1 AND idempotency_key = $2 FOR UPDATE",
+          [userId, idempotencyKey],
+        );
+        const prior = raced.rows[0];
+        if (!prior || prior.plan_id !== planId || prior.status !== "pending") {
+          throw new ConflictException({ code: "IDEMPOTENCY_KEY_REUSED", message: "This Idempotency-Key is already bound to another or completed order." });
+        }
+        if (prior.payment_provider && prior.payment_provider !== provider.key) {
+          throw new ConflictException({ code: "PAYMENT_PROVIDER_MISMATCH", message: "The pending order belongs to a different payment provider." });
+        }
+        return { id: prior.id, amountIrr: Number(prior.amount_irr_snapshot), currency: prior.currency_snapshot };
+      }
+
+      const orderId = inserted.rows[0].id;
       await client.query(
         "INSERT INTO subscription_events(user_id, order_id, event_type, metadata) VALUES ($1, $2, 'order_created', $3::jsonb)",
         [userId, orderId, JSON.stringify({ planKey: plan.plan_key, durationMonths: plan.duration_months })],
@@ -260,17 +283,20 @@ export class SubscriptionService {
       return { id: orderId, amountIrr: Number(plan.price_irr), currency: plan.currency };
     });
 
+    // Provider adapters must use orderId as their idempotency key. A failed checkout
+    // request can be retried without creating a second provider-side charge.
     const checkout = await provider.createCheckout({
       orderId: order.id,
       amountIrr: order.amountIrr,
       currency: "IRR",
-      description: `اشتراک نقشه دورهمی - ${plan.duration_months} ماه`,
+      description: "اشتراک نقشه دورهمی",
     });
     await this.database.transaction((client) =>
       client.query(
         `UPDATE subscription_orders
          SET payment_provider = $2, provider_order_id = $3, updated_at = now()
-         WHERE id = $1 AND status = 'pending'`,
+         WHERE id = $1 AND status = 'pending'
+           AND (payment_provider IS NULL OR payment_provider = $2)`,
         [order.id, provider.key, checkout.providerOrderId],
       ),
     );
