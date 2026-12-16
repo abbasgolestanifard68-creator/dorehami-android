@@ -1,0 +1,132 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ConflictException, ForbiddenException } from "@nestjs/common";
+import { AcquisitionWalletService } from "../src/modules/acquisition-wallet/acquisition-wallet.service";
+import type { DatabaseService } from "../src/modules/database/database.service";
+
+function fakeDatabase(
+  handler: (sql: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>,
+): DatabaseService {
+  return {
+    transaction: async <T>(work: (client: unknown) => Promise<T>) => work({ query: handler }),
+  } as unknown as DatabaseService;
+}
+
+const manager = "00000000-0000-4000-8000-000000000001";
+const destination = "00000000-0000-4000-8000-000000000002";
+const withdrawal = "00000000-0000-4000-8000-000000000003";
+
+test("wallet summary separates available, pending, reserved and paid amounts", async () => {
+  const database = fakeDatabase(async (sql) => {
+    assert.match(sql, /available_at/);
+    return { rows: [{
+      available_ledger_irr: "900000",
+      pending_ledger_irr: "100000",
+      gross_commission_irr: "1000000",
+      withholding_irr: "100000",
+      reserved_irr: "200000",
+      paid_irr: "100000",
+      withdrawals_enabled: false,
+      min_withdrawal_irr: null,
+      max_withdrawal_irr: null,
+      settlement_hold_days: null,
+    }] };
+  });
+  const service = new AcquisitionWalletService(database);
+  assert.deepEqual(await service.getWallet(manager), {
+    currency: "IRR",
+    availableIrr: 600000,
+    pendingIrr: 100000,
+    reservedIrr: 200000,
+    paidIrr: 100000,
+    grossCommissionIrr: 1000000,
+    withholdingIrr: 100000,
+    withdrawalsEnabled: false,
+    minimumWithdrawalIrr: null,
+    maximumWithdrawalIrr: null,
+    settlementHoldDays: null,
+  });
+});
+
+test("withdrawal creation serializes on manager row and records a pending request atomically", async () => {
+  const statements: string[] = [];
+  const database = fakeDatabase(async (sql) => {
+    statements.push(sql);
+    if (sql.includes("SELECT id FROM users")) return { rows: [{ id: manager }] };
+    if (sql.includes("SELECT id, amount_irr, payout_destination_id")) return { rows: [] };
+    if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{ withdrawals_enabled: true, min_withdrawal_irr: "10000", max_withdrawal_irr: "1000000", daily_limit_irr: "2000000", monthly_limit_irr: "10000000" }] };
+    if (sql.includes("daily_used_irr")) return { rows: [{ daily_used_irr: "0", monthly_used_irr: "0" }] };
+    if (sql.includes("daily_used_irr")) return { rows: [{ daily_used_irr: "0", monthly_used_irr: "0" }] };
+    if (sql.includes("daily_used_irr")) return { rows: [{ daily_used_irr: "0", monthly_used_irr: "0" }] };
+    if (sql.includes("SELECT id FROM acquisition_payout_destinations")) return { rows: [{ id: destination }] };
+    if (sql.includes("AS ledger_irr")) return { rows: [{ ledger_irr: "1000000", committed_irr: "100000" }] };
+    if (sql.includes("INSERT INTO acquisition_withdrawals")) {
+      return { rows: [{ id: withdrawal, amount_irr: "250000", status: "submitted", created_at: new Date() }] };
+    }
+    return { rows: [] };
+  });
+  const service = new AcquisitionWalletService(database);
+  const result = await service.createWithdrawal(manager, 250000, destination, "A".repeat(32));
+  assert.equal(result.status, "submitted");
+  assert.equal(result.duplicate, false);
+  assert.match(statements[0], /FOR UPDATE/);
+  assert.ok(statements.some((sql) => sql.includes("acquisition_withdrawal_events")));
+  assert.ok(statements.some((sql) => sql.includes("acquisition.wallet.withdrawal.submitted")));
+});
+
+test("withdrawal request fails when available balance is insufficient", async () => {
+  let inserted = false;
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("SELECT id FROM users")) return { rows: [{ id: manager }] };
+    if (sql.includes("SELECT id, amount_irr, payout_destination_id")) return { rows: [] };
+    if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{ withdrawals_enabled: true, min_withdrawal_irr: "10000", max_withdrawal_irr: "1000000", daily_limit_irr: "2000000", monthly_limit_irr: "10000000" }] };
+    if (sql.includes("daily_used_irr")) return { rows: [{ daily_used_irr: "0", monthly_used_irr: "0" }] };
+    if (sql.includes("SELECT id FROM acquisition_payout_destinations")) return { rows: [{ id: destination }] };
+    if (sql.includes("AS ledger_irr")) return { rows: [{ ledger_irr: "100000", committed_irr: "50000" }] };
+    if (sql.includes("INSERT INTO acquisition_withdrawals")) inserted = true;
+    return { rows: [] };
+  });
+  const service = new AcquisitionWalletService(database);
+  await assert.rejects(
+    () => service.createWithdrawal(manager, 60000, destination, "B".repeat(32)),
+    (error: unknown) => error instanceof ConflictException,
+  );
+  assert.equal(inserted, false);
+});
+
+test("a manager cannot approve their own withdrawal", async () => {
+  const database = fakeDatabase(async (sql) => {
+    assert.match(sql, /FOR UPDATE/);
+    return { rows: [{ id: withdrawal, manager_user_id: manager, status: "submitted" }] };
+  });
+  const service = new AcquisitionWalletService(database);
+  await assert.rejects(
+    () => service.reviewWithdrawal(manager, withdrawal, "approved"),
+    (error: unknown) => error instanceof ForbiddenException,
+  );
+});
+
+test("the reviewer cannot also mark the withdrawal paid", async () => {
+  const reviewer = "00000000-0000-4000-8000-000000000004";
+  const database = fakeDatabase(async () => ({
+    rows: [{ id: withdrawal, manager_user_id: manager, status: "approved", reviewed_by_user_id: reviewer }],
+  }));
+  const service = new AcquisitionWalletService(database);
+  await assert.rejects(
+    () => service.markWithdrawalPaid(reviewer, withdrawal, "BANK-TRANSFER-123"),
+    (error: unknown) => error instanceof ForbiddenException,
+  );
+});
+
+test("idempotent replay returns the original withdrawal only when parameters match", async () => {
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("SELECT id FROM users")) return { rows: [{ id: manager }] };
+    if (sql.includes("SELECT id, amount_irr, payout_destination_id")) {
+      return { rows: [{ id: withdrawal, amount_irr: "250000", payout_destination_id: destination, status: "submitted" }] };
+    }
+    throw new Error("No later database query should be needed for a duplicate request.");
+  });
+  const service = new AcquisitionWalletService(database);
+  const result = await service.createWithdrawal(manager, 250000, destination, "C".repeat(32));
+  assert.deepEqual(result, { id: withdrawal, status: "submitted", duplicate: true });
+});

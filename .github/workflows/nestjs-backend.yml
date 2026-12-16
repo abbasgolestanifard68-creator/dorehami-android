@@ -24,29 +24,6 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    services:
-      redis:
-        image: redis:7
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      postgres:
-        image: postgis/postgis:16-3.7
-        env:
-          POSTGRES_DB: dorehami_test
-          POSTGRES_USER: dorehami
-          POSTGRES_PASSWORD: test-only-password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U dorehami -d dorehami_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     env:
       DATABASE_URL: postgresql://dorehami:test-only-password@localhost:5432/dorehami_test
       NODE_ENV: test
@@ -54,6 +31,18 @@ jobs:
       RATE_LIMIT_KEY_SECRET: ci-only-test-secret-do-not-use-in-production
     steps:
       - uses: actions/checkout@v4
+      - name: Install and start PostgreSQL, PostGIS and Redis on runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql redis-server
+          PG_VERSION="$(pg_lsclusters --no-header | awk 'NR==1 {print $1}')"
+          sudo apt-get install -y "postgresql-${PG_VERSION}-postgis-3" "postgresql-${PG_VERSION}-postgis-3-scripts"
+          sudo service postgresql start
+          sudo service redis-server start
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE dorehami WITH LOGIN PASSWORD 'test-only-password';"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE dorehami_test OWNER dorehami;"
+          sudo -u postgres psql -d dorehami_test -v ON_ERROR_STOP=1 -c "CREATE EXTENSION postgis;"
+          redis-cli ping
       - uses: actions/setup-node@v4
         with:
           node-version: 24

@@ -15,6 +15,7 @@ import { AuthorizationModule } from "./modules/authorization/authorization.modul
 import { SubscriptionsModule } from "./modules/subscriptions/subscriptions.module";
 import { SupportModule } from "./modules/support/support.module";
 import { MapModule } from "./modules/map/map.module";
+import { AcquisitionWalletModule } from "./modules/acquisition-wallet/acquisition-wallet.module";
 
 @Module({
   imports: [
@@ -66,6 +67,7 @@ import { MapModule } from "./modules/map/map.module";
     SubscriptionsModule,
     SupportModule,
     MapModule,
+    AcquisitionWalletModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

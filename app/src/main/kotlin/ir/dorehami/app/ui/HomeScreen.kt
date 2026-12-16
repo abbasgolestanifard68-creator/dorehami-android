@@ -50,6 +50,7 @@ fun HomeScreen(
     var showProfile by remember { mutableStateOf(false) }
     var utilityPage by remember { mutableStateOf<String?>(null) }
     var subscriptionAvailable by rememberSaveable { mutableStateOf(false) }
+    var walletAvailable by rememberSaveable { mutableStateOf(false) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -73,6 +74,10 @@ fun HomeScreen(
                 when (val result = Api.getAuthed("/subscriptions/availability", store)) {
                     is ApiResult.Ok -> subscriptionAvailable = result.json.optBoolean("purchaseAvailable")
                     is ApiResult.Fail -> Unit
+                }
+                when (val walletResult = Api.getAuthed("/acquisition-wallet/me", store)) {
+                    is ApiResult.Ok -> walletAvailable = true
+                    is ApiResult.Fail -> if (walletResult.status == 403) walletAvailable = false
                 }
                 delay(5 * 60 * 1000L)
             }
@@ -103,6 +108,14 @@ fun HomeScreen(
                         onClick = { showProfile = true; utilityPage = null; scope.launch { drawerState.close() } },
                         icon = { Text("👤") },
                     )
+                    if (walletAvailable) {
+                        NavigationDrawerItem(
+                            label = { Text("کیف پول مدیر جذب") },
+                            selected = utilityPage == "کیف پول",
+                            onClick = { utilityPage = "کیف پول"; showProfile = false; scope.launch { drawerState.close() } },
+                            icon = { Text("💰") },
+                        )
+                    }
                     NavigationDrawerItem(
                         label = { Text("پشتیبانی") },
                         selected = utilityPage == "پشتیبانی",
@@ -193,6 +206,7 @@ fun HomeScreen(
                     )
                     utilityPage == "نقشه" -> MapScreen(store, onPurchaseAvailabilityChanged = { subscriptionAvailable = it }, onOpenSubscriptions = { utilityPage = "اشتراک" })
                     utilityPage == "اشتراک" -> SubscriptionScreen(store)
+                    utilityPage == "کیف پول" -> AcquisitionWalletScreen(store)
                     utilityPage == "دوستان" -> if (Config.USE_FRIENDS_API) FriendsScreen(store) else {
                         UtilityPlaceholder("دوستان", "رابط و API دوستان آماده‌اند؛ اتصال شبکه پس از HTTPS Staging و موفقیت E2E فعال می‌شود.", "👥")
                     }
