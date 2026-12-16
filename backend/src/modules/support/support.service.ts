@@ -207,19 +207,39 @@ export class SupportService {
     input: { category: SupportCategory; subject: string; message: string; clientMessageId: string },
   ) {
     const ticket = await this.createTicket(userId, input);
-    const result = await this.database.transaction(async (client) =>
-      client.query<{ id: string; status: string; created_at: Date }>(
+    const result = await this.database.transaction(async (client) => {
+      const existing = await client.query<{ id: string; status: string; created_at: Date }>(
+        "SELECT id, status, created_at FROM support_chat_sessions WHERE ticket_id = $1 FOR UPDATE",
+        [ticket.id],
+      );
+      if (existing.rows[0]) return { ...existing.rows[0], duplicate: true };
+      const inserted = await client.query<{ id: string; status: string; created_at: Date }>(
         `INSERT INTO support_chat_sessions(ticket_id, requester_user_id, queue_key, status)
          SELECT id, requester_user_id, queue_key, 'waiting_for_staff'
          FROM support_tickets
          WHERE id = $1 AND requester_user_id = $2
+         ON CONFLICT (ticket_id) DO NOTHING
          RETURNING id, status, created_at`,
         [ticket.id, userId],
-      ),
-    );
-    const session = result.rows[0];
-    if (!session) throw new ConflictException({ code: "SUPPORT_CHAT_CREATE_FAILED", message: "The support chat session could not be created." });
-    return { ticket, session: { id: session.id, status: session.status, createdAt: session.created_at.toISOString() } };
+      );
+      if (inserted.rows[0]) {
+        await client.query(
+          "INSERT INTO support_audit_events(actor_user_id, ticket_id, action, metadata) VALUES ($1, $2, 'chat.session.created', $3::jsonb)",
+          [userId, ticket.id, JSON.stringify({ sessionId: inserted.rows[0].id })],
+        );
+        return { ...inserted.rows[0], duplicate: false };
+      }
+      const raced = await client.query<{ id: string; status: string; created_at: Date }>(
+        "SELECT id, status, created_at FROM support_chat_sessions WHERE ticket_id = $1",
+        [ticket.id],
+      );
+      if (!raced.rows[0]) throw new ConflictException({ code: "SUPPORT_CHAT_CREATE_FAILED", message: "The support chat session could not be created." });
+      return { ...raced.rows[0], duplicate: true };
+    });
+    return {
+      ticket,
+      session: { id: result.id, status: result.status, createdAt: result.created_at.toISOString(), duplicate: result.duplicate },
+    };
   }
 
   async listMyTickets(userId: string) {
