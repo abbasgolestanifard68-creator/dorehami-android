@@ -29,6 +29,13 @@ test("liveness endpoint reports the API process as alive", async () => {
   assert.equal(response.body.check, "liveness");
 });
 
+test("map status requires a valid authenticated session", async () => {
+  const response = await request(app.getHttpServer())
+    .get("/v1/map/status")
+    .expect(401);
+  assert.equal(response.body.error.code, "UNAUTHENTICATED");
+});
+
 test("legacy OTP endpoint is retired under username/password authentication", async () => {
   const response = await request(app.getHttpServer())
     .post("/v1/auth/otp/request")
