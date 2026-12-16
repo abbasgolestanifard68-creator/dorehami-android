@@ -1,0 +1,469 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import { DatabaseService } from "../database/database.service";
+import { PaymentProviderRegistry } from "../payments/payment-provider.registry";
+import type { VerifiedPaymentCallback } from "../payments/payment-provider.types";
+import type { UpsertSubscriptionPlanDto, UpdateSubscriptionPlanDto } from "./dto/upsert-subscription-plan.dto";
+
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
+
+type AvailabilityRow = {
+  threshold_reached_at: Date | null;
+  purchase_opens_at: Date | null;
+  purchase_available: boolean;
+  has_active_subscription: boolean;
+};
+
+@Injectable()
+export class SubscriptionService {
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly paymentProviders: PaymentProviderRegistry,
+  ) {}
+
+  async getAvailability(userId: string) {
+    const result = await this.database.transaction((client) =>
+      client.query<AvailabilityRow>(
+        `SELECT
+           threshold_event.threshold_reached_at,
+           CASE
+             WHEN threshold_event.threshold_reached_at IS NULL THEN NULL
+             ELSE threshold_event.threshold_reached_at + make_interval(days => policy.grace_period_days::int)
+           END AS purchase_opens_at,
+           (
+             threshold_event.threshold_reached_at IS NOT NULL
+             AND now() >= threshold_event.threshold_reached_at + make_interval(days => policy.grace_period_days::int)
+           ) AS purchase_available,
+           EXISTS (
+             SELECT 1
+             FROM user_entitlements entitlement
+             WHERE entitlement.user_id = $1
+               AND entitlement.entitlement_key = 'map'
+               AND entitlement.revoked_at IS NULL
+               AND entitlement.starts_at <= now()
+               AND entitlement.expires_at > now()
+           ) AS has_active_subscription
+         FROM map_access_policy policy
+         LEFT JOIN map_access_threshold_events threshold_event ON threshold_event.id = 1
+         WHERE policy.id = 1`,
+        [userId],
+      ),
+    );
+    const row = result.rows[0];
+    if (!row) {
+      throw new ServiceUnavailableException({
+        code: "MAP_ACCESS_POLICY_UNAVAILABLE",
+        message: "Map access policy is not available.",
+      });
+    }
+    return {
+      purchaseAvailable: row.purchase_available === true,
+      hasActiveSubscription: row.has_active_subscription === true,
+      thresholdReachedAt: row.threshold_reached_at?.toISOString() ?? null,
+      purchaseOpensAt: row.purchase_opens_at?.toISOString() ?? null,
+    };
+  }
+
+  async listPlans(userId: string) {
+    const availability = await this.getAvailability(userId);
+    if (!availability.purchaseAvailable) return [];
+    const result = await this.database.transaction((client) =>
+      client.query<{
+        id: string;
+        plan_key: string;
+        duration_months: number;
+        price_irr: string;
+        currency: string;
+      }>(
+        `SELECT id, plan_key, duration_months, price_irr, currency
+         FROM subscription_plans
+         WHERE is_active = true AND price_irr IS NOT NULL
+         ORDER BY duration_months ASC`,
+      ),
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      planKey: row.plan_key,
+      durationMonths: row.duration_months,
+      priceIrr: Number(row.price_irr),
+      currency: row.currency,
+    }));
+  }
+
+  async getMySubscriptions(userId: string) {
+    const result = await this.database.transaction((client) =>
+      client.query<{
+        id: string;
+        entitlement_key: string;
+        starts_at: Date;
+        expires_at: Date;
+        revoked_at: Date | null;
+        order_id: string;
+        amount_irr_snapshot: string;
+        currency_snapshot: string;
+        status: string;
+      }>(
+        `SELECT entitlement.id, entitlement.entitlement_key, entitlement.starts_at,
+                entitlement.expires_at, entitlement.revoked_at,
+                orders.id AS order_id, orders.amount_irr_snapshot,
+                orders.currency_snapshot, orders.status
+         FROM user_entitlements entitlement
+         JOIN subscription_orders orders ON orders.id = entitlement.source_order_id
+         WHERE entitlement.user_id = $1
+         ORDER BY entitlement.created_at DESC
+         LIMIT 100`,
+        [userId],
+      ),
+    );
+    const now = Date.now();
+    return result.rows.map((row) => ({
+      id: row.id,
+      entitlement: row.entitlement_key,
+      startsAt: row.starts_at.toISOString(),
+      expiresAt: row.expires_at.toISOString(),
+      active: row.revoked_at === null && row.starts_at.getTime() <= now && row.expires_at.getTime() > now,
+      revoked: row.revoked_at !== null,
+      order: {
+        id: row.order_id,
+        amountIrr: Number(row.amount_irr_snapshot),
+        currency: row.currency_snapshot,
+        status: row.status,
+      },
+    }));
+  }
+
+  async recordThresholdReached(
+    eligibleAccountCount: number,
+    eligibilityPolicyVersion: string,
+  ): Promise<{ recorded: boolean; thresholdReachedAt: string | null }> {
+    if (!Number.isSafeInteger(eligibleAccountCount) || eligibleAccountCount < 200_000) {
+      throw new BadRequestException({
+        code: "MAP_THRESHOLD_NOT_REACHED",
+        message: "The eligible-account count has not reached the configured threshold.",
+      });
+    }
+    if (!eligibilityPolicyVersion.trim() || eligibilityPolicyVersion.length > 64) {
+      throw new BadRequestException({
+        code: "INVALID_ELIGIBILITY_POLICY_VERSION",
+        message: "A valid eligibility policy version is required.",
+      });
+    }
+    const result = await this.database.transaction((client) =>
+      client.query<{ threshold_reached_at: Date }>(
+        `INSERT INTO map_access_threshold_events
+           (id, eligible_count_at_threshold, eligibility_policy_version)
+         VALUES (1, $1, $2)
+         ON CONFLICT (id) DO NOTHING
+         RETURNING threshold_reached_at`,
+        [eligibleAccountCount, eligibilityPolicyVersion],
+      ),
+    );
+    if (result.rows[0]) {
+      return { recorded: true, thresholdReachedAt: result.rows[0].threshold_reached_at.toISOString() };
+    }
+    const existing = await this.database.transaction((client) =>
+      client.query<{ threshold_reached_at: Date }>(
+        "SELECT threshold_reached_at FROM map_access_threshold_events WHERE id = 1",
+      ),
+    );
+    return {
+      recorded: false,
+      thresholdReachedAt: existing.rows[0]?.threshold_reached_at.toISOString() ?? null,
+    };
+  }
+
+  async createOrder(userId: string, planId: string, idempotencyKey: string) {
+    if (!IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
+      throw new BadRequestException({
+        code: "INVALID_IDEMPOTENCY_KEY",
+        message: "A 43–128 character high-entropy base64url Idempotency-Key is required.",
+      });
+    }
+    const availability = await this.getAvailability(userId);
+    if (!availability.purchaseAvailable) {
+      throw new ForbiddenException({
+        code: "SUBSCRIPTION_PURCHASE_NOT_AVAILABLE",
+        message: "Map subscription purchases are not available yet.",
+      });
+    }
+
+    // No provider is registered in this build. Fail before creating a dangling order.
+    const provider = this.paymentProviders.getDefault();
+
+    const planResult = await this.database.transaction((client) =>
+      client.query<{
+        id: string;
+        plan_key: string;
+        duration_months: number;
+        price_irr: string;
+        currency: string;
+      }>(
+        `SELECT id, plan_key, duration_months, price_irr, currency
+         FROM subscription_plans
+         WHERE id = $1 AND is_active = true AND price_irr IS NOT NULL`,
+        [planId],
+      ),
+    );
+    const plan = planResult.rows[0];
+    if (!plan) throw new NotFoundException({ code: "SUBSCRIPTION_PLAN_NOT_FOUND", message: "The selected plan is not available." });
+
+    const order = await this.database.transaction(async (client) => {
+      const existing = await client.query<{
+        id: string;
+        plan_id: string;
+        amount_irr_snapshot: string;
+        currency_snapshot: string;
+        status: string;
+        payment_provider: string | null;
+      }>(
+        "SELECT id, plan_id, amount_irr_snapshot, currency_snapshot, status, payment_provider FROM subscription_orders WHERE user_id = $1 AND idempotency_key = $2 FOR UPDATE",
+        [userId, idempotencyKey],
+      );
+      if (existing.rows[0]) {
+        const prior = existing.rows[0];
+        if (prior.plan_id !== plan.id) {
+          throw new ConflictException({ code: "IDEMPOTENCY_KEY_REUSED", message: "This Idempotency-Key was already used for a different plan." });
+        }
+        if (prior.status !== "pending") {
+          throw new ConflictException({ code: "SUBSCRIPTION_ORDER_NOT_PENDING", message: "This order is no longer pending." });
+        }
+        if (prior.payment_provider && prior.payment_provider !== provider.key) {
+          throw new ConflictException({ code: "PAYMENT_PROVIDER_MISMATCH", message: "The pending order belongs to a different payment provider." });
+        }
+        return { id: prior.id, amountIrr: Number(prior.amount_irr_snapshot), currency: prior.currency_snapshot };
+      }
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO subscription_orders
+           (user_id, plan_id, plan_key_snapshot, duration_months_snapshot,
+            amount_irr_snapshot, currency_snapshot, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         RETURNING id`,
+        [userId, plan.id, plan.plan_key, plan.duration_months, plan.price_irr, plan.currency, idempotencyKey],
+      );
+      const orderId = inserted.rows[0]?.id;
+      if (!orderId) throw new ServiceUnavailableException({ code: "SUBSCRIPTION_ORDER_CREATE_FAILED", message: "The order could not be created." });
+      await client.query(
+        "INSERT INTO subscription_events(user_id, order_id, event_type, metadata) VALUES ($1, $2, 'order_created', $3::jsonb)",
+        [userId, orderId, JSON.stringify({ planKey: plan.plan_key, durationMonths: plan.duration_months })],
+      );
+      return { id: orderId, amountIrr: Number(plan.price_irr), currency: plan.currency };
+    });
+
+    const checkout = await provider.createCheckout({
+      orderId: order.id,
+      amountIrr: order.amountIrr,
+      currency: "IRR",
+      description: `اشتراک نقشه دورهمی - ${plan.duration_months} ماه`,
+    });
+    await this.database.transaction((client) =>
+      client.query(
+        `UPDATE subscription_orders
+         SET payment_provider = $2, provider_order_id = $3, updated_at = now()
+         WHERE id = $1 AND status = 'pending'`,
+        [order.id, provider.key, checkout.providerOrderId],
+      ),
+    );
+    return {
+      orderId: order.id,
+      status: "pending",
+      amountIrr: order.amountIrr,
+      currency: "IRR",
+      redirectUrl: checkout.redirectUrl,
+    };
+  }
+
+  async handlePaymentCallback(
+    providerKey: string,
+    payload: Record<string, unknown>,
+    signature: string,
+  ) {
+    const provider = this.paymentProviders.get(providerKey);
+    const verified = await provider.verifyCallback(payload, signature);
+    return this.applyVerifiedPayment(providerKey, verified);
+  }
+
+  private async applyVerifiedPayment(providerKey: string, payment: VerifiedPaymentCallback) {
+    if (!payment.providerOrderId || !payment.transactionId || !Number.isSafeInteger(payment.amountIrr) || payment.amountIrr <= 0 || payment.currency !== "IRR") {
+      throw new BadRequestException({ code: "INVALID_PAYMENT_CALLBACK", message: "The verified payment data is incomplete or invalid." });
+    }
+
+    return this.database.transaction(async (client) => {
+      const orderResult = await client.query<{
+        id: string;
+        user_id: string;
+        status: string;
+        amount_irr_snapshot: string;
+        currency_snapshot: string;
+        duration_months_snapshot: number;
+      }>(
+        `SELECT id, user_id, status, amount_irr_snapshot, currency_snapshot, duration_months_snapshot
+         FROM subscription_orders
+         WHERE payment_provider = $1 AND provider_order_id = $2
+         FOR UPDATE`,
+        [providerKey, payment.providerOrderId],
+      );
+      const order = orderResult.rows[0];
+      if (!order) throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND", message: "The payment order was not found." });
+      if (order.status === "paid") return { status: "paid", duplicate: true };
+      if (order.status !== "pending") {
+        throw new ConflictException({ code: "SUBSCRIPTION_ORDER_NOT_PENDING", message: "The order is no longer payable." });
+      }
+      if (Number(order.amount_irr_snapshot) !== payment.amountIrr || order.currency_snapshot !== payment.currency) {
+        throw new ConflictException({ code: "PAYMENT_AMOUNT_MISMATCH", message: "The verified payment amount does not match the order." });
+      }
+
+      if (payment.status === "failed") {
+        await client.query(
+          "INSERT INTO payment_transactions(order_id, provider, provider_transaction_id, amount_irr, currency, status, signature_verified, verified_at) VALUES ($1, $2, $3, $4, $5, 'failed', true, now()) ON CONFLICT (provider, provider_transaction_id) DO NOTHING",
+          [order.id, providerKey, payment.transactionId, payment.amountIrr, payment.currency],
+        );
+        await client.query(
+          "UPDATE subscription_orders SET status = 'payment_failed', updated_at = now() WHERE id = $1 AND status = 'pending'",
+          [order.id],
+        );
+        await client.query(
+          "INSERT INTO subscription_events(user_id, order_id, event_type, metadata) VALUES ($1, $2, 'payment_failed', $3::jsonb)",
+          [order.user_id, order.id, JSON.stringify({ provider: providerKey, transactionId: payment.transactionId })],
+        );
+        return { status: "payment_failed", duplicate: false };
+      }
+
+      const transactionInsert = await client.query<{ id: string }>(
+        `INSERT INTO payment_transactions
+           (order_id, provider, provider_transaction_id, amount_irr, currency, status, signature_verified, verified_at)
+         VALUES ($1, $2, $3, $4, $5, 'verified', true, now())
+         ON CONFLICT (provider, provider_transaction_id) DO NOTHING
+         RETURNING id`,
+        [order.id, providerKey, payment.transactionId, payment.amountIrr, payment.currency],
+      );
+      if (!transactionInsert.rows[0]) {
+        const existingTransaction = await client.query<{ order_id: string; status: string }>(
+          "SELECT order_id, status FROM payment_transactions WHERE provider = $1 AND provider_transaction_id = $2",
+          [providerKey, payment.transactionId],
+        );
+        if (existingTransaction.rows[0]?.order_id !== order.id || existingTransaction.rows[0]?.status !== "verified") {
+          throw new ConflictException({ code: "PAYMENT_TRANSACTION_REPLAYED", message: "The payment transaction is already bound to another order or state." });
+        }
+      }
+
+      await client.query(
+        "UPDATE subscription_orders SET status = 'paid', paid_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending'",
+        [order.id],
+      );
+      const entitlementStart = await client.query<{ starts_at: Date }>(
+        `SELECT GREATEST(
+           now(),
+           COALESCE(MAX(expires_at), now())
+         ) AS starts_at
+         FROM user_entitlements
+         WHERE user_id = $1 AND entitlement_key = 'map' AND revoked_at IS NULL`,
+        [order.user_id],
+      );
+      const startsAt = entitlementStart.rows[0]?.starts_at ?? new Date();
+      const entitlement = await client.query<{ id: string }>(
+        `INSERT INTO user_entitlements
+           (user_id, entitlement_key, source_order_id, starts_at, expires_at)
+         VALUES ($1, 'map', $2, $3, $3 + make_interval(months => $4::int))
+         RETURNING id`,
+        [order.user_id, order.id, startsAt, order.duration_months_snapshot],
+      );
+      await client.query(
+        "INSERT INTO subscription_events(user_id, order_id, event_type, metadata) VALUES ($1, $2, 'payment_verified', $3::jsonb), ($1, $2, 'entitlement_activated', $4::jsonb)",
+        [
+          order.user_id,
+          order.id,
+          JSON.stringify({ provider: providerKey, transactionId: payment.transactionId, amountIrr: payment.amountIrr }),
+          JSON.stringify({ entitlementId: entitlement.rows[0]?.id, startsAt: startsAt.toISOString(), durationMonths: order.duration_months_snapshot }),
+        ],
+      );
+      await client.query(
+        "INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata) VALUES (NULL, 'subscription.payment.verified', 'subscription_order', $1, $2::jsonb)",
+        [order.id, JSON.stringify({ provider: providerKey, transactionId: payment.transactionId })],
+      );
+      return { status: "paid", duplicate: false, entitlementId: entitlement.rows[0]?.id };
+    });
+  }
+
+  async createPlan(dto: UpsertSubscriptionPlanDto, actorUserId: string) {
+    const active = dto.isActive ?? (dto.priceIrr != null);
+    if (active && (dto.priceIrr == null || dto.priceIrr <= 0)) {
+      throw new BadRequestException({ code: "INVALID_SUBSCRIPTION_PRICE", message: "An active plan must have a positive IRR price." });
+    }
+    const result = await this.database.transaction(async (client) => {
+      const inserted = await client.query<{ id: string; plan_key: string; duration_months: number; price_irr: string | null; is_active: boolean }>(
+        `INSERT INTO subscription_plans(plan_key, duration_months, price_irr, currency, is_active)
+         VALUES ($1, $2, $3, 'IRR', $4)
+         RETURNING id, plan_key, duration_months, price_irr, is_active`,
+        [dto.planKey, dto.durationMonths, dto.priceIrr ?? null, active],
+      );
+      const plan = inserted.rows[0];
+      await client.query(
+        "INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'subscription.plan.created', 'subscription_plan', $2, $3::jsonb)",
+        [actorUserId, plan.id, JSON.stringify({ planKey: plan.plan_key, durationMonths: plan.duration_months, priceIrr: plan.price_irr, isActive: plan.is_active })],
+      );
+      return plan;
+    });
+    return result;
+  }
+
+  async updatePlan(planId: string, dto: UpdateSubscriptionPlanDto, actorUserId: string) {
+    return this.database.transaction(async (client) => {
+      const currentResult = await client.query<{ id: string; plan_key: string; duration_months: number; price_irr: string | null; is_active: boolean }>(
+        "SELECT id, plan_key, duration_months, price_irr, is_active FROM subscription_plans WHERE id = $1 FOR UPDATE",
+        [planId],
+      );
+      const current = currentResult.rows[0];
+      if (!current) throw new NotFoundException({ code: "SUBSCRIPTION_PLAN_NOT_FOUND", message: "The subscription plan was not found." });
+      const nextPrice = dto.priceIrr === undefined ? current.price_irr : dto.priceIrr;
+      const nextActive = dto.isActive ?? current.is_active;
+      if (nextActive && (nextPrice == null || Number(nextPrice) <= 0)) {
+        throw new BadRequestException({ code: "INVALID_SUBSCRIPTION_PRICE", message: "An active plan must have a positive IRR price." });
+      }
+      const updated = await client.query(
+        `UPDATE subscription_plans
+         SET price_irr = $2, is_active = $3, updated_at = now()
+         WHERE id = $1
+         RETURNING id, plan_key, duration_months, price_irr, is_active`,
+        [planId, nextPrice, nextActive],
+      );
+      await client.query(
+        "INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'subscription.plan.updated', 'subscription_plan', $2, $3::jsonb)",
+        [actorUserId, planId, JSON.stringify({ previousPriceIrr: current.price_irr, nextPriceIrr: nextPrice, previousActive: current.is_active, nextActive })],
+      );
+      return updated.rows[0];
+    });
+  }
+
+  async getFinanceReport(from?: string, to?: string) {
+    if (from && to && Date.parse(from) >= Date.parse(to)) {
+      throw new BadRequestException({ code: "INVALID_DATE_RANGE", message: "The report start must be earlier than the report end." });
+    }
+    const result = await this.database.transaction((client) =>
+      client.query<{
+        status: string;
+        order_count: string;
+        total_amount_irr: string;
+      }>(
+        `SELECT status, COUNT(*)::text AS order_count,
+                COALESCE(SUM(amount_irr_snapshot), 0)::text AS total_amount_irr
+         FROM subscription_orders
+         WHERE ($1::timestamptz IS NULL OR created_at >= $1::timestamptz)
+           AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz)
+         GROUP BY status
+         ORDER BY status`,
+        [from ?? null, to ?? null],
+      ),
+    );
+    return result.rows.map((row) => ({
+      status: row.status,
+      orderCount: Number(row.order_count),
+      totalAmountIrr: Number(row.total_amount_irr),
+    }));
+  }
+}
