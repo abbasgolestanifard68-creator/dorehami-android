@@ -412,6 +412,24 @@ export class SupportService {
     });
   }
 
+  async listStaffQueues(userId: string) {
+    const result = await this.database.transaction((client) =>
+      client.query<{ queue_key: SupportTicketQueue; display_name: string }>(
+        "SELECT queue_key, display_name FROM support_queues WHERE is_active = true ORDER BY queue_key",
+      ),
+    );
+    const accessible = await Promise.all(
+      result.rows.map(async (queue) => ({
+        ...queue,
+        allowed: await this.authorization.canAccessQueue(userId, queue.queue_key, QUEUE_ACCESS[queue.queue_key].read),
+      })),
+    );
+    return accessible.filter((queue) => queue.allowed).map(({ queue_key, display_name }) => ({
+      queueKey: queue_key,
+      displayName: display_name,
+    }));
+  }
+
   async listQueueTickets(userId: string, queue: SupportTicketQueue, status?: string) {
     if (!Object.prototype.hasOwnProperty.call(QUEUE_ACCESS, queue)) {
       throw new BadRequestException({ code: "INVALID_SUPPORT_QUEUE", message: "The support queue is invalid." });
