@@ -50,6 +50,29 @@ test("location update rejects stale device timestamps", async () => {
   );
 });
 
+test("location updates require consent and expire after two minutes", async () => {
+  const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  const database = {
+    transaction: async (work: (client: { query: (sql: string, values?: unknown[]) => Promise<any> }) => Promise<unknown>) =>
+      work({ query: async (sql: string, values?: unknown[]) => {
+        calls.push({ sql, values });
+        if (sql.includes("RETURNING expires_at")) return { rows: [{ expires_at: new Date(Date.now() + 120_000) }], rowCount: 1 };
+        return { rows: [{}], rowCount: 1 };
+      } }),
+  };
+  const subscriptions = { getAvailability: async () => ({ purchaseAvailable: false, hasActiveSubscription: false }) };
+  const service = new MapService(database as any, subscriptions as any);
+  const result = await service.updateLocation(userId, {
+    latitude: 35.6892, longitude: 51.3890, accuracyMeters: 20,
+    observedAt: new Date().toISOString(), foreground: true,
+  });
+  assert.equal(result.status, "location_updated");
+  const write = calls.find((call) => call.sql.includes("RETURNING expires_at"));
+  assert.match(write?.sql ?? "", /ST_SetSRID/);
+  assert.match(write?.sql ?? "", /make_interval/);
+  assert.equal(write?.values?.[5], 120);
+});
+
 test("nearby response uses snapped coordinates and hides blocked users", async () => {
   const statements: string[] = [];
   const database = {
@@ -77,6 +100,8 @@ test("nearby response uses snapped coordinates and hides blocked users", async (
   assert.equal(result.locationPrecisionMeters, 250);
   assert.equal(result.users[0].distanceBand, "1_3km");
   assert.equal(result.users[0].latitude, 35.69);
+  assert.equal("distanceMeters" in result.users[0], false);
+  assert.equal("exactLatitude" in result.users[0], false);
   const nearbySql = statements.find((sql) => sql.includes("WITH me AS")) ?? "";
   assert.match(nearbySql, /ST_SnapToGrid/);
   assert.match(nearbySql, /ST_DWithin/);
