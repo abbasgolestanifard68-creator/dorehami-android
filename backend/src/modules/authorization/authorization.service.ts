@@ -55,10 +55,10 @@ export class AuthorizationService {
     queue: SupportQueueKey,
     requiredCapability: string,
   ): Promise<boolean> {
-    const [hasCapability, hasAssignment] = await Promise.all([
-      this.hasAllCapabilities(userId, [requiredCapability]),
-      this.hasQueueAssignment(userId, queue),
-    ]);
-    return hasCapability && hasAssignment;
+    const capabilities = await this.getCapabilities(userId);
+    if (!capabilities.has(requiredCapability)) return false;
+    // The owner capability is deliberately seeded only for the owner role.
+    if (capabilities.has("access.roles.manage")) return true;
+    return this.hasQueueAssignment(userId, queue);
   }
 }
