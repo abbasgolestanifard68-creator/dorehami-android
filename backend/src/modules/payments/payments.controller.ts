@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Headers, Param, Post, RawBodyRequest, Req } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Headers, Param, Post, Req } from "@nestjs/common";
+import type { RawBodyRequest } from "@nestjs/common";
 import type { Request } from "express";
 import { SubscriptionService } from "../subscriptions/subscription.service";
 
