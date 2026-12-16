@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, ForbiddenException, HttpException, HttpStatus, Inject,
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, GoneException, HttpException, HttpStatus, Inject,
   Post, Req, ServiceUnavailableException, UnauthorizedException, UseGuards, ValidationPipe,
 } from "@nestjs/common";
 import type { Request } from "express";
@@ -52,33 +52,28 @@ export class AuthController {
 
   @Post("otp/request")
   @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 }, installation: { limit: 3, ttl: 15 * 60_000 } })
-  @ApiOperation({ summary: "Request a one-time phone verification code" })
-  @ApiResponse({ status: 503, description: "OTP provider is not configured; no code is sent." })
-  requestOtp(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: RequestOtpDto })) body: RequestOtpDto) {
-    return this.authService.requestOtp(body);
+  @ApiOperation({ summary: "Legacy phone OTP registration is retired; use username/password registration" })
+  @ApiResponse({ status: 410, description: "Phone OTP authentication is permanently disabled in the current account model." })
+  requestOtp(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: RequestOtpDto })) _body: RequestOtpDto): never {
+    throw new GoneException({ code: "LEGACY_PHONE_AUTH_DISABLED", message: "Phone OTP is not part of the current account model. Register with a unique username and password." });
   }
 
   @Post("otp/verify")
   @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 5, ttl: 10 * 60_000 }, installation: { limit: 5, ttl: 10 * 60_000 } })
-  @ApiOperation({ summary: "Verify a one-time phone code" })
-  @ApiResponse({ status: 503, description: "OTP verification is not configured; no session is created." })
-  verifyOtp(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: VerifyOtpDto })) body: VerifyOtpDto) {
-    return this.authService.verifyOtp(body);
+  @ApiOperation({ summary: "Legacy phone OTP verification is retired" })
+  @ApiResponse({ status: 410, description: "Phone OTP authentication is permanently disabled." })
+  verifyOtp(@Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: VerifyOtpDto })) _body: VerifyOtpDto): never {
+    throw new GoneException({ code: "LEGACY_PHONE_AUTH_DISABLED", message: "Phone OTP is not part of the current account model. Use username and password." });
   }
-
 
   @Post("password/setup")
   @Throttle({ default: { limit: 3, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 }, installation: { limit: 3, ttl: 15 * 60_000 } })
-  @ApiOperation({ summary: "Set a password using a single-use phone-verification onboarding grant" })
-  async passwordSetup(
-    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: PasswordSetupDto })) body: PasswordSetupDto,
-  ) {
-    const result = await this.authService.setPassword(body);
-    if (result.status === "password_set") return result;
-    if (result.status === "password_already_set") {
-      throw new ConflictException({ code: "PASSWORD_ALREADY_SET", message: "A password is already configured for this account." });
-    }
-    throw new UnauthorizedException({ code: "INVALID_ONBOARDING_GRANT", message: "The phone-verification grant is invalid, expired, used, or belongs to another installation." });
+  @ApiOperation({ summary: "Legacy OTP-based password setup is retired" })
+  @ApiResponse({ status: 410, description: "Legacy phone onboarding is permanently disabled." })
+  passwordSetup(
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: PasswordSetupDto })) _body: PasswordSetupDto,
+  ): never {
+    throw new GoneException({ code: "LEGACY_PHONE_AUTH_DISABLED", message: "Create a new account with a unique username and password." });
   }
 
   @Post("username/login")
@@ -111,30 +106,12 @@ export class AuthController {
 
   @Post("password/login")
   @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 5, ttl: 15 * 60_000 }, installation: { limit: 5, ttl: 15 * 60_000 } })
-  @ApiOperation({ summary: "Sign in with a previously configured password" })
-  async passwordLogin(
-    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: PasswordLoginDto })) body: PasswordLoginDto,
-    @Req() request: Request,
-  ) {
-    const result = await this.authService.loginWithPassword(body, {
-      ipAddress: request.ip ?? null,
-      userAgent: request.get("user-agent") ?? null,
-    });
-    if (result.status === "authenticated") return result;
-    if (result.status === "locked") {
-      throw new HttpException({
-        code: "ACCOUNT_TEMPORARILY_LOCKED",
-        message: "Too many incorrect password attempts. Try again after the lock expires.",
-        lockedUntil: result.lockedUntil,
-      }, HttpStatus.LOCKED);
-    }
-    if (result.status === "session_active") {
-      throw new ConflictException({ code: "SESSION_ALREADY_ACTIVE", message: "This account already has an active session. Sign out from that session first." });
-    }
-    if (result.status === "phone_or_age_unverified") {
-      throw new UnauthorizedException({ code: "ACCOUNT_VERIFICATION_REQUIRED", message: "Account verification is required." });
-    }
-    throw new UnauthorizedException({ code: "INVALID_CREDENTIALS", message: "Phone number or password is incorrect." });
+  @ApiOperation({ summary: "Legacy phone-based password login is retired; use username/password login" })
+  @ApiResponse({ status: 410, description: "Phone-based login is permanently disabled." })
+  passwordLogin(
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: PasswordLoginDto })) _body: PasswordLoginDto,
+  ): never {
+    throw new GoneException({ code: "LEGACY_PHONE_AUTH_DISABLED", message: "Sign in with your unique username and password." });
   }
 
   @Post("device-credentials/challenge")

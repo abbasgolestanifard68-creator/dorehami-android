@@ -29,12 +29,12 @@ test("liveness endpoint reports the API process as alive", async () => {
   assert.equal(response.body.check, "liveness");
 });
 
-test("OTP endpoint stays unavailable until a real provider is configured", async () => {
+test("legacy OTP endpoint is retired under username/password authentication", async () => {
   const response = await request(app.getHttpServer())
     .post("/v1/auth/otp/request")
     .send({ phone: "+989121234567", installationId: "device-123456", intent: "sign_in" })
-    .expect(503);
-  assert.equal(response.body.error.code, "OTP_PROVIDER_NOT_CONFIGURED");
+    .expect(410);
+  assert.equal(response.body.error.code, "LEGACY_PHONE_AUTH_DISABLED");
   assert.ok(response.body.error.requestId);
 });
 
@@ -80,6 +80,15 @@ test("password login rejects malformed input before database access", async () =
     .expect(400);
   assert.equal(response.body.error.code, "VALIDATION_ERROR");
 });
+
+test("legacy phone/password login is retired", async () => {
+  const response = await request(app.getHttpServer())
+    .post("/v1/auth/password/login")
+    .send({ phone: "+989121234567", password: "correct-horse-battery-1", installationId: "device-123456" })
+    .expect(410);
+  assert.equal(response.body.error.code, "LEGACY_PHONE_AUTH_DISABLED");
+});
+
 
 test("password setup rejects malformed or mismatched credentials at the HTTP boundary", async () => {
   const response = await request(app.getHttpServer())

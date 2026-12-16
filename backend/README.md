@@ -22,8 +22,7 @@
 - GET /v1/health/ready: بررسی اتصال PostgreSQL
 - GET /v1/docs: Swagger UI
 - GET /v1/app/version-policy?platform=android&version=0.7.0: سیاست نسخه اجباری
-- POST /v1/auth/otp/request: قرارداد درخواست OTP
-- POST /v1/auth/otp/verify: قرارداد تأیید OTP
+- POST /v1/auth/otp/request و /v1/auth/otp/verify: مسیرهای legacy و retired؛ پاسخ 410 LEGACY_PHONE_AUTH_DISABLED
 
 ## مرزهای عملیاتی
 OTP request/verify عمداً تا زمان انتخاب و اتصال provider واقعی با 503 پاسخ می‌دهند. در حال حاضر کد OTP ارسال نمی‌شود، challenge در DB ایجاد نمی‌شود، حساب یا نشست ساخته نمی‌شود و هیچ توکنی صادر نمی‌شود. این رفتار مانع معرفی اشتباه stub به‌عنوان احراز هویت عملیاتی است.

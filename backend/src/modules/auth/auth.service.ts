@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, GoneException, Injectable } from '@nestjs/common';
 
 // A non-secret Argon2id hash used to equalize unknown/unconfigured-account login work.
 const DUMMY_PASSWORD_HASH = '$argon2id$v=19$m=19456,t=2,p=1$lVliWfNS+5yg5vhezyPPaw$CYD1DuKv8dCNrikgvXJldakwVwCCF/PlJjQs07GGfjg';
@@ -86,16 +86,16 @@ export class AuthService {
   }
 
   requestOtp(_input: RequestOtpDto): never {
-    throw new ServiceUnavailableException({
-      code: 'OTP_PROVIDER_NOT_CONFIGURED',
-      message: 'OTP delivery is not configured for this environment.',
+    throw new GoneException({
+      code: "LEGACY_PHONE_AUTH_DISABLED",
+      message: "Phone OTP is not part of the current username/password account model.",
     });
   }
 
   verifyOtp(_input: VerifyOtpDto): never {
-    throw new ServiceUnavailableException({
-      code: 'OTP_VERIFICATION_NOT_CONFIGURED',
-      message: 'OTP verification is not configured for this environment.',
+    throw new GoneException({
+      code: "LEGACY_PHONE_AUTH_DISABLED",
+      message: "Phone OTP is not part of the current username/password account model.",
     });
   }
 

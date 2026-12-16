@@ -108,8 +108,8 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
   /auth/otp/request:
     post:
-      x-status: proposed
-      summary: Send a one-time code by SMS (alternative to passwords; owner must decide)
+      x-status: retired
+      summary: Legacy phone OTP endpoint; returns 410 LEGACY_PHONE_AUTH_DISABLED
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [phone], properties: { phone: { type: string } } } } }
