@@ -206,3 +206,90 @@ test("requesters cannot read another user's ticket", async () => {
   );
   assert.equal(ownershipFilterUsed, true);
 });
+
+test("ticket message retry returns the existing message without incrementing sequence", async () => {
+  let sequenceUpdates = 0;
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("FROM support_tickets") && sql.includes("WHERE id = $1")) {
+      return { rows: [{
+        id: ticketId,
+        ticket_number: "1006",
+        queue_key: "user_support",
+        requester_user_id: userId,
+        requester_kind: "user",
+        category: "profile",
+        subject: "مشکل پروفایل",
+        status: "waiting_for_staff",
+        assigned_to_user_id: null,
+        next_message_sequence: "3",
+      }] };
+    }
+    if (sql.includes("SELECT status, next_message_sequence")) {
+      return { rows: [{ status: "waiting_for_staff", next_message_sequence: "3", assigned_to_user_id: null, requester_user_id: userId }] };
+    }
+    if (sql.includes("SELECT id, sequence FROM support_ticket_messages")) {
+      return { rows: [{ id: "00000000-0000-4000-8000-000000000003", sequence: "2" }] };
+    }
+    if (sql.includes("UPDATE support_tickets")) sequenceUpdates += 1;
+    return { rows: [] };
+  });
+  const service = new SupportService(database, fakeAuthorization({ manager: false }));
+  const result = await service.sendTicketMessage(
+    userId,
+    ticketId,
+    { clientMessageId: "message-retry-id-12345", body: "پیگیری درخواست" },
+    false,
+  );
+  assert.equal(result.duplicate, true);
+  assert.equal(result.sequence, 2);
+  assert.equal(sequenceUpdates, 0);
+});
+
+test("staff cannot reply after a ticket has been reassigned to another operator", async () => {
+  const otherStaff = "00000000-0000-4000-8000-000000000009";
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("FROM support_tickets") && sql.includes("WHERE id = $1")) {
+      return { rows: [{
+        id: ticketId,
+        ticket_number: "1007",
+        queue_key: "user_support",
+        requester_user_id: userId,
+        requester_kind: "user",
+        category: "profile",
+        subject: "مشکل پروفایل",
+        status: "assigned",
+        assigned_to_user_id: otherStaff,
+        next_message_sequence: "2",
+      }] };
+    }
+    return { rows: [] };
+  });
+  const authorization = {
+    hasAllCapabilities: async () => false,
+    canAccessQueue: async () => true,
+  } as unknown as AuthorizationService;
+  const service = new SupportService(database, authorization);
+  await assert.rejects(
+    () => service.sendTicketMessage(
+      "00000000-0000-4000-8000-000000000008",
+      ticketId,
+      { clientMessageId: "message-staff-id-123456", body: "پاسخ اپراتور" },
+      true,
+    ),
+    (error: unknown) => error instanceof ForbiddenException,
+  );
+});
+
+test("assigned status can only be reached through the assignment workflow", async () => {
+  let queried = false;
+  const database = fakeDatabase(async () => {
+    queried = true;
+    return { rows: [] };
+  });
+  const service = new SupportService(database, fakeAuthorization({ queueAllowed: true }));
+  await assert.rejects(
+    () => service.updateTicketStatus(userId, ticketId, "assigned", "assignment"),
+    (error: unknown) => error instanceof BadRequestException,
+  );
+  assert.equal(queried, false);
+});
