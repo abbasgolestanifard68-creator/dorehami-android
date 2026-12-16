@@ -26,6 +26,24 @@ export class AuthorizationService {
     return new Set(result.rows.map((row) => row.capability_key));
   }
 
+  async hasRole(userId: string, roleKey: string): Promise<boolean> {
+    const result = await this.database.transaction((client) =>
+      client.query<{ allowed: boolean }>(
+        `SELECT EXISTS (
+           SELECT 1
+           FROM user_role_assignments assignment
+           JOIN access_roles role ON role.id = assignment.role_id
+           WHERE assignment.user_id = $1
+             AND role.role_key = $2
+             AND assignment.revoked_at IS NULL
+             AND (assignment.expires_at IS NULL OR assignment.expires_at > now())
+         ) AS allowed`,
+        [userId, roleKey],
+      ),
+    );
+    return result.rows[0]?.allowed === true;
+  }
+
   async hasAllCapabilities(userId: string, required: readonly string[]): Promise<boolean> {
     if (required.length === 0) return true;
     const available = await this.getCapabilities(userId);
