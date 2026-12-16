@@ -132,7 +132,8 @@ CREATE TABLE IF NOT EXISTS refund_records (
   reason varchar(500) NOT NULL CHECK (length(btrim(reason)) > 0),
   status varchar(16) NOT NULL CHECK (status IN ('pending', 'verified', 'failed')),
   created_at timestamptz NOT NULL DEFAULT now(),
-  verified_at timestamptz
+  verified_at timestamptz,
+  CHECK (status <> 'verified' OR verified_at IS NOT NULL)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_refund_records_provider_reference
   ON refund_records(provider, provider_refund_id)
