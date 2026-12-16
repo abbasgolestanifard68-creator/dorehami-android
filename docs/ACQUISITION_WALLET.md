@@ -1,0 +1,55 @@
+# Acquisition manager wallet and withdrawals
+
+## Scope in this change
+
+This backend foundation adds manager-owned referral attribution, sale commission ledger entries, encrypted bank destination storage, withdrawal requests, and finance review/manual payout recording. It does not enable withdrawals by default and does not initiate a bank transfer.
+
+## Commission rules
+
+- An attribution is recorded once per referred account and cannot be changed by the account or manager later.
+- A subscription order snapshots the acquisition link and manager at order creation.
+- Only a server-verified successful subscription payment creates a commission ledger credit.
+- Manager gross share is 50% of the verified sale amount. The separate 10% deduction is applied to the manager gross share; the net amount is credited.
+- The unique order-credit index and payment callback transaction make repeated callbacks unable to credit the same order twice.
+- Refund/chargeback commission reversals still require integration with a verified refund workflow before real sales or withdrawals are enabled.
+
+## Manager endpoints
+
+- GET /v1/acquisition-wallet/me — available, pending, reserved, paid, gross commission, deduction, and policy status.
+- GET /v1/acquisition-wallet/links — the manager's own acquisition links.
+- GET /v1/acquisition-wallet/payout-destinations — own masked bank destinations only.
+- POST /v1/acquisition-wallet/payout-destinations — add an Iranian Sheba; stored as AES-256-GCM ciphertext, with a keyed fingerprint for duplicate detection. Plaintext is never stored or returned.
+- GET /v1/acquisition-wallet/withdrawals — own withdrawal history.
+- POST /v1/acquisition-wallet/withdrawals — submit an idempotent request against a verified destination.
+- POST /v1/acquisition-wallet/withdrawals/:withdrawalId/cancel — cancel only while status is submitted.
+- POST /v1/referrals/attribute — record the signed-in user's referral code once; later reassignment is rejected.
+
+## Owner and finance endpoints
+
+- POST /v1/admin/acquisition-links — owner creates a unique link for an account with the acquisition-manager role.
+- POST /v1/admin/finance/acquisition-withdrawals/payout-destinations/:destinationId/verify — finance verifies a destination after manual identity/bank checks.
+- GET /v1/admin/finance/acquisition-withdrawals — review queue.
+- POST /v1/admin/finance/acquisition-withdrawals/:withdrawalId/review — approve or reject with a reason for rejection.
+- POST /v1/admin/finance/acquisition-withdrawals/:withdrawalId/paid — record a completed manual bank transfer and its bank reference. The requester and reviewer cannot be the person recording payment.
+
+## Security and accounting
+
+- Commission and withdrawal event records are append-only.
+- A manager row lock serializes balance checks and withdrawal requests; idempotency keys prevent duplicate requests.
+- The wallet is calculated from the ledger and withdrawal states, not a client-maintained balance.
+- Payout destinations are encrypted with AES-256-GCM. Configure PAYOUT_ENCRYPTION_KEY as 64 hexadecimal characters and PAYOUT_ENCRYPTION_KEY_VERSION in the secret manager. Do not commit either value.
+- Separate server-side capabilities protect manager, finance-review, finance-execution, and bank-destination verification actions.
+- A paid withdrawal requires a transfer reference. No bank API/provider is called.
+
+## Disabled-by-default policy
+
+acquisition_wallet_policy starts with withdrawals_enabled = false. The owner must explicitly configure minimum/maximum withdrawal, daily/monthly limits, and settlement hold days before enabling withdrawals. The endpoint rejects requests while disabled. No default limits, hold period, or legal tax classification is invented by this change.
+
+## Remaining work before production use
+
+1. Integrate referral-code capture into registration/deep-link onboarding so attribution is set at the intended first-touch moment.
+2. Add verified refund/chargeback processing and append proportional negative commission entries.
+3. Add owner-only policy administration with audit, then owner approval of payout limits, hold period, and Sheba verification procedure.
+4. Complete Android/iOS wallet screens and connect them to these APIs.
+5. Run migration replay, backend tests, authorization-negative tests, and staging-only end-to-end reconciliation.
+6. Review the 10% deduction with a qualified tax/accounting professional; the product rule is not a legal tax determination.
