@@ -530,7 +530,7 @@ export class SupportService {
         id: string;
         ticket_id: string;
         requester_user_id: string;
-        queue_key: SupportQueueKey;
+        queue_key: SupportTicketQueue;
         status: string;
         assigned_to_user_id: string | null;
       }>(
@@ -604,7 +604,7 @@ export class SupportService {
         session_id: string;
         ticket_id: string;
         requester_user_id: string;
-        queue_key: SupportQueueKey;
+        queue_key: SupportTicketQueue;
         assigned_to_user_id: string | null;
       }>(
         `SELECT session.id AS session_id, session.ticket_id, session.requester_user_id,
@@ -635,7 +635,7 @@ export class SupportService {
 
   async convertChatToTicket(actorUserId: string, sessionId: string) {
     const result = await this.database.transaction((client) =>
-      client.query<{ id: string; ticket_id: string; requester_user_id: string; queue_key: SupportQueueKey; status: string }>(
+      client.query<{ id: string; ticket_id: string; requester_user_id: string; queue_key: SupportTicketQueue; status: string }>(
         "SELECT id, ticket_id, requester_user_id, queue_key, status FROM support_chat_sessions WHERE id = $1 FOR UPDATE",
         [sessionId],
       ),
