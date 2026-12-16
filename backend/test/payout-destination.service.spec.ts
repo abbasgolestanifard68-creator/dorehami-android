@@ -29,13 +29,14 @@ test("invalid Iranian Sheba is rejected before any database write", async () => 
 });
 
 test("payout destination stores encrypted bytes and returns only a masked Sheba", async () => {
-  let ciphertext: Buffer | null = null;
+  let encryptedPayloadObserved = false;
   const database = {
     transaction: async <T>(work: (client: unknown) => Promise<T>) =>
       work({
         query: async (sql: string, values?: unknown[]) => {
           if (sql.includes("INSERT INTO acquisition_payout_destinations")) {
-            ciphertext = values?.[1] as Buffer;
+            const payload = values?.[1];
+            encryptedPayloadObserved = Buffer.isBuffer(payload) && payload.toString("utf8") !== validSheba;
             return { rows: [{
               id: "00000000-0000-4000-8000-000000000002",
               masked_sheba: "IR••••••••••••••••••••0001",
@@ -51,8 +52,7 @@ test("payout destination stores encrypted bytes and returns only a masked Sheba"
   } as unknown as DatabaseService;
   const service = new PayoutDestinationService(database, config());
   const result = await service.create(manager, validSheba, "Test Holder");
-  assert.ok(ciphertext);
-  assert.notEqual(ciphertext!.toString("utf8"), validSheba);
+  assert.equal(encryptedPayloadObserved, true);
   assert.equal(JSON.stringify(result).includes(validSheba), false);
   assert.equal(result.is_verified, false);
 });
