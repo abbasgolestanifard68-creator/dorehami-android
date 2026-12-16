@@ -75,7 +75,9 @@ export class SupportService {
   ) {}
 
   private async requesterKind(userId: string): Promise<"user" | "acquisition_manager"> {
-    return (await this.authorization.hasAllCapabilities(userId, ["acquisition.link.read_own"]))
+    // Role membership, not a capability, distinguishes acquisition managers.
+    // Owner receives all capabilities and must not be misclassified as a manager.
+    return (await this.authorization.hasRole(userId, "acquisition_manager"))
       ? "acquisition_manager"
       : "user";
   }
