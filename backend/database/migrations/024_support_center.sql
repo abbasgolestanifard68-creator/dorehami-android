@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS support_tickets (
   closed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (id, queue_key),
   CHECK (
     (queue_key = 'user_support' AND requester_kind = 'user' AND category <> 'finance_settlement' AND category <> 'acquisition_performance')
     OR
@@ -82,13 +83,14 @@ CREATE INDEX IF NOT EXISTS idx_support_internal_notes_ticket_created
 
 CREATE TABLE IF NOT EXISTS support_assignments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  ticket_id uuid NOT NULL REFERENCES support_tickets(id) ON DELETE RESTRICT,
+  ticket_id uuid NOT NULL,
   queue_key varchar(48) NOT NULL REFERENCES support_queues(queue_key) ON DELETE RESTRICT,
   assigned_to_user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   assigned_by_user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   reason varchar(500) NOT NULL CHECK (length(btrim(reason)) > 0),
   assigned_at timestamptz NOT NULL DEFAULT now(),
-  unassigned_at timestamptz
+  unassigned_at timestamptz,
+  FOREIGN KEY (ticket_id, queue_key) REFERENCES support_tickets(id, queue_key) ON DELETE RESTRICT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_support_assignments_active_ticket
   ON support_assignments(ticket_id) WHERE unassigned_at IS NULL;
@@ -97,7 +99,7 @@ CREATE INDEX IF NOT EXISTS idx_support_assignments_assignee_created
 
 CREATE TABLE IF NOT EXISTS support_chat_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  ticket_id uuid NOT NULL UNIQUE REFERENCES support_tickets(id) ON DELETE RESTRICT,
+  ticket_id uuid NOT NULL UNIQUE,
   requester_user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   queue_key varchar(48) NOT NULL REFERENCES support_queues(queue_key) ON DELETE RESTRICT,
   status varchar(24) NOT NULL DEFAULT 'waiting_for_staff'
@@ -105,7 +107,8 @@ CREATE TABLE IF NOT EXISTS support_chat_sessions (
   next_message_sequence bigint NOT NULL DEFAULT 1 CHECK (next_message_sequence > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  ended_at timestamptz
+  ended_at timestamptz,
+  FOREIGN KEY (ticket_id, queue_key) REFERENCES support_tickets(id, queue_key) ON DELETE RESTRICT
 );
 CREATE INDEX IF NOT EXISTS idx_support_chat_sessions_queue_status
   ON support_chat_sessions(queue_key, status, updated_at DESC);
