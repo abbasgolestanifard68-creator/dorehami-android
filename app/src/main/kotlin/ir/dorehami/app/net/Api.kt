@@ -97,7 +97,7 @@ object Api {
             httpClient.newCall(builder.build()).execute().use { response ->
                 val text = response.body?.string() ?: "{}"
                 val json = try { if (text.trimStart().startsWith("[")) JSONObject().put("items", JSONArray(text)) else JSONObject(text) } catch (e: Exception) { JSONObject() }
-                if (response.isSuccessful) ApiResult.Ok(json) else ApiResult.Fail(json.optString("code", "error"), json.optString("message", "خطایی رخ داد."), response.code)
+                if (response.isSuccessful) ApiResult.Ok(json) else failure(json, response.code)
             }
         } catch (_: Exception) { ApiResult.Fail("network", "اتصال به سرور برقرار نشد.") }
     }
@@ -112,7 +112,7 @@ object Api {
             val status = c.responseCode
             val text = (if (status in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: "{}"
             val json = try { if (text.trimStart().startsWith("[")) JSONObject().put("items", JSONArray(text)) else JSONObject(text) } catch (e: Exception) { JSONObject() }
-            if (status in 200..299) ApiResult.Ok(json) else ApiResult.Fail(json.optString("code", "error"), json.optString("message", "خطایی رخ داد."), status)
+            if (status in 200..299) ApiResult.Ok(json) else failure(json, status)
         } catch (_: Exception) { ApiResult.Fail("network", "اتصال به سرور برقرار نشد.") }
     }
 
