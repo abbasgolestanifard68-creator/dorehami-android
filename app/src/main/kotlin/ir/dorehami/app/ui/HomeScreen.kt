@@ -157,7 +157,7 @@ fun HomeScreen(
                         onRemoveBiometric = { confirmBiometricRemoval = true },
                         onLogout = onLogout,
                     )
-                    utilityPage == "نقشه" -> UtilityPlaceholder("نقشه", "نقشه فقط با اجازه صریح و هنگام استفاده فعال خواهد شد؛ مکان‌یابی پس‌زمینه فعال نیست.", "📍")
+                    utilityPage == "نقشه" -> MapScreen(store)
                     utilityPage == "دوستان" -> if (Config.USE_FRIENDS_API) FriendsScreen(store) else {
                         UtilityPlaceholder("دوستان", "رابط و API دوستان آماده‌اند؛ اتصال شبکه پس از HTTPS Staging و موفقیت E2E فعال می‌شود.", "👥")
                     }
