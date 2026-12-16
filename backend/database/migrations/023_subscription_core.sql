@@ -74,6 +74,8 @@ CREATE INDEX IF NOT EXISTS idx_subscription_orders_user_created
   ON subscription_orders(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_subscription_orders_status_created
   ON subscription_orders(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_subscription_orders_created
+  ON subscription_orders(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS payment_transactions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
