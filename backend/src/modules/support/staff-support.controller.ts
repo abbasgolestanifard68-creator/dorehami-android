@@ -13,6 +13,7 @@ import {
 } from "@nestjs/common";
 import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
+import { Throttle } from "@nestjs/throttler";
 import { AssignSupportTicketDto } from "./dto/assign-support-ticket.dto";
 import { CreateSupportInternalNoteDto } from "./dto/create-support-internal-note.dto";
 import { SendSupportMessageDto } from "./dto/send-support-message.dto";
@@ -79,6 +80,7 @@ export class StaffSupportController {
   }
 
   @Post("tickets/:ticketId/messages")
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   sendTicketMessage(
     @Req() request: AuthenticatedRequest,
     @Param("ticketId", new ParseUUIDPipe()) ticketId: string,
@@ -99,6 +101,7 @@ export class StaffSupportController {
   }
 
   @Post("chat/sessions/:sessionId/messages")
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   sendChatMessage(
     @Req() request: AuthenticatedRequest,
     @Param("sessionId", new ParseUUIDPipe()) sessionId: string,
