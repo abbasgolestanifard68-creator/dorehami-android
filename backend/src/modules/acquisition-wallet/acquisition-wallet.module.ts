@@ -4,10 +4,11 @@ import { AuthorizationModule } from "../authorization/authorization.module";
 import { DatabaseModule } from "../database/database.module";
 import { AcquisitionWalletController, AdminAcquisitionWithdrawalsController } from "./acquisition-wallet.controller";
 import { AcquisitionWalletService } from "./acquisition-wallet.service";
+import { PayoutDestinationService } from "./payout-destination.service";
 
 @Module({
   imports: [DatabaseModule, AuthModule, AuthorizationModule],
   controllers: [AcquisitionWalletController, AdminAcquisitionWithdrawalsController],
-  providers: [AcquisitionWalletService],
+  providers: [AcquisitionWalletService, PayoutDestinationService],
 })
 export class AcquisitionWalletModule {}
