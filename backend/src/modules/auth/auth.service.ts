@@ -299,8 +299,9 @@ export class AuthService {
   async refreshSession(
     refreshToken: string,
     context: { ipAddress: string | null; userAgent: string | null },
+    idempotencyKey?: string,
   ) {
-    const result = await this.sessions.refresh(refreshToken, context.ipAddress, context.userAgent);
+    const result = await this.sessions.refresh(refreshToken, context.ipAddress, context.userAgent, idempotencyKey);
     if (result.status !== 'rotated') return result;
     return {
       status: 'authenticated' as const,

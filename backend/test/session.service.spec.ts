@@ -1,6 +1,6 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { ConfigService } from "@nestjs/config";
 import { DatabaseService } from "../src/modules/database/database.service";
@@ -195,5 +195,128 @@ test("parallel session creation for one account cannot create two active session
       [userId],
     );
     assert.equal(active.rows[0].count, 1);
+  });
+});
+
+
+test("same refresh idempotency key replays the exact token pair without triggering reuse", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const created = await sessions!.create(userId, "installation-replay-same-key");
+    assert.equal(created.status, "created");
+    if (created.status !== "created") return;
+    const key = randomBytes(32).toString("base64url");
+    const first = await sessions!.refresh(created.refreshToken, null, null, key);
+    assert.equal(first.status, "rotated");
+    if (first.status !== "rotated") return;
+    const replay = await sessions!.refresh(created.refreshToken, null, null, key);
+    assert.equal(replay.status, "rotated");
+    if (replay.status !== "rotated") return;
+    assert.equal(replay.sessionId, first.sessionId);
+    assert.equal(replay.accessToken, first.accessToken);
+    assert.equal(replay.refreshToken, first.refreshToken);
+    assert.equal(replay.accessExpiresAt.toISOString(), first.accessExpiresAt.toISOString());
+    assert.equal(replay.refreshExpiresAt.toISOString(), first.refreshExpiresAt.toISOString());
+    const state = await pool!.query("SELECT revoked_at, revoke_reason FROM sessions WHERE id = $1", [created.sessionId]);
+    assert.equal(state.rows[0].revoked_at, null);
+    const replayRows = await pool!.query("SELECT count(*)::int AS count FROM refresh_token_replays WHERE session_id = $1", [created.sessionId]);
+    assert.equal(replayRows.rows[0].count, 1);
+  });
+});
+
+test("different idempotency key on a rotated refresh token remains reuse and revokes the family", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const created = await sessions!.create(userId, "installation-replay-different-key");
+    assert.equal(created.status, "created");
+    if (created.status !== "created") return;
+    const firstKey = randomBytes(32).toString("base64url");
+    const otherKey = randomBytes(32).toString("base64url");
+    const first = await sessions!.refresh(created.refreshToken, null, null, firstKey);
+    assert.equal(first.status, "rotated");
+    const replay = await sessions!.refresh(created.refreshToken, null, null, otherKey);
+    assert.equal(replay.status, "refresh_reuse_detected");
+    const state = await pool!.query("SELECT revoked_at, revoke_reason FROM sessions WHERE id = $1", [created.sessionId]);
+    assert.ok(state.rows[0].revoked_at);
+    assert.equal(state.rows[0].revoke_reason, "refresh_reuse");
+  });
+});
+
+test("parallel refresh requests with the same idempotency key receive one identical response", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const created = await sessions!.create(userId, "installation-replay-concurrent");
+    assert.equal(created.status, "created");
+    if (created.status !== "created") return;
+    const key = randomBytes(32).toString("base64url");
+    const results = await Promise.all([
+      sessions!.refresh(created.refreshToken, null, null, key),
+      sessions!.refresh(created.refreshToken, null, null, key),
+    ]);
+    assert.equal(results.filter((result) => result.status === "rotated").length, 2);
+    if (results[0].status !== "rotated" || results[1].status !== "rotated") return;
+    assert.equal(results[0].accessToken, results[1].accessToken);
+    assert.equal(results[0].refreshToken, results[1].refreshToken);
+    const state = await pool!.query("SELECT revoked_at, revoke_reason FROM sessions WHERE id = $1", [created.sessionId]);
+    assert.equal(state.rows[0].revoked_at, null);
+    const activeTokens = await pool!.query("SELECT count(*)::int AS count FROM refresh_tokens WHERE session_id = $1 AND revoked_at IS NULL", [created.sessionId]);
+    assert.equal(activeTokens.rows[0].count, 1);
+  });
+});
+
+test("refresh replay cannot restore a session after logout", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const created = await sessions!.create(userId, "installation-replay-after-logout");
+    assert.equal(created.status, "created");
+    if (created.status !== "created") return;
+    const key = randomBytes(32).toString("base64url");
+    const first = await sessions!.refresh(created.refreshToken, null, null, key);
+    assert.equal(first.status, "rotated");
+    assert.deepEqual(await sessions!.logout(userId, created.sessionId), { revoked: true });
+    const replay = await sessions!.refresh(created.refreshToken, null, null, key);
+    assert.equal(replay.status, "invalid_refresh_token");
+    const state = await pool!.query("SELECT revoked_at, revoke_reason FROM sessions WHERE id = $1", [created.sessionId]);
+    assert.ok(state.rows[0].revoked_at);
+    assert.equal(state.rows[0].revoke_reason, "logout");
+  });
+});
+
+test("expired refresh replay window does not replay credentials", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const created = await sessions!.create(userId, "installation-replay-expired");
+    assert.equal(created.status, "created");
+    if (created.status !== "created") return;
+    const key = randomBytes(32).toString("base64url");
+    const first = await sessions!.refresh(created.refreshToken, null, null, key);
+    assert.equal(first.status, "rotated");
+    await pool!.query(
+      "UPDATE refresh_token_replays SET expires_at = now() - interval '1 second' WHERE session_id = $1",
+      [created.sessionId],
+    );
+    const expiredReplay = await sessions!.refresh(created.refreshToken, null, null, key);
+    assert.equal(expiredReplay.status, "refresh_reuse_detected");
+    const state = await pool!.query("SELECT revoked_at, revoke_reason FROM sessions WHERE id = $1", [created.sessionId]);
+    assert.ok(state.rows[0].revoked_at);
+    assert.equal(state.rows[0].revoke_reason, "refresh_reuse");
+  });
+});
+
+
+test("corrupt replay ciphertext fails closed without revoking the live session", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const created = await sessions!.create(userId, "installation-replay-corrupt");
+    assert.equal(created.status, "created");
+    if (created.status !== "created") return;
+    const key = randomBytes(32).toString("base64url");
+    const first = await sessions!.refresh(created.refreshToken, null, null, key);
+    assert.equal(first.status, "rotated");
+    await pool!.query(
+      "UPDATE refresh_token_replays SET ciphertext = decode('00', 'hex') WHERE session_id = $1",
+      [created.sessionId],
+    );
+    const replay = await sessions!.refresh(created.refreshToken, null, null, key);
+    assert.equal(replay.status, "refresh_replay_unavailable");
+    const state = await pool!.query("SELECT revoked_at, revoke_reason FROM sessions WHERE id = $1", [created.sessionId]);
+    assert.equal(state.rows[0].revoked_at, null);
+    assert.equal(state.rows[0].revoke_reason, null);
+    const activeTokens = await pool!.query("SELECT count(*)::int AS count FROM refresh_tokens WHERE session_id = $1 AND revoked_at IS NULL", [created.sessionId]);
+    assert.equal(activeTokens.rows[0].count, 1);
   });
 });
