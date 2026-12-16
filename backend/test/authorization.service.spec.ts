@@ -41,6 +41,8 @@ test("authorization service resolves only capabilities returned by active server
 test("queue access requires an unrevoked, unexpired explicit assignment", async () => {
   const database = fakeDatabase(async (sql, values) => {
     assert.match(sql, /staff_queue_assignments/);
+    assert.match(sql, /assignment\\.revoked_at IS NULL/);
+    assert.match(sql, /assignment\\.expires_at IS NULL OR assignment\\.expires_at > now\\(\\)/);
     assert.deepEqual(values, ["00000000-0000-4000-8000-000000000001", "user_support"]);
     return { rows: [{ allowed: true }] };
   });
@@ -74,4 +76,41 @@ test("owner capability bypasses per-queue assignment while retaining required ca
     true,
   );
   assert.equal(queries, 1, "owner access should not require an additional queue assignment");
+});
+
+test("support staff require both a queue capability and a live queue assignment", async () => {
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("staff_queue_assignments")) return { rows: [{ allowed: true }] };
+    return { rows: [{ capability_key: "support.user_queue.read" }] };
+  });
+  const authorization = new AuthorizationService(database);
+  assert.equal(
+    await authorization.canAccessQueue(
+      "00000000-0000-4000-8000-000000000001",
+      "user_support",
+      "support.user_queue.read",
+    ),
+    true,
+  );
+});
+
+test("queue assignment alone cannot compensate for a missing capability", async () => {
+  let queueQueried = false;
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("staff_queue_assignments")) {
+      queueQueried = true;
+      return { rows: [{ allowed: true }] };
+    }
+    return { rows: [] };
+  });
+  const authorization = new AuthorizationService(database);
+  assert.equal(
+    await authorization.canAccessQueue(
+      "00000000-0000-4000-8000-000000000001",
+      "user_support",
+      "support.user_queue.read",
+    ),
+    false,
+  );
+  assert.equal(queueQueried, false);
 });
