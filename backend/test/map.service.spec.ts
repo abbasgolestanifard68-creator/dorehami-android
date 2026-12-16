@@ -11,7 +11,7 @@ test("map status purges expired locations and returns no coordinates", async () 
     transaction: async (work: (client: { query: (sql: string, values?: unknown[]) => Promise<any> }) => Promise<unknown>) =>
       work({ query: async (sql: string) => {
         calls.push(sql);
-        return { rows: [{ sharing_enabled: false, location_fresh: false }], rowCount: 1 };
+        return { rows: [{ sharing_enabled: false, location_fresh: false, online_users_count: 17 }], rowCount: 1 };
       } }),
   };
   const subscriptions = { getAvailability: async () => ({ purchaseAvailable: false, hasActiveSubscription: false }) };
@@ -20,7 +20,12 @@ test("map status purges expired locations and returns no coordinates", async () 
   assert.ok(calls[0].includes("DELETE FROM user_locations WHERE expires_at <= now()"));
   assert.equal(result.locationSharingEnabled, false);
   assert.equal(result.locationFresh, false);
+  assert.equal(result.onlineUsersCount, 17);
   assert.equal(result.radiusMeters, 25_000);
+  const statusSql = calls.find((sql) => sql.includes("online_users_count")) ?? "";
+  assert.match(statusSql, /COUNT\(\*\)/);
+  assert.match(statusSql, /user_map_location_consents/);
+  assert.match(statusSql, /expires_at > now\(\)/);
   assert.equal("latitude" in result, false);
 });
 
@@ -107,6 +112,7 @@ test("nearby response uses snapped coordinates and hides blocked users", async (
             approximate_latitude: 35.69,
             approximate_longitude: 51.39,
             distance_band: "1_3km",
+            is_online: true,
           }], rowCount: 1 };
         }
         return { rows: [{}], rowCount: 1 };
@@ -118,6 +124,7 @@ test("nearby response uses snapped coordinates and hides blocked users", async (
   assert.equal(result.radiusMeters, 25_000);
   assert.equal(result.locationPrecisionMeters, 250);
   assert.equal(result.users[0].distanceBand, "1_3km");
+  assert.equal(result.users[0].isOnline, true);
   assert.equal(result.users[0].latitude, 35.69);
   assert.equal("distanceMeters" in result.users[0], false);
   assert.equal("exactLatitude" in result.users[0], false);
