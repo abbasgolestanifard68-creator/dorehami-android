@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { SupportService } from "../src/modules/support/support.service";
 import type { AuthorizationService } from "../src/modules/authorization/authorization.service";
 import type { DatabaseService } from "../src/modules/database/database.service";
