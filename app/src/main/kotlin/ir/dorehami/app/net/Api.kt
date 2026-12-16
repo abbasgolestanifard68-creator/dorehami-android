@@ -64,6 +64,13 @@ object Api {
     suspend fun postAuthed(path: String, body: JSONObject, store: SessionStore): ApiResult =
         authed(store) { post(path, body, it) }
 
+    suspend fun postAuthedWithHeaders(
+        path: String,
+        body: JSONObject,
+        store: SessionStore,
+        headers: Map<String, String>,
+    ): ApiResult = authed(store) { post(path, body, it, headers) }
+
     suspend fun getAuthed(path: String, store: SessionStore): ApiResult =
         authed(store) { get(path, it) }
 
