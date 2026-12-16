@@ -328,9 +328,10 @@ export class SubscriptionService {
     providerKey: string,
     payload: Record<string, unknown>,
     signature: string,
+    rawBody: Buffer,
   ) {
     const provider = this.paymentProviders.get(providerKey);
-    const verified = await provider.verifyCallback(payload, signature);
+    const verified = await provider.verifyCallback(payload, signature, rawBody);
     return this.applyVerifiedPayment(providerKey, verified);
   }
 
