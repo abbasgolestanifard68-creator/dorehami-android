@@ -474,12 +474,15 @@ export class SupportService {
       throw new BadRequestException({ code: "TARGET_NOT_ASSIGNED_TO_QUEUE", message: "The selected staff member is not assigned to this queue." });
     }
     return this.database.transaction(async (client) => {
-      const lockedTicket = await client.query<{ queue_key: SupportTicketQueue }>(
-        "SELECT queue_key FROM support_tickets WHERE id = $1 FOR UPDATE",
+      const lockedTicket = await client.query<{ queue_key: SupportTicketQueue; status: string }>(
+        "SELECT queue_key, status FROM support_tickets WHERE id = $1 FOR UPDATE",
         [ticketId],
       );
       if (!lockedTicket.rows[0] || lockedTicket.rows[0].queue_key !== ticket.queue_key) {
         throw new NotFoundException({ code: "SUPPORT_TICKET_NOT_FOUND", message: "The support ticket was not found." });
+      }
+      if (lockedTicket.rows[0].status === "closed" || lockedTicket.rows[0].status === "resolved") {
+        throw new ConflictException({ code: "SUPPORT_TICKET_NOT_ASSIGNABLE", message: "Resolved or closed tickets cannot be assigned." });
       }
       const target = await client.query<{ status: string }>(
         "SELECT status FROM users WHERE id = $1",
