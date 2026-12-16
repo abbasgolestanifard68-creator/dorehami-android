@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS acquisition_commission_ledger (
   manager_gross_share_irr bigint NOT NULL DEFAULT 0 CHECK (manager_gross_share_irr >= 0),
   withholding_irr bigint NOT NULL DEFAULT 0 CHECK (withholding_irr >= 0),
   net_amount_irr bigint NOT NULL CHECK (net_amount_irr <> 0),
+  available_at timestamptz NOT NULL DEFAULT now(),
   note varchar(500),
   created_by_user_id uuid REFERENCES users(id) ON DELETE RESTRICT,
   created_at timestamptz NOT NULL DEFAULT now(),
