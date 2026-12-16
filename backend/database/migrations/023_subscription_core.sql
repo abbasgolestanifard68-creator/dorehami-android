@@ -10,6 +10,20 @@ INSERT INTO map_access_policy(id, threshold_count, grace_period_days)
 VALUES (1, 200000, 7)
 ON CONFLICT (id) DO NOTHING;
 
+CREATE OR REPLACE FUNCTION prevent_map_access_policy_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $map_policy$
+BEGIN
+  RAISE EXCEPTION 'map access threshold policy is immutable; change it only through a reviewed migration';
+END;
+$map_policy$;
+
+DROP TRIGGER IF EXISTS trg_map_access_policy_immutable ON map_access_policy;
+CREATE TRIGGER trg_map_access_policy_immutable
+BEFORE UPDATE OR DELETE ON map_access_policy
+FOR EACH ROW EXECUTE FUNCTION prevent_map_access_policy_mutation();
+
 CREATE TABLE IF NOT EXISTS map_access_threshold_events (
   id smallint PRIMARY KEY CHECK (id = 1),
   eligible_count_at_threshold bigint NOT NULL CHECK (eligible_count_at_threshold >= 200000),
