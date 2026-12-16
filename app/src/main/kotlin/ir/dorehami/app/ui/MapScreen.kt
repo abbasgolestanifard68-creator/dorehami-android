@@ -137,7 +137,14 @@ fun MapScreen(store: SessionStore, onPurchaseAvailabilityChanged: (Boolean) -> U
                         users = parseNearby(nearby.json)
                         error = null
                     }
-                    is ApiResult.Fail -> error = nearby.message
+                    is ApiResult.Fail -> {
+                        users = emptyList()
+                        if (nearby.code == "MAP_SUBSCRIPTION_REQUIRED") {
+                            mapAccessAllowed = false
+                            locationFresh = false
+                        }
+                        error = nearby.message
+                    }
                 }
             }
             is ApiResult.Fail -> {
