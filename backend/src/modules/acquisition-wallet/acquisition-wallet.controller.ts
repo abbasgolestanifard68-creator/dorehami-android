@@ -16,6 +16,17 @@ import { AccessTokenGuard } from "../auth/access-token.guard";
 import { CapabilitiesGuard } from "../authorization/capabilities.guard";
 import { RequireCapabilities } from "../authorization/require-capabilities.decorator";
 import { AcquisitionWalletService } from "./acquisition-wallet.service";
+import { PayoutDestinationService } from "./payout-destination.service";
+
+class CreatePayoutDestinationDto {
+  @IsString()
+  @MaxLength(40)
+  sheba!: string;
+
+  @IsString()
+  @MaxLength(160)
+  holderName!: string;
+}
 
 class CreateWithdrawalDto {
   @IsInt()
@@ -46,7 +57,10 @@ class MarkWithdrawalPaidDto {
 @Controller("acquisition-wallet")
 @UseGuards(AccessTokenGuard, CapabilitiesGuard)
 export class AcquisitionWalletController {
-  constructor(private readonly wallet: AcquisitionWalletService) {}
+  constructor(
+    private readonly wallet: AcquisitionWalletService,
+    private readonly destinations: PayoutDestinationService,
+  ) {}
 
   @Get("me")
   @RequireCapabilities("acquisition.wallet.read_own")
