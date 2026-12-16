@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Headers, Param, Post } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Headers, Param, Post, RawBodyRequest, Req } from "@nestjs/common";
+import type { Request } from "express";
 import { SubscriptionService } from "../subscriptions/subscription.service";
 
 @Controller("payments")
@@ -10,6 +11,7 @@ export class PaymentsController {
     @Param("provider") provider: string,
     @Headers("x-provider-signature") signature: string | undefined,
     @Body() payload: Record<string, unknown>,
+    @Req() request: RawBodyRequest<Request>,
   ) {
     if (!signature) {
       throw new BadRequestException({
@@ -17,6 +19,9 @@ export class PaymentsController {
         message: "The payment provider signature header is required.",
       });
     }
-    return this.subscriptions.handlePaymentCallback(provider, payload, signature);
+    if (!request.rawBody) {
+      throw new BadRequestException({ code: "PAYMENT_RAW_BODY_REQUIRED", message: "Raw callback bytes are required for signature verification." });
+    }
+    return this.subscriptions.handlePaymentCallback(provider, payload, signature, request.rawBody);
   }
 }
