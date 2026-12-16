@@ -8,6 +8,8 @@ import {
 import { DatabaseService } from "../database/database.service";
 import { AuthorizationService, type SupportQueueKey } from "../authorization/authorization.service";
 
+type SupportTicketQueue = Exclude<SupportQueueKey, "technical">;
+
 export type SupportCategory =
   | "account_login"
   | "profile"
@@ -23,7 +25,7 @@ export type SupportCategory =
 type TicketRow = {
   id: string;
   ticket_number: string;
-  queue_key: SupportQueueKey;
+  queue_key: SupportTicketQueue;
   requester_user_id: string;
   requester_kind: "user" | "acquisition_manager";
   category: SupportCategory;
@@ -40,7 +42,7 @@ type QueueAccess = {
   internalNote: string;
 };
 
-const QUEUE_ACCESS: Record<SupportQueueKey, QueueAccess> = {
+const QUEUE_ACCESS: Record<SupportTicketQueue, QueueAccess> = {
   user_support: {
     read: "support.user_queue.read",
     manage: "support.user_ticket.manage",
@@ -58,12 +60,6 @@ const QUEUE_ACCESS: Record<SupportQueueKey, QueueAccess> = {
     manage: "support.finance_ticket.manage",
     assign: "support.ticket.assign",
     internalNote: "support.internal_note.create_finance",
-  },
-  technical: {
-    read: "system.health.read",
-    manage: "system.health.read",
-    assign: "system.health.read",
-    internalNote: "system.health.read",
   },
 };
 
@@ -83,7 +79,7 @@ export class SupportService {
       : "user";
   }
 
-  private queueFor(kind: "user" | "acquisition_manager", category: SupportCategory): SupportQueueKey {
+  private queueFor(kind: "user" | "acquisition_manager", category: SupportCategory): SupportTicketQueue {
     if (kind === "user") {
       if (category === "finance_settlement" || category === "acquisition_performance") {
         throw new ForbiddenException({ code: "SUPPORT_CATEGORY_NOT_AVAILABLE", message: "This support category is not available for this account." });
@@ -93,7 +89,7 @@ export class SupportService {
     return category === "finance_settlement" ? "finance" : "acquisition_support";
   }
 
-  private async assertQueueAccess(userId: string, queue: SupportQueueKey, capability: string): Promise<void> {
+  private async assertQueueAccess(userId: string, queue: SupportTicketQueue, capability: string): Promise<void> {
     const allowed = await this.authorization.canAccessQueue(userId, queue, capability);
     if (!allowed) {
       throw new ForbiddenException({ code: "SUPPORT_QUEUE_FORBIDDEN", message: "You are not assigned to this support queue." });
@@ -116,17 +112,82 @@ export class SupportService {
     this.validateMessage(input.clientMessageId, input.message);
     const kind = await this.requesterKind(userId);
     const queue = this.queueFor(kind, input.category);
+    const subject = input.subject.trim();
     return this.database.transaction(async (client) => {
+      const existing = await client.query<{
+        id: string;
+        ticket_number: string;
+        status: string;
+        created_at: Date;
+        category: SupportCategory;
+        subject: string;
+        initial_message: string;
+      }>(
+        `SELECT ticket.id, ticket.ticket_number, ticket.status, ticket.created_at,
+                ticket.category, ticket.subject, message.body AS initial_message
+         FROM support_tickets ticket
+         JOIN support_ticket_messages message
+           ON message.ticket_id = ticket.id AND message.sequence = 1
+         WHERE ticket.requester_user_id = $1 AND ticket.client_request_id = $2
+         FOR UPDATE OF ticket`,
+        [userId, input.clientMessageId],
+      );
+      if (existing.rows[0]) {
+        const prior = existing.rows[0];
+        if (prior.category !== input.category || prior.subject !== subject || prior.initial_message !== input.message.trim()) {
+          throw new ConflictException({ code: "SUPPORT_TICKET_IDEMPOTENCY_CONFLICT", message: "The client request ID was already used with different ticket content." });
+        }
+        return {
+          id: prior.id,
+          ticketNumber: Number(prior.ticket_number),
+          status: prior.status,
+          createdAt: prior.created_at.toISOString(),
+          duplicate: true,
+        };
+      }
+
       const inserted = await client.query<{ id: string; ticket_number: string; status: string; created_at: Date }>(
         `INSERT INTO support_tickets
-           (queue_key, requester_user_id, requester_kind, category, subject, status,
+           (queue_key, requester_user_id, requester_kind, client_request_id, category, subject, status,
             next_message_sequence, last_message_at)
-         VALUES ($1, $2, $3, $4, $5, 'open', 2, now())
+         VALUES ($1, $2, $3, $4, $5, $6, 'open', 2, now())
+         ON CONFLICT (requester_user_id, client_request_id) DO NOTHING
          RETURNING id, ticket_number, status, created_at`,
-        [queue, userId, kind, input.category, input.subject.trim()],
+        [queue, userId, kind, input.clientMessageId, input.category, subject],
       );
+      if (!inserted.rows[0]) {
+        const raced = await client.query<{
+          id: string;
+          ticket_number: string;
+          status: string;
+          created_at: Date;
+          category: SupportCategory;
+          subject: string;
+          initial_message: string;
+        }>(
+          `SELECT ticket.id, ticket.ticket_number, ticket.status, ticket.created_at,
+                  ticket.category, ticket.subject, message.body AS initial_message
+           FROM support_tickets ticket
+           JOIN support_ticket_messages message
+             ON message.ticket_id = ticket.id AND message.sequence = 1
+           WHERE ticket.requester_user_id = $1 AND ticket.client_request_id = $2
+           FOR UPDATE OF ticket`,
+          [userId, input.clientMessageId],
+        );
+        const prior = raced.rows[0];
+        if (!prior || prior.category !== input.category || prior.subject !== subject || prior.initial_message !== input.message.trim()) {
+          throw new ConflictException({ code: "SUPPORT_TICKET_IDEMPOTENCY_CONFLICT", message: "The client request ID was already used with different ticket content." });
+        }
+        return {
+          id: prior.id,
+          ticketNumber: Number(prior.ticket_number),
+          status: prior.status,
+          createdAt: prior.created_at.toISOString(),
+          duplicate: true,
+        };
+      }
+
       const ticket = inserted.rows[0];
-      if (!ticket) throw new ConflictException({ code: "SUPPORT_TICKET_CREATE_FAILED", message: "The support ticket could not be created." });
       await client.query(
         `INSERT INTO support_ticket_messages
            (ticket_id, sequence, sender_user_id, sender_kind, client_message_id, body)
@@ -137,7 +198,7 @@ export class SupportService {
         "INSERT INTO support_audit_events(actor_user_id, ticket_id, queue_key, action, metadata) VALUES ($1, $2, $3, 'ticket.created', $4::jsonb)",
         [userId, ticket.id, queue, JSON.stringify({ category: input.category, requesterKind: kind })],
       );
-      return { id: ticket.id, ticketNumber: Number(ticket.ticket_number), status: ticket.status, createdAt: ticket.created_at.toISOString() };
+      return { id: ticket.id, ticketNumber: Number(ticket.ticket_number), status: ticket.status, createdAt: ticket.created_at.toISOString(), duplicate: false };
     });
   }
 
@@ -324,7 +385,7 @@ export class SupportService {
     });
   }
 
-  async listQueueTickets(userId: string, queue: SupportQueueKey, status?: string) {
+  async listQueueTickets(userId: string, queue: SupportTicketQueue, status?: string) {
     if (!Object.prototype.hasOwnProperty.call(QUEUE_ACCESS, queue)) {
       throw new BadRequestException({ code: "INVALID_SUPPORT_QUEUE", message: "The support queue is invalid." });
     }
