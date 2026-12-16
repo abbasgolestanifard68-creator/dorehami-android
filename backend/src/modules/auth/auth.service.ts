@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ConflictException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 
 // A non-secret Argon2id hash used to equalize unknown/unconfigured-account login work.
 const DUMMY_PASSWORD_HASH = '$argon2id$v=19$m=19456,t=2,p=1$lVliWfNS+5yg5vhezyPPaw$CYD1DuKv8dCNrikgvXJldakwVwCCF/PlJjQs07GGfjg';
@@ -51,10 +51,20 @@ export class AuthService {
     try {
       return await this.database.transaction(async (client) => {
         const created = await client.query<{ id: string }>(
-          "INSERT INTO users (username, first_name, last_name, gender, instagram_id, date_of_birth, phone_e164, phone_verified_at, age_verified_at, age_policy_version, status, password_hash, password_changed_at) VALUES ($1, $2, $3, $4, $5, $6::date, NULL, NULL, now(), '18-plus-v1', 'active', $7, now()) RETURNING id",
-          [username, input.firstName.trim(), input.lastName.trim(), input.gender ?? null, input.instagramId?.trim().replace(/^@/, "").toLowerCase() || null, input.dateOfBirth, passwordHash],
+          "INSERT INTO users (username, first_name, last_name, gender, instagram_id, bio, date_of_birth, phone_e164, phone_verified_at, age_verified_at, age_policy_version, status, password_hash, password_changed_at) VALUES ($1, $2, $3, $4, $5, $6, $7::date, NULL, NULL, now(), '18-plus-v1', 'active', $8, now()) RETURNING id",
+          [username, input.firstName.trim(), input.lastName.trim(), input.gender ?? null, input.instagramId?.trim().replace(/^@/, "").toLowerCase() || null, input.bio?.trim() || null, input.dateOfBirth, passwordHash],
         );
         const userId = created.rows[0].id;
+        const interestCodes = input.interests ?? [];
+        if (interestCodes.length > 0) {
+          const savedInterests = await client.query(
+            "INSERT INTO user_interests (user_id, interest_code) SELECT $1::uuid, interest_code FROM interest_catalog WHERE is_active = TRUE AND interest_code = ANY($2::varchar[]) ON CONFLICT DO NOTHING",
+            [userId, interestCodes],
+          );
+          if (savedInterests.rowCount !== interestCodes.length) {
+            throw new ConflictException({ code: "INTEREST_UNAVAILABLE", message: "One or more selected interests are no longer available." });
+          }
+        }
         await client.query(
           "INSERT INTO user_terms_acceptances (user_id, terms_version, client_ip, user_agent) VALUES ($1::uuid, $2, $3, $4)",
           [userId, currentTermsVersion, context.ipAddress, context.userAgent?.slice(0, 512) ?? null],
