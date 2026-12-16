@@ -17,12 +17,12 @@ object ForegroundLocationClient {
     suspend fun current(context: Context): Location? = withTimeoutOrNull(15_000) {
         suspendCancellableCoroutine { continuation ->
             val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-                .firstOrNull { candidate ->
+            val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+                .filter { candidate ->
                     try { manager.isProviderEnabled(candidate) } catch (_: Exception) { false }
                 }
 
-            if (provider == null) {
+            if (providers.isEmpty()) {
                 continuation.resume(null)
                 return@suspendCancellableCoroutine
             }
@@ -40,13 +40,18 @@ object ForegroundLocationClient {
             }
 
             continuation.invokeOnCancellation { manager.removeUpdates(listener) }
-            try {
-                manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
-            } catch (_: SecurityException) {
-                if (continuation.isActive) continuation.resume(null)
-            } catch (_: IllegalArgumentException) {
-                if (continuation.isActive) continuation.resume(null)
+            var requested = 0
+            providers.forEach { provider ->
+                try {
+                    manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+                    requested++
+                } catch (_: SecurityException) {
+                    Unit
+                } catch (_: IllegalArgumentException) {
+                    Unit
+                }
             }
+            if (requested == 0 && continuation.isActive) continuation.resume(null)
         }
     }
 }
