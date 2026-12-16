@@ -1,0 +1,191 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
+import { SupportService } from "../src/modules/support/support.service";
+import type { AuthorizationService } from "../src/modules/authorization/authorization.service";
+import type { DatabaseService } from "../src/modules/database/database.service";
+
+function fakeDatabase(
+  handler: (sql: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>,
+): DatabaseService {
+  return {
+    transaction: async <T>(work: (client: unknown) => Promise<T>) =>
+      work({ query: handler }),
+  } as unknown as DatabaseService;
+}
+
+function fakeAuthorization(options?: {
+  manager?: boolean;
+  queueAllowed?: boolean;
+}): AuthorizationService {
+  return {
+    hasAllCapabilities: async (_userId: string, required: readonly string[]) =>
+      required.includes("acquisition.link.read_own") ? options?.manager === true : false,
+    canAccessQueue: async () => options?.queueAllowed === true,
+  } as unknown as AuthorizationService;
+}
+
+const userId = "00000000-0000-4000-8000-000000000001";
+const ticketId = "00000000-0000-4000-8000-000000000002";
+const clientMessageId = "client-message-id-123456";
+
+test("regular user tickets are routed only to the user support queue", async () => {
+  let insertValues: unknown[] | undefined;
+  const database = fakeDatabase(async (sql, values) => {
+    if (sql.includes("SELECT ticket.id")) return { rows: [] };
+    if (sql.includes("INSERT INTO support_tickets")) {
+      insertValues = values;
+      return { rows: [{ id: ticketId, ticket_number: "1001", status: "open", created_at: new Date("2026-12-16T00:00:00Z") }] };
+    }
+    return { rows: [] };
+  });
+  const service = new SupportService(database, fakeAuthorization({ manager: false }));
+  const result = await service.createTicket(userId, {
+    category: "profile",
+    subject: "مشکل پروفایل",
+    message: "در ویرایش پروفایل مشکل دارم",
+    clientMessageId,
+  });
+  assert.equal(insertValues?.[0], "user_support");
+  assert.equal(insertValues?.[2], "user");
+  assert.equal(result.ticketNumber, 1001);
+  assert.equal(result.duplicate, false);
+});
+
+test("acquisition-manager settlement tickets are routed to finance queue", async () => {
+  let insertValues: unknown[] | undefined;
+  const database = fakeDatabase(async (sql, values) => {
+    if (sql.includes("SELECT ticket.id")) return { rows: [] };
+    if (sql.includes("INSERT INTO support_tickets")) {
+      insertValues = values;
+      return { rows: [{ id: ticketId, ticket_number: "1002", status: "open", created_at: new Date("2026-12-16T00:00:00Z") }] };
+    }
+    return { rows: [] };
+  });
+  const service = new SupportService(database, fakeAuthorization({ manager: true }));
+  await service.createTicket(userId, {
+    category: "finance_settlement",
+    subject: "پیگیری تسویه",
+    message: "وضعیت تسویه را بررسی کنید",
+    clientMessageId,
+  });
+  assert.equal(insertValues?.[0], "finance");
+  assert.equal(insertValues?.[2], "acquisition_manager");
+});
+
+test("regular users cannot choose acquisition or finance support queues", async () => {
+  let queried = false;
+  const database = fakeDatabase(async () => {
+    queried = true;
+    return { rows: [] };
+  });
+  const service = new SupportService(database, fakeAuthorization({ manager: false }));
+  await assert.rejects(
+    () => service.createTicket(userId, {
+      category: "finance_settlement",
+      subject: "پیگیری مالی",
+      message: "درخواست مالی",
+      clientMessageId,
+    }),
+    (error: unknown) => error instanceof ForbiddenException,
+  );
+  assert.equal(queried, false);
+});
+
+test("ticket creation is idempotent for the same requester and request ID", async () => {
+  let inserts = 0;
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("SELECT ticket.id")) {
+      return { rows: [{
+        id: ticketId,
+        ticket_number: "1003",
+        status: "open",
+        created_at: new Date("2026-12-16T00:00:00Z"),
+        category: "profile",
+        subject: "مشکل پروفایل",
+        initial_message: "در ویرایش پروفایل مشکل دارم",
+      }] };
+    }
+    if (sql.includes("INSERT INTO support_tickets")) inserts += 1;
+    return { rows: [] };
+  });
+  const service = new SupportService(database, fakeAuthorization({ manager: false }));
+  const result = await service.createTicket(userId, {
+    category: "profile",
+    subject: "مشکل پروفایل",
+    message: "در ویرایش پروفایل مشکل دارم",
+    clientMessageId,
+  });
+  assert.equal(result.duplicate, true);
+  assert.equal(inserts, 0);
+});
+
+test("reusing a ticket request ID with different content is rejected", async () => {
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("SELECT ticket.id")) {
+      return { rows: [{
+        id: ticketId,
+        ticket_number: "1004",
+        status: "open",
+        created_at: new Date("2026-12-16T00:00:00Z"),
+        category: "profile",
+        subject: "موضوع قبلی",
+        initial_message: "متن قبلی",
+      }] };
+    }
+    return { rows: [] };
+  });
+  const service = new SupportService(database, fakeAuthorization({ manager: false }));
+  await assert.rejects(
+    () => service.createTicket(userId, {
+      category: "profile",
+      subject: "موضوع جدید",
+      message: "متن جدید",
+      clientMessageId,
+    }),
+    (error: unknown) => error instanceof ConflictException,
+  );
+});
+
+test("staff cannot read a queue without both capability and queue assignment", async () => {
+  let queried = false;
+  const database = fakeDatabase(async () => {
+    queried = true;
+    return { rows: [] };
+  });
+  const service = new SupportService(database, fakeAuthorization({ queueAllowed: false }));
+  await assert.rejects(
+    () => service.listQueueTickets(userId, "acquisition_support"),
+    (error: unknown) => error instanceof ForbiddenException,
+  );
+  assert.equal(queried, false);
+});
+
+test("requesters cannot read another user's ticket and internal notes stay out of customer queries", async () => {
+  let ticketQuery = 0;
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("FROM support_tickets") && sql.includes("requester_user_id = $2")) {
+      ticketQuery += 1;
+      return { rows: [{
+        id: ticketId,
+        ticket_number: "1005",
+        queue_key: "user_support",
+        requester_user_id: userId,
+        requester_kind: "user",
+        category: "profile",
+        subject: "مشکل پروفایل",
+        status: "open",
+        assigned_to_user_id: null,
+        next_message_sequence: "2",
+      }] };
+    }
+    if (sql.includes("support_internal_notes")) {
+      throw new Error("customer serializer must not query internal notes");
+    }
+    return { rows: [] };
+  });
+  const service = new SupportService(database, fakeAuthorization({ manager: false }));
+  const result = await service.getMyTicket(userId, ticketId);
+  assert.equal(ticketQuery, 1);
+  assert.equal("internalNotes" in result, false);
+});
