@@ -6,7 +6,7 @@
 
 | مسیر | بدنه | پاسخ موفق |
 |---|---|---|
-| `POST /auth/register` | `firstName,lastName,username,password,dateOfBirth,installationId,termsAccepted,termsVersion` و `gender?`, `instagramId?` | `{status:"registered", userId}` |
+| `POST /auth/register` | `firstName,lastName,username,password,dateOfBirth,installationId,termsAccepted,termsVersion` و `gender?`, `instagramId?`, `bio?`, `interests?` | `{status:"registered", userId}` |
 | `POST /auth/username/login` | `username,password,installationId` | `{status,username,firstName,lastName,sessionId,accessToken,refreshToken,tokenType,accessExpiresAt,refreshExpiresAt}` |
 | `POST /auth/device-credentials/challenge` | `installationId` (Bearer لازم) | challenge ثبت کلید دستگاه |
 | `POST /auth/device-credentials/register` | `challengeId,challenge,publicKeyBase64,signatureBase64` (Bearer لازم) | `{status:"registered"}` |
@@ -22,6 +22,9 @@
 - تاریخ تولد از تقویم شمسی کلاینت به تاریخ ISO میلادی `YYYY-MM-DD` تبدیل می‌شود؛ شرط ۱۸ سال در سرور و با تاریخ تقویمی تهران محاسبه می‌شود.
 - `instagramId` اختیاری، یکتا به‌صورت case-insensitive و بدون تأیید مالکیت است.
 - `gender` در صورت ارسال باید `male` یا `female` باشد.
+- `bio` اختیاری و حداکثر ۳۰۰ نویسه است.
+- `interests` آرایه اختیاری از حداکثر ۱۰ کد یکتای علاقه‌مندی فعال است؛ فهرست اولیه شامل ورزش، موسیقی، فیلم، کتاب، سفر، فناوری، آشپزی، هنر، بازی، تناسب اندام، طبیعت، عکاسی، کسب‌وکار، آموزش، خودرو، حیوانات، مد، کافه، کارآفرینی و فعالیت اجتماعی است.
+- انتخاب علاقه‌مندی‌ها در جدول رابطه‌ای ذخیره می‌شود و کاتالوگ سمت سرور قابلیت مدیریت بعدی دارد.
 - `termsAccepted=true` و `termsVersion="1.0"` الزامی‌اند.
 
 مسیرهای قدیمی `/auth/otp/request` و `/auth/otp/verify` برای سازگاری تاریخی وجود دارند، اما در این محیط غیرفعال‌اند و پاسخ 503 می‌دهند. آن‌ها روش ثبت‌نام جاری نیستند.
