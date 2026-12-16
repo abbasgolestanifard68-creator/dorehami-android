@@ -11,6 +11,6 @@ import { AccountRateLimitGuard } from '../../common/security/account-rate-limit.
 @Module({
   controllers: [AuthController],
   providers: [AuthService, PasswordLockoutService, PasswordHasherService, SessionService, AccessTokenGuard, DeviceCredentialService, AccountRateLimitGuard],
-  exports: [AccessTokenGuard],
+  exports: [AccessTokenGuard, AccountRateLimitGuard],
 })
 export class AuthModule {}

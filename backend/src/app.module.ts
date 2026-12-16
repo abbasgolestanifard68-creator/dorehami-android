@@ -14,6 +14,7 @@ import { FriendsModule } from "./modules/friends/friends.module";
 import { AuthorizationModule } from "./modules/authorization/authorization.module";
 import { SubscriptionsModule } from "./modules/subscriptions/subscriptions.module";
 import { SupportModule } from "./modules/support/support.module";
+import { MapModule } from "./modules/map/map.module";
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { SupportModule } from "./modules/support/support.module";
     AuthorizationModule,
     SubscriptionsModule,
     SupportModule,
+    MapModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

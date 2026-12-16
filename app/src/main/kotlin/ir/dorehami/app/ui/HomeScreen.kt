@@ -13,18 +13,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import ir.dorehami.app.Config
 import ir.dorehami.app.chat.ChatRepository
 import ir.dorehami.app.chat.Conversation
 import ir.dorehami.app.chat.ConversationKind
 import ir.dorehami.app.data.SessionStore
+import ir.dorehami.app.net.Api
+import ir.dorehami.app.net.ApiResult
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private enum class HomeSection(val title: String) {
     PRIVATE("چت خصوصی"), GROUPS("گروه‌ها"), TICKETS("تیکت‌ها")
 }
 private enum class BottomSection(val title: String, val icon: String) {
-    MAP("نقشه", "📍"), FRIENDS("دوستان", "👥"), CALLS("تماس‌ها", "📞"), MORE("بیشتر", "☷")
+    MAP("نقشه", "📍"), FRIENDS("دوستان", "👥"), CALLS("تماس‌ها", "📞"), SUBSCRIPTION("اشتراک", "💳"), MORE("بیشتر", "☷")
 }
 
 @Composable
@@ -42,8 +49,35 @@ fun HomeScreen(
     var confirmBiometricRemoval by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var utilityPage by remember { mutableStateOf<String?>(null) }
+    var subscriptionAvailable by rememberSaveable { mutableStateOf(false) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isForeground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isForeground = true
+                Lifecycle.Event.ON_PAUSE -> isForeground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); isForeground = false }
+    }
+
+    LaunchedEffect(isForeground) {
+        if (isForeground) {
+            while (isActive) {
+                when (val result = Api.getAuthed("/subscriptions/availability", store)) {
+                    is ApiResult.Ok -> subscriptionAvailable = result.json.optBoolean("purchaseAvailable")
+                    is ApiResult.Fail -> Unit
+                }
+                delay(5 * 60 * 1000L)
+            }
+        }
+    }
 
     val current = open
     if (current != null) {
@@ -133,7 +167,7 @@ fun HomeScreen(
             },
             bottomBar = {
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 8.dp) {
-                    BottomSection.values().forEach { section ->
+                    BottomSection.values().filter { it != BottomSection.SUBSCRIPTION || subscriptionAvailable }.forEach { section ->
                         NavigationBarItem(
                             selected = utilityPage == section.title,
                             onClick = {
@@ -157,7 +191,8 @@ fun HomeScreen(
                         onRemoveBiometric = { confirmBiometricRemoval = true },
                         onLogout = onLogout,
                     )
-                    utilityPage == "نقشه" -> UtilityPlaceholder("نقشه", "نقشه فقط با اجازه صریح و هنگام استفاده فعال خواهد شد؛ مکان‌یابی پس‌زمینه فعال نیست.", "📍")
+                    utilityPage == "نقشه" -> MapScreen(store, onPurchaseAvailabilityChanged = { subscriptionAvailable = it }, onOpenSubscriptions = { utilityPage = "اشتراک" })
+                    utilityPage == "اشتراک" -> SubscriptionScreen(store)
                     utilityPage == "دوستان" -> if (Config.USE_FRIENDS_API) FriendsScreen(store) else {
                         UtilityPlaceholder("دوستان", "رابط و API دوستان آماده‌اند؛ اتصال شبکه پس از HTTPS Staging و موفقیت E2E فعال می‌شود.", "👥")
                     }
