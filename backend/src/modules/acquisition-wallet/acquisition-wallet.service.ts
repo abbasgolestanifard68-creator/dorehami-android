@@ -8,8 +8,6 @@ import {
 import { DatabaseService } from "../database/database.service";
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{20,128}$/;
-const ACTIVE_WITHDRAWAL_STATUSES = ["submitted", "under_review", "approved", "processing"];
-
 @Injectable()
 export class AcquisitionWalletService {
   constructor(private readonly database: DatabaseService) {}
@@ -40,7 +38,7 @@ export class AcquisitionWalletService {
         [managerUserId],
       ),
     );
-    const row = result.rows[0] as Record<string, string> | undefined;
+    const row = result.rows[0] as Record<string, unknown> | undefined;
     if (!row) throw new NotFoundException({ code: "WALLET_NOT_FOUND", message: "Wallet summary is unavailable." });
     const availableLedgerIrr = Number(row.available_ledger_irr);
     const reservedIrr = Number(row.reserved_irr);
@@ -57,7 +55,7 @@ export class AcquisitionWalletService {
       withdrawalsEnabled: row.withdrawals_enabled === true,
       minimumWithdrawalIrr: row.min_withdrawal_irr === null ? null : Number(row.min_withdrawal_irr),
       maximumWithdrawalIrr: row.max_withdrawal_irr === null ? null : Number(row.max_withdrawal_irr),
-      settlementHoldDays: row.settlement_hold_days,
+      settlementHoldDays: row.settlement_hold_days === null ? null : Number(row.settlement_hold_days),
     };
   }
 
