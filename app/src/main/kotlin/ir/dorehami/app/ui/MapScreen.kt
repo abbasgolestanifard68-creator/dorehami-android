@@ -40,6 +40,7 @@ private data class NearbyMapUser(
     val latitude: Double,
     val longitude: Double,
     val distanceBand: String,
+    val isOnline: Boolean,
 )
 
 private fun hasMapLocationPermission(context: Context): Boolean {
@@ -68,6 +69,7 @@ fun MapScreen(store: SessionStore, onPurchaseAvailabilityChanged: (Boolean) -> U
     var mapAccessAllowed by remember { mutableStateOf(true) }
     var purchaseAvailable by remember { mutableStateOf(false) }
     var users by remember { mutableStateOf(emptyList<NearbyMapUser>()) }
+    var onlineUsersCount by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showConsent by remember { mutableStateOf(false) }
@@ -85,6 +87,7 @@ fun MapScreen(store: SessionStore, onPurchaseAvailabilityChanged: (Boolean) -> U
                         latitude = item.optDouble("latitude"),
                         longitude = item.optDouble("longitude"),
                         distanceBand = item.optString("distanceBand"),
+                        isOnline = item.optBoolean("isOnline", true),
                     ),
                 )
             }
@@ -96,6 +99,7 @@ fun MapScreen(store: SessionStore, onPurchaseAvailabilityChanged: (Boolean) -> U
             is ApiResult.Ok -> {
                 sharingEnabled = result.json.optBoolean("locationSharingEnabled")
                 locationFresh = result.json.optBoolean("locationFresh")
+                onlineUsersCount = result.json.optInt("onlineUsersCount", 0).coerceAtLeast(0)
                 mapAccessAllowed = result.json.optBoolean("mapAccessAllowed", true)
                 purchaseAvailable = result.json.optBoolean("purchaseAvailable")
                 onPurchaseAvailabilityChanged(purchaseAvailable)
@@ -200,7 +204,7 @@ fun MapScreen(store: SessionStore, onPurchaseAvailabilityChanged: (Boolean) -> U
         if (isForeground) {
             while (isActive) {
                 loadStatus()
-                delay(60_000)
+                delay(30_000)
             }
         }
     }
@@ -241,17 +245,40 @@ fun MapScreen(store: SessionStore, onPurchaseAvailabilityChanged: (Boolean) -> U
                 Text("نقشهٔ دورهمی", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
                 Text("افراد نزدیک در شعاع ۲۵ کیلومتر", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Surface(color = if (sharingEnabled && locationFresh) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(50)) {
-                Text(
-                    when {
-                        sharingEnabled && locationFresh -> "مکان فعال"
-                        sharingEnabled -> "در انتظار مکان"
-                        else -> "مخفی"
-                    },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (sharingEnabled && locationFresh) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50)) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("●", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "$onlineUsersCount آنلاین در نقشه",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                Surface(color = if (sharingEnabled && locationFresh) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(50)) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "●",
+                            color = if (sharingEnabled && locationFresh) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            if (sharingEnabled && locationFresh) "وضعیت تو: آنلاین" else "وضعیت تو: آفلاین",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (sharingEnabled && locationFresh) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -362,7 +389,14 @@ fun MapScreen(store: SessionStore, onPurchaseAvailabilityChanged: (Boolean) -> U
                                 Text(user.name.ifBlank { user.username }, fontWeight = FontWeight.SemiBold)
                                 Text("@${user.username}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Text(distanceBandLabel(user.distanceBand), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("●", color = if (user.isOnline) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (user.isOnline) "آنلاین" else "آفلاین", style = MaterialTheme.typography.labelSmall)
+                                }
+                                Text(distanceBandLabel(user.distanceBand), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }
