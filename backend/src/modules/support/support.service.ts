@@ -587,30 +587,60 @@ export class SupportService {
     const session = sessionResult.rows[0];
     if (!session) throw new NotFoundException({ code: "SUPPORT_CHAT_NOT_FOUND", message: "The support chat session was not found." });
     const requester = session.requester_user_id === actorUserId;
+    let isOwner = false;
     if (!requester) {
       await this.assertQueueAccess(actorUserId, session.queue_key, QUEUE_ACCESS[session.queue_key].manage);
-      const isOwner = await this.authorization.hasAllCapabilities(actorUserId, ["access.roles.manage"]);
+      isOwner = await this.authorization.hasAllCapabilities(actorUserId, ["access.roles.manage"]);
       if (!isOwner && session.assigned_to_user_id !== actorUserId) {
         throw new ForbiddenException({ code: "SUPPORT_CHAT_NOT_ASSIGNED", message: "Assign the ticket to yourself before replying." });
       }
     }
-    if (session.status === "ended" || session.status === "converted") {
-      throw new ConflictException({ code: "SUPPORT_CHAT_NOT_ACTIVE", message: "This support chat is no longer active." });
-    }
 
     return this.database.transaction(async (client) => {
-      await client.query("SELECT id FROM support_chat_sessions WHERE id = $1 FOR UPDATE", [sessionId]);
+      const lockedResult = await client.query<{
+        ticket_id: string;
+        requester_user_id: string;
+        queue_key: SupportTicketQueue;
+        session_status: string;
+        ticket_status: string;
+        assigned_to_user_id: string | null;
+      }>(
+        `SELECT session.ticket_id, session.requester_user_id, session.queue_key,
+                session.status AS session_status, ticket.status AS ticket_status,
+                ticket.assigned_to_user_id
+         FROM support_chat_sessions session
+         JOIN support_tickets ticket ON ticket.id = session.ticket_id
+         WHERE session.id = $1
+         FOR UPDATE OF session, ticket`,
+        [sessionId],
+      );
+      const locked = lockedResult.rows[0];
+      if (!locked) throw new NotFoundException({ code: "SUPPORT_CHAT_NOT_FOUND", message: "The support chat session was not found." });
+      const isRequester = locked.requester_user_id === actorUserId;
+      if (!isRequester && !isOwner && locked.assigned_to_user_id !== actorUserId) {
+        throw new ForbiddenException({ code: "SUPPORT_CHAT_NOT_ASSIGNED", message: "The ticket assignment changed before the reply was saved." });
+      }
+      if (locked.session_status === "ended" || locked.session_status === "converted" || locked.ticket_status === "closed") {
+        throw new ConflictException({ code: "SUPPORT_CHAT_NOT_ACTIVE", message: "This support chat is no longer active." });
+      }
+      if (isRequester && !requester) {
+        throw new NotFoundException({ code: "SUPPORT_CHAT_NOT_FOUND", message: "The support chat session was not found." });
+      }
+
       const duplicate = await client.query<{ id: string; sequence: string }>(
         "SELECT id, sequence FROM support_chat_messages WHERE session_id = $1 AND sender_user_id = $2 AND client_message_id = $3",
         [sessionId, actorUserId, input.clientMessageId],
       );
       if (duplicate.rows[0]) return { id: duplicate.rows[0].id, sequence: Number(duplicate.rows[0].sequence), duplicate: true };
+      const senderKind = isRequester ? "requester" : "staff";
       const next = await client.query<{ sequence: string }>(
         `UPDATE support_chat_sessions
-         SET next_message_sequence = next_message_sequence + 1, updated_at = now()
+         SET next_message_sequence = next_message_sequence + 1,
+             status = CASE WHEN $2 = 'staff' THEN 'active' ELSE status END,
+             updated_at = now()
          WHERE id = $1
          RETURNING next_message_sequence - 1 AS sequence`,
-        [sessionId],
+        [sessionId, senderKind],
       );
       const sequence = Number(next.rows[0]?.sequence);
       const inserted = await client.query<{ id: string }>(
@@ -618,7 +648,7 @@ export class SupportService {
            (session_id, sequence, sender_user_id, sender_kind, client_message_id, body)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id`,
-        [sessionId, sequence, actorUserId, requester ? "requester" : "staff", input.clientMessageId, input.body.trim()],
+        [sessionId, sequence, actorUserId, senderKind, input.clientMessageId, input.body.trim()],
       );
       await client.query(
         `UPDATE support_tickets
@@ -627,11 +657,11 @@ export class SupportService {
              first_response_at = CASE WHEN $3 = 'staff' THEN COALESCE(first_response_at, now()) ELSE first_response_at END,
              updated_at = now()
          WHERE id = $1`,
-        [session.ticket_id, requester ? "waiting_for_staff" : "waiting_for_user", requester ? "requester" : "staff"],
+        [locked.ticket_id, isRequester ? "waiting_for_staff" : "waiting_for_user", senderKind],
       );
       await client.query(
         "INSERT INTO support_audit_events(actor_user_id, ticket_id, queue_key, action, metadata) VALUES ($1, $2, $3, $4, $5::jsonb)",
-        [actorUserId, session.ticket_id, session.queue_key, requester ? "chat.message.requester" : "chat.message.staff", JSON.stringify({ sequence })],
+        [actorUserId, locked.ticket_id, locked.queue_key, isRequester ? "chat.message.requester" : "chat.message.staff", JSON.stringify({ sequence })],
       );
       return { id: inserted.rows[0]?.id, sequence, duplicate: false };
     });
