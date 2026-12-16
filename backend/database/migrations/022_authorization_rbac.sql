@@ -74,7 +74,7 @@ CREATE TABLE IF NOT EXISTS role_assignment_events (
   subject_user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   role_key varchar(64) NOT NULL,
   action varchar(16) NOT NULL CHECK (action IN ('granted', 'revoked')),
-  reason varchar(500) NOT NULL,
+  reason varchar(500) NOT NULL CHECK (length(btrim(reason)) > 0),
   assignment_id uuid,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -223,11 +223,11 @@ CREATE INDEX IF NOT EXISTS idx_staff_queue_assignment_events_subject_created
 CREATE OR REPLACE FUNCTION prevent_role_assignment_event_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $rbac$
 BEGIN
-  RAISE EXCEPTION 'role_assignment_events is append-only';
+  RAISE EXCEPTION 'assignment audit events are append-only';
 END;
-$;
+$rbac$;
 
 DROP TRIGGER IF EXISTS trg_role_assignment_events_append_only ON role_assignment_events;
 CREATE TRIGGER trg_role_assignment_events_append_only
