@@ -506,10 +506,18 @@ export class SupportService {
       resolved: ["waiting_for_staff", "closed"],
       closed: [],
     };
-    if (!transitions[ticket.status]?.includes(status)) {
-      throw new ConflictException({ code: "INVALID_SUPPORT_TRANSITION", message: "The requested support status transition is not allowed." });
-    }
-    await this.database.transaction(async (client) => {
+    return this.database.transaction(async (client) => {
+      const locked = await client.query<{ status: string; queue_key: SupportTicketQueue }>(
+        "SELECT status, queue_key FROM support_tickets WHERE id = $1 FOR UPDATE",
+        [ticketId],
+      );
+      const current = locked.rows[0];
+      if (!current || current.queue_key !== ticket.queue_key) {
+        throw new NotFoundException({ code: "SUPPORT_TICKET_NOT_FOUND", message: "The support ticket was not found." });
+      }
+      if (!transitions[current.status]?.includes(status)) {
+        throw new ConflictException({ code: "INVALID_SUPPORT_TRANSITION", message: "The requested support status transition is not allowed." });
+      }
       await client.query(
         `UPDATE support_tickets
          SET status = $2,
@@ -527,10 +535,10 @@ export class SupportService {
       }
       await client.query(
         "INSERT INTO support_audit_events(actor_user_id, ticket_id, queue_key, action, metadata) VALUES ($1, $2, $3, 'ticket.status.changed', $4::jsonb)",
-        [actorUserId, ticketId, ticket.queue_key, JSON.stringify({ from: ticket.status, to: status, reason: reason.trim() })],
+        [actorUserId, ticketId, ticket.queue_key, JSON.stringify({ from: current.status, to: status, reason: reason.trim() })],
       );
+      return { ticketId, status };
     });
-    return { ticketId, status };
   }
 
   async addInternalNote(actorUserId: string, ticketId: string, body: string) {
