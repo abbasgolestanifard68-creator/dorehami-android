@@ -33,8 +33,10 @@ export class AcquisitionWalletService {
            FROM acquisition_withdrawals
            WHERE manager_user_id = $1
          )
-         SELECT commissions.*, withdrawals.*
-         FROM commissions CROSS JOIN withdrawals`,
+         SELECT commissions.*, withdrawals.*, policy.withdrawals_enabled,
+                policy.min_withdrawal_irr, policy.max_withdrawal_irr, policy.settlement_hold_days
+         FROM commissions CROSS JOIN withdrawals CROSS JOIN acquisition_wallet_policy policy
+         WHERE policy.id = 1`,
         [managerUserId],
       ),
     );
@@ -52,6 +54,10 @@ export class AcquisitionWalletService {
       paidIrr,
       grossCommissionIrr: Number(row.gross_commission_irr),
       withholdingIrr: Number(row.withholding_irr),
+      withdrawalsEnabled: row.withdrawals_enabled === true,
+      minimumWithdrawalIrr: row.min_withdrawal_irr === null ? null : Number(row.min_withdrawal_irr),
+      maximumWithdrawalIrr: row.max_withdrawal_irr === null ? null : Number(row.max_withdrawal_irr),
+      settlementHoldDays: row.settlement_hold_days,
     };
   }
 
@@ -101,6 +107,17 @@ export class AcquisitionWalletService {
           throw new ConflictException({ code: "IDEMPOTENCY_KEY_REUSED", message: "This key was already used for a different withdrawal." });
         }
         return { id: prior.id, status: prior.status, duplicate: true };
+      }
+
+      const policyResult = await client.query(
+        "SELECT withdrawals_enabled, min_withdrawal_irr, max_withdrawal_irr FROM acquisition_wallet_policy WHERE id = 1 FOR SHARE",
+      );
+      const policy = policyResult.rows[0] as { withdrawals_enabled: boolean; min_withdrawal_irr: string | null; max_withdrawal_irr: string | null } | undefined;
+      if (!policy?.withdrawals_enabled || policy.min_withdrawal_irr === null || policy.max_withdrawal_irr === null) {
+        throw new ForbiddenException({ code: "WITHDRAWALS_DISABLED", message: "Wallet withdrawals are not enabled yet." });
+      }
+      if (amountIrr < Number(policy.min_withdrawal_irr) || amountIrr > Number(policy.max_withdrawal_irr)) {
+        throw new BadRequestException({ code: "WITHDRAWAL_AMOUNT_OUT_OF_POLICY", message: "The requested amount is outside the configured withdrawal limits." });
       }
 
       const destination = await client.query(
