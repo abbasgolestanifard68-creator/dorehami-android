@@ -171,9 +171,9 @@ CREATE TABLE IF NOT EXISTS support_sla_policies (
 
 CREATE TABLE IF NOT EXISTS support_audit_events (
   id bigserial PRIMARY KEY,
-  actor_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
-  ticket_id uuid REFERENCES support_tickets(id) ON DELETE SET NULL,
-  queue_key varchar(48) REFERENCES support_queues(queue_key) ON DELETE SET NULL,
+  actor_user_id uuid REFERENCES users(id) ON DELETE RESTRICT,
+  ticket_id uuid REFERENCES support_tickets(id) ON DELETE RESTRICT,
+  queue_key varchar(48) REFERENCES support_queues(queue_key) ON DELETE RESTRICT,
   action varchar(64) NOT NULL,
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
