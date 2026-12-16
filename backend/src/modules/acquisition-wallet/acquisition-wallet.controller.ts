@@ -68,6 +68,22 @@ export class AcquisitionWalletController {
     return this.wallet.getWallet(request.auth!.userId);
   }
 
+  @Get("payout-destinations")
+  @RequireCapabilities("acquisition.wallet.read_own")
+  listDestinations(@Req() request: AuthenticatedRequest) {
+    return this.destinations.list(request.auth!.userId);
+  }
+
+  @Post("payout-destinations")
+  @RequireCapabilities("acquisition.wallet.withdraw_own")
+  createDestination(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    body: CreatePayoutDestinationDto,
+  ) {
+    return this.destinations.create(request.auth!.userId, body.sheba, body.holderName);
+  }
+
   @Get("withdrawals")
   @RequireCapabilities("acquisition.wallet.read_own")
   listMine(@Req() request: AuthenticatedRequest) {
@@ -103,7 +119,19 @@ export class AcquisitionWalletController {
 @Controller("admin/finance/acquisition-withdrawals")
 @UseGuards(AccessTokenGuard, CapabilitiesGuard)
 export class AdminAcquisitionWithdrawalsController {
-  constructor(private readonly wallet: AcquisitionWalletService) {}
+  constructor(
+    private readonly wallet: AcquisitionWalletService,
+    private readonly destinations: PayoutDestinationService,
+  ) {}
+
+  @Post("payout-destinations/:destinationId/verify")
+  @RequireCapabilities("finance.payout.destination.verify")
+  verifyDestination(
+    @Req() request: AuthenticatedRequest,
+    @Param("destinationId", new ParseUUIDPipe()) destinationId: string,
+  ) {
+    return this.destinations.verify(request.auth!.userId, destinationId);
+  }
 
   @Get()
   @RequireCapabilities("finance.payout.review")
