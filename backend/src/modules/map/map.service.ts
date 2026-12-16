@@ -100,15 +100,17 @@ export class MapService {
         return { locationSharingEnabled: true, consentVersion: input.consentVersion };
       }
 
-      await client.query(
-        "UPDATE user_map_location_consents SET revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1",
+      const revoked = await client.query(
+        "UPDATE user_map_location_consents SET revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1 AND revoked_at IS NULL RETURNING user_id",
         [userId],
       );
-      await client.query("DELETE FROM user_locations WHERE user_id = $1", [userId]);
-      await client.query(
-        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'map.location.consent.revoked', 'user', $1::text, '{}'::jsonb)",
-        [userId],
-      );
+      const deleted = await client.query("DELETE FROM user_locations WHERE user_id = $1 RETURNING user_id", [userId]);
+      if (revoked.rowCount || deleted.rowCount) {
+        await client.query(
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'map.location.consent.revoked', 'user', $1::text, '{}'::jsonb)",
+          [userId],
+        );
+      }
       return { locationSharingEnabled: false };
     });
   }
