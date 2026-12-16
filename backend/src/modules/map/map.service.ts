@@ -34,7 +34,7 @@ export class MapService {
   }
 
   async setConsent(userId: string, input: UpdateMapConsentDto) {
-    await this.assertMapAccess(userId);
+    if (input.enabled) await this.assertMapAccess(userId);
     if (input.enabled && input.consentVersion !== "1.0") {
       throw new BadRequestException({
         code: "MAP_CONSENT_VERSION_REQUIRED",
