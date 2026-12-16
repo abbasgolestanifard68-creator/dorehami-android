@@ -179,10 +179,12 @@ export class MapService {
   async clearLocation(userId: string) {
     const result = await this.database.transaction(async (client) => {
       const deleted = await client.query("DELETE FROM user_locations WHERE user_id = $1 RETURNING user_id", [userId]);
-      await client.query(
-        "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'map.location.hidden', 'user', $1::text, '{}'::jsonb)",
-        [userId],
-      );
+      if (deleted.rowCount) {
+        await client.query(
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'map.location.hidden', 'user', $1::text, '{}'::jsonb)",
+          [userId],
+        );
+      }
       return deleted;
     });
     return { status: "location_hidden", wasVisible: Boolean(result.rowCount) };
