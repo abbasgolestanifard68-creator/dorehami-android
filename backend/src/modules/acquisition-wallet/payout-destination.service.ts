@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
@@ -51,7 +52,8 @@ export class PayoutDestinationService {
     const cipher = createCipheriv("aes-256-gcm", key, iv);
     const encrypted = Buffer.concat([cipher.update(sheba, "utf8"), cipher.final()]);
     const payload = Buffer.concat([iv, cipher.getAuthTag(), encrypted]);
-    const fingerprint = createHmac("sha256", key).update(sheba).digest("hex");
+    const fingerprintKey = createHmac("sha256", key).update("dorehami:payout-destination:fingerprint:v1").digest();
+    const fingerprint = createHmac("sha256", fingerprintKey).update(sheba).digest("hex");
     const keyVersion = this.config.get<string>("PAYOUT_ENCRYPTION_KEY_VERSION", "v1");
 
     return this.database.transaction(async (client) => {
@@ -99,6 +101,9 @@ export class PayoutDestinationService {
       );
       const row = result.rows[0] as { id: string; manager_user_id: string; is_verified: boolean } | undefined;
       if (!row) throw new NotFoundException({ code: "PAYOUT_DESTINATION_NOT_FOUND", message: "Payout destination not found." });
+      if (row.manager_user_id === actorUserId) {
+        throw new ForbiddenException({ code: "SELF_DESTINATION_VERIFICATION_FORBIDDEN", message: "A manager cannot verify their own bank destination." });
+      }
       if (row.is_verified) return { id: destinationId, verified: true, duplicate: true };
       await client.query(
         "UPDATE acquisition_payout_destinations SET is_verified = true, verified_at = now() WHERE id = $1",
