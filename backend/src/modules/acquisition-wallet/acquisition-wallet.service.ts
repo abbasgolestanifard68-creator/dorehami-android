@@ -32,7 +32,7 @@ export class AcquisitionWalletService {
            WHERE manager_user_id = $1
          )
          SELECT commissions.*, withdrawals.*, policy.withdrawals_enabled,
-                policy.min_withdrawal_irr, policy.max_withdrawal_irr, policy.settlement_hold_days
+                policy.min_withdrawal_irr, policy.max_withdrawal_irr, policy.settlement_hold_days, policy.daily_limit_irr
          FROM commissions CROSS JOIN withdrawals CROSS JOIN acquisition_wallet_policy policy
          WHERE policy.id = 1`,
         [managerUserId],
@@ -56,6 +56,7 @@ export class AcquisitionWalletService {
       minimumWithdrawalIrr: row.min_withdrawal_irr === null ? null : Number(row.min_withdrawal_irr),
       maximumWithdrawalIrr: row.max_withdrawal_irr === null ? null : Number(row.max_withdrawal_irr),
       settlementHoldDays: row.settlement_hold_days === null ? null : Number(row.settlement_hold_days),
+      dailyLimitIrr: row.daily_limit_irr === null ? null : Number(row.daily_limit_irr),
     };
   }
 
