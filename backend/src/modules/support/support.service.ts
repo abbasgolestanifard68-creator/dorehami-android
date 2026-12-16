@@ -722,7 +722,12 @@ export class SupportService {
         [sessionId, after],
       ),
     );
-    return messages.rows;
+    return messages.rows.map((row) => ({
+      sequence: row.sequence,
+      senderKind: row.sender_kind,
+      body: row.body,
+      createdAt: row.created_at,
+    }));
   }
 
   async convertChatToTicket(actorUserId: string, sessionId: string) {
