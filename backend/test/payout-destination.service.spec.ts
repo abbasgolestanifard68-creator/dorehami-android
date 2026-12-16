@@ -6,7 +6,7 @@ import type { DatabaseService } from "../src/modules/database/database.service";
 import type { ConfigService } from "@nestjs/config";
 
 const manager = "00000000-0000-4000-8000-000000000001";
-const validSheba = "IR22000000000000000000000001";
+const validSheba = "IR220000000000000000000001";
 
 function config(): ConfigService {
   return {
