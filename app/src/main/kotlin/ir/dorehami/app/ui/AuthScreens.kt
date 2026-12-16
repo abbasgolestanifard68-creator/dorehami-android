@@ -29,6 +29,7 @@ import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import org.json.JSONArray
 import ir.dorehami.app.util.Jalali
 
 private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
@@ -335,6 +336,17 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
     var lastName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var instagramId by remember { mutableStateOf("") }
+    var bio by remember { mutableStateOf("") }
+    val interestOptions = listOf(
+        "sports" to "⚽ ورزش", "music" to "🎵 موسیقی", "movies" to "🎬 فیلم",
+        "books" to "📚 کتاب", "travel" to "✈️ سفر", "technology" to "💻 فناوری",
+        "cooking" to "🍳 آشپزی", "art" to "🎨 هنر", "gaming" to "🎮 بازی",
+        "fitness" to "🏋️ تناسب", "nature" to "🌿 طبیعت", "photography" to "📷 عکاسی",
+        "business" to "💼 کسب‌وکار", "education" to "🎓 آموزش", "cars" to "🚗 خودرو",
+        "pets" to "🐾 حیوانات", "fashion" to "👕 مد", "food" to "☕ کافه",
+        "entrepreneurship" to "🚀 کارآفرینی", "volunteering" to "🤝 اجتماعی",
+    )
+    var selectedInterests by remember { mutableStateOf(setOf<String>()) }
     var gender by remember { mutableStateOf("male") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
@@ -370,6 +382,34 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
         OutlinedTextField(lastName, { lastName = it }, label = { Text("نام خانوادگی") }, singleLine = true, modifier = full)
         OutlinedTextField(username, { username = it }, label = { Text("نام کاربری انگلیسی") }, singleLine = true, modifier = full)
         OutlinedTextField(instagramId, { instagramId = it }, label = { Text("آیدی اینستاگرام (اختیاری)") }, singleLine = true, modifier = full)
+        OutlinedTextField(
+            bio, { if (it.length <= 300) bio = it },
+            label = { Text("درباره من (اختیاری)") },
+            placeholder = { Text("چند جمله درباره خودت بنویس…") },
+            minLines = 2, maxLines = 4, modifier = full,
+        )
+        Text("علاقه‌مندی‌ها (حداکثر ۱۰ مورد)", style = MaterialTheme.typography.titleSmall, modifier = full.padding(top = 12.dp))
+        interestOptions.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { option ->
+                    FilterChip(
+                        selected = option.first in selectedInterests,
+                        onClick = {
+                            selectedInterests = if (option.first in selectedInterests) {
+                                selectedInterests - option.first
+                            } else if (selectedInterests.size < 10) {
+                                selectedInterests + option.first
+                            } else {
+                                error = "حداکثر می‌توانی ۱۰ علاقه‌مندی انتخاب کنی."
+                                selectedInterests
+                            }
+                        },
+                        label = { Text(option.second, maxLines = 1) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = full) {
             RadioButton(selected = gender == "male", onClick = { gender = "male" })
             Text("مرد")
@@ -440,6 +480,8 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
                     val body = JSONObject()
                         .put("firstName", firstName.trim())
                         .put("lastName", lastName.trim())
+                        .put("bio", bio.trim())
+                        .put("interests", JSONArray(interestOptions.filter { it.first in selectedInterests }.map { it.first }))
                         .put("username", username.trim())
                         .put("gender", gender)
                         .put("password", password)
