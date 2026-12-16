@@ -17,17 +17,17 @@
 | نقش | قابلیت‌های اصلی | محدودیت |
 | --- | --- | --- |
 | owner | تمام قابلیت‌های seedشده، مدیریت نقش، audit کامل، اشتراک/قیمت، مالی، صف‌ها و moderation | عملیات حساس باید re-auth و audit داشته باشد |
-| finance | خواندن دفتر مالی، تطبیق، گزارش اشتراک و صف مالی | تغییر قیمت، refund یا تغییر entitlement بدون capability جداگانه ممنوع |
+| finance | خواندن دفتر مالی، تطبیق، گزارش اشتراک و مدیریت تیکت‌های صف مالی | تغییر قیمت، refund یا تغییر entitlement بدون capability جداگانه ممنوع |
 | technical_admin | سلامت سرویس و audit فنی | دسترسی پیش‌فرض به اطلاعات مالی، محتوای خصوصی یا موقعیت کاربران ندارد |
 | acquisition_manager | لینک و گزارش جذب خودش | هیچ دسترسی به داده مدیران دیگر یا جزئیات بانکی ندارد |
-| user_support | صف کاربران، مدیریت تیکت کاربر، حداقل وضعیت اشتراک | بدون دسترسی به صف جذب، یادداشت داخلی صف دیگر، پیام خصوصی یا شبا |
-| acquisition_support | صف پشتیبانی مدیران جذب و تیکت‌های مجاز | بدون دسترسی به داده بانکی/مالی مگر capability جداگانه |
+| user_support | صف کاربران، مدیریت/تخصیص تیکت کاربر، حداقل وضعیت اشتراک | بدون دسترسی به صف جذب، یادداشت داخلی صف دیگر، پیام خصوصی یا شبا |
+| acquisition_support | صف پشتیبانی مدیران جذب و مدیریت/تخصیص تیکت‌های مجاز | بدون دسترسی به داده بانکی/مالی مگر capability جداگانه |
 | moderator | گزارش‌ها، تصمیم moderation و اعتراض | بدون دسترسی مالی یا چت خصوصی |
 
 ## ساختار داده
 Migration `022_authorization_rbac.sql` جدول‌های `access_roles`, `access_capabilities`, `access_role_capabilities`, `user_role_assignments`, `staff_queue_assignments` و `role_assignment_events` را اضافه می‌کند. نقش‌ها و capabilityهای سیستمی seed می‌شوند، اما هیچ user role assignment خودکار ایجاد نمی‌شود.
 
-`user_role_assignments` و `staff_queue_assignments` دارای تاریخ انقضا، لغو، دلیل و actor هستند. تاریخچهٔ grant/revoke در `role_assignment_events` append-only ثبت می‌شود. در عملیات grant آینده، باید روی user/role یا user/queue قفل تراکنشی گرفته شود و assignment فعال/منقضی‌نشده قبل از درج بررسی شود؛ indexهای دائمی فقط duplicate assignment دائمی را مهار می‌کنند.
+`user_role_assignments` و `staff_queue_assignments` دارای تاریخ انقضا، لغو، دلیل و actor هستند. تاریخچهٔ grant/revoke در `role_assignment_events` و تغییرات صف در `staff_queue_assignment_events` append-only ثبت می‌شود. در عملیات grant آینده، باید روی user/role یا user/queue قفل تراکنشی گرفته شود و assignment فعال/منقضی‌نشده قبل از درج بررسی شود؛ indexهای دائمی فقط duplicate assignment دائمی را مهار می‌کنند.
 
 ## استفاده در controller
 نمونهٔ الگوی مجاز:
