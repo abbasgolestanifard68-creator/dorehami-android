@@ -54,7 +54,9 @@ test("withdrawal creation serializes on manager row and records a pending reques
     statements.push(sql);
     if (sql.includes("SELECT id FROM users")) return { rows: [{ id: manager }] };
     if (sql.includes("SELECT id, amount_irr, payout_destination_id")) return { rows: [] };
-    if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{ withdrawals_enabled: true, min_withdrawal_irr: "10000", max_withdrawal_irr: "1000000" }] };
+    if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{ withdrawals_enabled: true, min_withdrawal_irr: "10000", max_withdrawal_irr: "1000000", daily_limit_irr: "2000000", monthly_limit_irr: "10000000" }] };
+    if (sql.includes("daily_used_irr")) return { rows: [{ daily_used_irr: "0", monthly_used_irr: "0" }] };
+    if (sql.includes("daily_used_irr")) return { rows: [{ daily_used_irr: "0", monthly_used_irr: "0" }] };
     if (sql.includes("SELECT id FROM acquisition_payout_destinations")) return { rows: [{ id: destination }] };
     if (sql.includes("AS ledger_irr")) return { rows: [{ ledger_irr: "1000000", committed_irr: "100000" }] };
     if (sql.includes("INSERT INTO acquisition_withdrawals")) {
