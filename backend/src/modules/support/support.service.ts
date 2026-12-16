@@ -65,6 +65,7 @@ const QUEUE_ACCESS: Record<SupportTicketQueue, QueueAccess> = {
 
 const MESSAGE_ID_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 const TICKET_STATUSES = new Set(["open", "assigned", "waiting_for_user", "waiting_for_staff", "resolved", "closed"]);
+const STAFF_UPDATE_STATUSES = new Set(["waiting_for_user", "waiting_for_staff", "resolved", "closed"]);
 
 @Injectable()
 export class SupportService {
@@ -492,13 +493,13 @@ export class SupportService {
   }
 
   async updateTicketStatus(actorUserId: string, ticketId: string, status: string, reason: string) {
-    if (!TICKET_STATUSES.has(status) || !reason.trim() || reason.length > 500) {
+    if (!STAFF_UPDATE_STATUSES.has(status) || !reason.trim() || reason.length > 500) {
       throw new BadRequestException({ code: "INVALID_SUPPORT_STATUS", message: "A valid status and reason are required." });
     }
     const ticket = await this.loadTicket(ticketId);
     await this.assertQueueAccess(actorUserId, ticket.queue_key, QUEUE_ACCESS[ticket.queue_key].manage);
     const transitions: Record<string, string[]> = {
-      open: ["assigned", "waiting_for_user", "waiting_for_staff", "resolved"],
+      open: ["waiting_for_user", "waiting_for_staff", "resolved"],
       assigned: ["waiting_for_user", "waiting_for_staff", "resolved"],
       waiting_for_user: ["waiting_for_staff", "resolved"],
       waiting_for_staff: ["waiting_for_user", "resolved"],
