@@ -108,14 +108,30 @@ export class AcquisitionWalletService {
       }
 
       const policyResult = await client.query(
-        "SELECT withdrawals_enabled, min_withdrawal_irr, max_withdrawal_irr FROM acquisition_wallet_policy WHERE id = 1 FOR SHARE",
+        "SELECT withdrawals_enabled, min_withdrawal_irr, max_withdrawal_irr, daily_limit_irr, monthly_limit_irr FROM acquisition_wallet_policy WHERE id = 1 FOR SHARE",
       );
-      const policy = policyResult.rows[0] as { withdrawals_enabled: boolean; min_withdrawal_irr: string | null; max_withdrawal_irr: string | null } | undefined;
+      const policy = policyResult.rows[0] as { withdrawals_enabled: boolean; min_withdrawal_irr: string | null; max_withdrawal_irr: string | null; daily_limit_irr: string | null; monthly_limit_irr: string | null } | undefined;
       if (!policy?.withdrawals_enabled || policy.min_withdrawal_irr === null || policy.max_withdrawal_irr === null) {
         throw new ForbiddenException({ code: "WITHDRAWALS_DISABLED", message: "Wallet withdrawals are not enabled yet." });
       }
       if (amountIrr < Number(policy.min_withdrawal_irr) || amountIrr > Number(policy.max_withdrawal_irr)) {
         throw new BadRequestException({ code: "WITHDRAWAL_AMOUNT_OUT_OF_POLICY", message: "The requested amount is outside the configured withdrawal limits." });
+      }
+
+      const periodUsage = await client.query(
+        `SELECT
+           COALESCE(SUM(amount_irr) FILTER (WHERE created_at >= date_trunc('day', now())
+             AND status IN ('submitted', 'under_review', 'approved', 'processing', 'paid')), 0)::text AS daily_used_irr,
+           COALESCE(SUM(amount_irr) FILTER (WHERE created_at >= date_trunc('month', now())
+             AND status IN ('submitted', 'under_review', 'approved', 'processing', 'paid')), 0)::text AS monthly_used_irr
+         FROM acquisition_withdrawals
+         WHERE manager_user_id = $1`,
+        [managerUserId],
+      );
+      const usage = periodUsage.rows[0] as { daily_used_irr: string; monthly_used_irr: string };
+      if (Number(usage.daily_used_irr) + amountIrr > Number(policy.daily_limit_irr) ||
+          Number(usage.monthly_used_irr) + amountIrr > Number(policy.monthly_limit_irr)) {
+        throw new ConflictException({ code: "WITHDRAWAL_PERIOD_LIMIT_EXCEEDED", message: "The daily or monthly withdrawal limit would be exceeded." });
       }
 
       const destination = await client.query(
