@@ -23,6 +23,35 @@ export class MapService {
     private readonly subscriptions: SubscriptionService,
   ) {}
 
+  async getStatus(userId: string) {
+    const availability = await this.subscriptions.getAvailability(userId);
+    const result = await this.database.transaction((client) =>
+      client.query<{ sharing_enabled: boolean; location_fresh: boolean }>(
+        `SELECT
+           EXISTS (
+             SELECT 1 FROM user_map_location_consents
+             WHERE user_id = $1 AND revoked_at IS NULL
+           ) AS sharing_enabled,
+           EXISTS (
+             SELECT 1
+             FROM user_locations location
+             JOIN user_map_location_consents consent
+               ON consent.user_id = location.user_id AND consent.revoked_at IS NULL
+             WHERE location.user_id = $1 AND location.expires_at > now()
+           ) AS location_fresh`,
+        [userId],
+      ),
+    );
+    return {
+      ...availability,
+      mapAccessAllowed: !availability.purchaseAvailable || availability.hasActiveSubscription,
+      locationSharingEnabled: result.rows[0]?.sharing_enabled === true,
+      locationFresh: result.rows[0]?.location_fresh === true,
+      radiusMeters: MAX_NEARBY_RADIUS_METERS,
+      locationPrecisionMeters: 250,
+    };
+  }
+
   private async assertMapAccess(userId: string) {
     const availability = await this.subscriptions.getAvailability(userId);
     if (availability.purchaseAvailable && !availability.hasActiveSubscription) {
