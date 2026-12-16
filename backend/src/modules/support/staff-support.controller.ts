@@ -28,6 +28,11 @@ type TicketQueue = "user_support" | "acquisition_support" | "finance";
 export class StaffSupportController {
   constructor(private readonly support: SupportService) {}
 
+  @Get("queues")
+  queues(@Req() request: AuthenticatedRequest) {
+    return this.support.listStaffQueues(request.auth!.userId);
+  }
+
   @Get("queues/:queueKey/tickets")
   queue(
     @Req() request: AuthenticatedRequest,
