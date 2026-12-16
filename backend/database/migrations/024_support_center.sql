@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS support_tickets (
   queue_key varchar(48) NOT NULL REFERENCES support_queues(queue_key) ON DELETE RESTRICT,
   requester_user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   requester_kind varchar(24) NOT NULL CHECK (requester_kind IN ('user', 'acquisition_manager')),
-  client_request_id varchar(128) NOT NULL CHECK (client_request_id ~ '^[A-Za-z0-9_-]{16,128}
+  client_request_id varchar(128) NOT NULL CHECK (client_request_id ~ '^[A-Za-z0-9_-]{16,128}$'),
+  category varchar(40) NOT NULL CHECK (category IN (
     'account_login', 'profile', 'friends_messages', 'map_location',
     'subscriptions_payments', 'safety_report', 'acquisition_performance',
     'finance_settlement', 'suggestion', 'other'
