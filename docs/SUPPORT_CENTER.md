@@ -28,6 +28,7 @@ Backend اولیهٔ ticketing و گفت‌وگوی پشتیبانی پایدا�
 ## API اپراتور
 | Method | Path | مجوز |
 | --- | --- | --- |
+| GET | `/v1/staff/support/queues` | فقط صف‌هایی که اپراتور مجوز و assignment فعال دارد |
 | GET | `/v1/staff/support/queues/:queueKey/tickets` | capability + assignment همان صف |
 | GET | `/v1/staff/support/tickets/:ticketId` | دسترسی صف؛ internal notes فقط در این پاسخ |
 | POST | `/v1/staff/support/tickets/:ticketId/assign` | support.ticket.assign + queue membership برای اپراتور مقصد |
