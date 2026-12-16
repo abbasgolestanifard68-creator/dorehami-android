@@ -291,15 +291,30 @@ export class SubscriptionService {
       currency: "IRR",
       description: "اشتراک نقشه دورهمی",
     });
-    await this.database.transaction((client) =>
-      client.query(
+    let redirect: URL;
+    try {
+      redirect = new URL(checkout.redirectUrl);
+    } catch {
+      throw new ServiceUnavailableException({ code: "PAYMENT_CHECKOUT_INVALID", message: "The payment provider returned an invalid checkout URL." });
+    }
+    if (redirect.protocol !== "https:" || redirect.username || redirect.password ||
+        !checkout.providerOrderId || checkout.providerOrderId.length > 160) {
+      throw new ServiceUnavailableException({ code: "PAYMENT_CHECKOUT_INVALID", message: "The payment provider returned invalid checkout details." });
+    }
+    const persisted = await this.database.transaction((client) =>
+      client.query<{ id: string }>(
         `UPDATE subscription_orders
          SET payment_provider = $2, provider_order_id = $3, updated_at = now()
          WHERE id = $1 AND status = 'pending'
-           AND (payment_provider IS NULL OR payment_provider = $2)`,
+           AND (payment_provider IS NULL OR payment_provider = $2)
+           AND (provider_order_id IS NULL OR provider_order_id = $3)
+         RETURNING id`,
         [order.id, provider.key, checkout.providerOrderId],
       ),
     );
+    if (!persisted.rows[0]) {
+      throw new ConflictException({ code: "PAYMENT_CHECKOUT_REFERENCE_CONFLICT", message: "The checkout reference could not be safely attached to this order." });
+    }
     return {
       orderId: order.id,
       status: "pending",
@@ -342,6 +357,7 @@ export class SubscriptionService {
       const order = orderResult.rows[0];
       if (!order) throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND", message: "The payment order was not found." });
       if (order.status === "paid") return { status: "paid", duplicate: true };
+      if (order.status === "payment_failed") return { status: "payment_failed", duplicate: true };
       if (order.status !== "pending") {
         throw new ConflictException({ code: "SUBSCRIPTION_ORDER_NOT_PENDING", message: "The order is no longer payable." });
       }
@@ -350,10 +366,19 @@ export class SubscriptionService {
       }
 
       if (payment.status === "failed") {
-        await client.query(
-          "INSERT INTO payment_transactions(order_id, provider, provider_transaction_id, amount_irr, currency, status, signature_verified, verified_at) VALUES ($1, $2, $3, $4, $5, 'failed', true, now()) ON CONFLICT (provider, provider_transaction_id) DO NOTHING",
+        const failedTransaction = await client.query<{ id: string }>(
+          "INSERT INTO payment_transactions(order_id, provider, provider_transaction_id, amount_irr, currency, status, signature_verified, verified_at) VALUES ($1, $2, $3, $4, $5, 'failed', true, now()) ON CONFLICT (provider, provider_transaction_id) DO NOTHING RETURNING id",
           [order.id, providerKey, payment.transactionId, payment.amountIrr, payment.currency],
         );
+        if (!failedTransaction.rows[0]) {
+          const existingFailure = await client.query<{ order_id: string; status: string }>(
+            "SELECT order_id, status FROM payment_transactions WHERE provider = $1 AND provider_transaction_id = $2",
+            [providerKey, payment.transactionId],
+          );
+          if (existingFailure.rows[0]?.order_id !== order.id || existingFailure.rows[0]?.status !== "failed") {
+            throw new ConflictException({ code: "PAYMENT_TRANSACTION_REPLAYED", message: "The payment transaction is already bound to another order or state." });
+          }
+        }
         await client.query(
           "UPDATE subscription_orders SET status = 'payment_failed', updated_at = now() WHERE id = $1 AND status = 'pending'",
           [order.id],
