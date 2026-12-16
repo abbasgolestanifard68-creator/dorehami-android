@@ -290,6 +290,13 @@ struct LoginView: View {
     }
 }
 
+private struct RegistrationInterest: Identifiable {
+    let code: String
+    let label: String
+    let icon: String
+    var id: String { code }
+}
+
 struct RegisterView: View {
     let onBack: () -> Void
     let onRegistered: () -> Void
@@ -299,12 +306,37 @@ struct RegisterView: View {
     @State private var username = ""
     @State private var password = ""
     @State private var insta = ""
+    @State private var bio = ""
+    @State private var selectedInterests: Set<String> = []
     @State private var birth: YMD?
     @State private var gender = "male"
     @State private var terms = false
     @State private var busy = false
     @State private var error: String?
     @State private var success: String?
+
+    private let interestOptions: [RegistrationInterest] = [
+        .init(code: "sports", label: "ورزش", icon: "⚽"),
+        .init(code: "music", label: "موسیقی", icon: "🎵"),
+        .init(code: "movies", label: "فیلم", icon: "🎬"),
+        .init(code: "books", label: "کتاب", icon: "📚"),
+        .init(code: "travel", label: "سفر", icon: "✈️"),
+        .init(code: "technology", label: "فناوری", icon: "💻"),
+        .init(code: "cooking", label: "آشپزی", icon: "🍳"),
+        .init(code: "art", label: "هنر", icon: "🎨"),
+        .init(code: "gaming", label: "بازی", icon: "🎮"),
+        .init(code: "fitness", label: "تناسب", icon: "🏋️"),
+        .init(code: "nature", label: "طبیعت", icon: "🌿"),
+        .init(code: "photography", label: "عکاسی", icon: "📷"),
+        .init(code: "business", label: "کسب‌وکار", icon: "💼"),
+        .init(code: "education", label: "آموزش", icon: "🎓"),
+        .init(code: "cars", label: "خودرو", icon: "🚗"),
+        .init(code: "pets", label: "حیوانات", icon: "🐾"),
+        .init(code: "fashion", label: "مد", icon: "👕"),
+        .init(code: "food", label: "کافه", icon: "☕"),
+        .init(code: "entrepreneurship", label: "کارآفرینی", icon: "🚀"),
+        .init(code: "volunteering", label: "اجتماعی", icon: "🤝")
+    ]
 
     /// کاربر تاریخ شمسی انتخاب می‌کند؛ برای سرور به میلادی تبدیل می‌شود.
     private var birthString: String {
@@ -343,6 +375,42 @@ struct RegisterView: View {
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                TextField("درباره من (اختیاری)", text: $bio, axis: .vertical)
+                    .lineLimit(2...4)
+                    .textFieldStyle(.roundedBorder)
+                Text("علاقه‌مندی‌ها (حداکثر ۱۰ مورد)")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                    ForEach(interestOptions) { item in
+                        Button {
+                            if selectedInterests.contains(item.code) {
+                                selectedInterests.remove(item.code)
+                            } else if selectedInterests.count < 10 {
+                                selectedInterests.insert(item.code)
+                            } else {
+                                error = "حداکثر می‌توانید ۱۰ علاقه‌مندی انتخاب کنید."
+                            }
+                        } label: {
+                            HStack(spacing: 7) {
+                                Text(item.icon)
+                                Text(item.label).font(.subheadline)
+                                Spacer(minLength: 0)
+                                if selectedInterests.contains(item.code) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundColor(Theme.emerald)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 11)
+                            .background(selectedInterests.contains(item.code) ? Theme.emerald.opacity(0.12) : Color(uiColor: .secondarySystemBackground))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(selectedInterests.contains(item.code) ? Theme.emerald : Color.gray.opacity(0.18), lineWidth: 1))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
                 Picker("جنسیت", selection: $gender) {
                     Text("مرد").tag("male")
                     Text("زن").tag("female")
@@ -388,6 +456,9 @@ struct RegisterView: View {
         ]
         let instagram = insta.trimmingCharacters(in: .whitespacesAndNewlines)
         if !instagram.isEmpty { payload["instagramId"] = instagram }
+        let trimmedBio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedBio.isEmpty { payload["bio"] = String(trimmedBio.prefix(300)) }
+        payload["interests"] = interestOptions.filter { selectedInterests.contains($0.code) }.map { $0.code }
         Task {
             let result = await Api.post("/auth/register", body: payload)
             await MainActor.run {
