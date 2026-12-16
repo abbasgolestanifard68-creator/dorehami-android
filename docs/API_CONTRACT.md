@@ -21,10 +21,10 @@
 
 | مسیر | احراز هویت | درخواست | پاسخ موفق |
 | --- | --- | --- | --- |
-| `POST /auth/session/refresh` | ندارد؛ توکن در بدنه | `{refreshToken}` | جفت جدید `accessToken` و `refreshToken` در ریشهٔ پاسخ، همراه فرادادهٔ نشست |
+| `POST /auth/session/refresh` | ندارد؛ توکن در بدنه | `{refreshToken}`؛ هدر اختیاری rollout: `Idempotency-Key` با ۴۳ تا ۱۲۸ نویسهٔ base64url تصادفی | جفت جدید `accessToken` و `refreshToken` در ریشهٔ پاسخ، همراه فرادادهٔ نشست |
 | `POST /auth/session/logout` | Bearer | بدون بدنه | ابطال نشست جاری |
 
-Refresh token چرخشی است؛ پس از refresh باید هر دو توکن جدید به‌صورت اتمیک/ایمن جایگزین شوند. در شکست ذخیرهٔ هر یک، نشست محلی نباید به‌عنوان واردشده باقی بماند.
+Refresh token چرخشی است؛ پس از refresh باید هر دو توکن جدید به‌صورت اتمیک/ایمن جایگزین شوند. در شکست ذخیرهٔ هر یک، نشست محلی نباید به‌عنوان واردشده باقی بماند. اگر کلاینت `Idempotency-Key` می‌فرستد، باید حداقل ۳۲ بایت تصادفی رمزنگارانه تولید کند و آن را همراه refresh token اصلی، پیش از شبکه، در Keychain ذخیره کند. retry همان درخواست باید همان کلید را تا پنج دقیقه دوباره بفرستد؛ کلید جدید برای refresh token چرخیده‌شدهٔ قبلی مجاز نیست. replay نشست logout/منقضی را احیا نمی‌کند و replay ciphertext خراب با 503 پاسخ داده می‌شود.
 
 ## ورود زیستی مبتنی بر کلید دستگاه
 
@@ -62,6 +62,7 @@ Refresh token چرخشی است؛ پس از refresh باید هر دو توکن 
 | `DEVICE_CREDENTIAL_NOT_FOUND` | credential فعالی برای نصب جاری پیدا نشد |
 | `INVALID_REFRESH_TOKEN` | refresh token معتبر نیست یا قبلاً مصرف شده است |
 | `REFRESH_TOKEN_REUSE_DETECTED` | استفادهٔ مجدد از refresh token چرخش‌یافته شناسایی شده است |
+| `REFRESH_REPLAY_UNAVAILABLE` | پاسخ ذخیره‌شدهٔ refresh قابل بازیابی امن نیست؛ نشست را حفظ کنید و بعداً retry کنید |
 
 ## یادداشت پیاده‌سازی
 
@@ -77,4 +78,4 @@ Refresh token چرخشی است؛ پس از refresh باید هر دو توکن 
 - اگر pending item قابل decode نباشد، کلاینت کلید جدید تولید نمی‌کند؛ این مسیر fail-closed است تا retry اشتباه موجب reuse detection نشود.
 - درخواست `POST /v1/auth/session/refresh` هدر `Idempotency-Key` را می‌فرستد. خطاهای شبکه/408/429/5xx از جمله `REFRESH_REPLAY_UNAVAILABLE` نشست محلی را حفظ می‌کنند و pending key باقی می‌ماند.
 - آزمون‌های policy برای reuse همان کلید، ایجاد کلید جدید پس از تغییر توکن، کلید malformed و پاک‌سازی محدود به توکن اصلی اضافه شدند. XCTest واقعی و Keychain روی دستگاه هنوز به macOS نیاز دارد.
-- Backend replay implementation در PR #71 مستقل و Draft است؛ تا ادغام و اعمال migration در محیط Staging، این دو PR را نباید Production-ready دانست. API base iOS همچنان خالی است.
+- پیاده‌سازی Backend در PR #71 با migration `006_refresh_token_replays.sql` در `main` ادغام شده است. migration هنوز در Staging/Production اعمال نشده؛ قبل از اتصال کلاینت واقعی باید در Staging با تست response-loss، retry هم‌زمان، logout race و انقضای پنجره replay تأیید شود. API base iOS همچنان خالی است.
