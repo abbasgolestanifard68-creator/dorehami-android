@@ -23,8 +23,15 @@ export class MapService {
     private readonly subscriptions: SubscriptionService,
   ) {}
 
+  private async purgeExpiredLocations() {
+    await this.database.transaction((client) =>
+      client.query("DELETE FROM user_locations WHERE expires_at <= now()"),
+    );
+  }
+
   async getStatus(userId: string) {
     const availability = await this.subscriptions.getAvailability(userId);
+    await this.purgeExpiredLocations();
     const result = await this.database.transaction((client) =>
       client.query<{ sharing_enabled: boolean; location_fresh: boolean }>(
         `SELECT
@@ -183,6 +190,7 @@ export class MapService {
 
   async getNearby(userId: string) {
     await this.assertMapAccess(userId);
+    await this.purgeExpiredLocations();
     const ownLocation = await this.database.transaction((client) =>
       client.query(
         `SELECT 1
