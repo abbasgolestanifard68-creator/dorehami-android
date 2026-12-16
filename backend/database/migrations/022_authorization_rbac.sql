@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS staff_queue_assignments (
   queue_key varchar(48) NOT NULL
     CHECK (queue_key IN ('user_support', 'acquisition_support', 'finance', 'technical')),
   assigned_by_user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  reason varchar(500) NOT NULL,
+  reason varchar(500) NOT NULL CHECK (length(btrim(reason)) > 0),
   created_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz,
   revoked_at timestamptz,
