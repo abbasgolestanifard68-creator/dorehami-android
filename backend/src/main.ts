@@ -9,7 +9,7 @@ import { ApiExceptionFilter } from "./common/filters/api-exception.filter";
 import { requestIdMiddleware } from "./common/http/request-id";
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true });
   const config = app.get(ConfigService);
   app.setGlobalPrefix("v1");
   app.use(helmet());
