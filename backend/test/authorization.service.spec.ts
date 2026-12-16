@@ -41,8 +41,8 @@ test("authorization service resolves only capabilities returned by active server
 test("queue access requires an unrevoked, unexpired explicit assignment", async () => {
   const database = fakeDatabase(async (sql, values) => {
     assert.match(sql, /staff_queue_assignments/);
-    assert.match(sql, /assignment\\.revoked_at IS NULL/);
-    assert.match(sql, /assignment\\.expires_at IS NULL OR assignment\\.expires_at > now\\(\\)/);
+    assert.match(sql, /assignment\.revoked_at IS NULL/);
+    assert.match(sql, /assignment\.expires_at IS NULL OR assignment\.expires_at > now\\(\\)/);
     assert.deepEqual(values, ["00000000-0000-4000-8000-000000000001", "user_support"]);
     return { rows: [{ allowed: true }] };
   });
