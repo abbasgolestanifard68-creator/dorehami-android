@@ -127,6 +127,33 @@ CREATE INDEX IF NOT EXISTS idx_acquisition_withdrawals_manager_created
 CREATE INDEX IF NOT EXISTS idx_acquisition_withdrawals_status_created
   ON acquisition_withdrawals(status, created_at);
 
+CREATE TABLE IF NOT EXISTS acquisition_wallet_policy (
+  id smallint PRIMARY KEY CHECK (id = 1),
+  withdrawals_enabled boolean NOT NULL DEFAULT false,
+  min_withdrawal_irr bigint,
+  max_withdrawal_irr bigint,
+  settlement_hold_days smallint,
+  daily_limit_irr bigint,
+  monthly_limit_irr bigint,
+  updated_by_user_id uuid REFERENCES users(id) ON DELETE RESTRICT,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (min_withdrawal_irr IS NULL OR min_withdrawal_irr > 0),
+  CHECK (max_withdrawal_irr IS NULL OR max_withdrawal_irr > 0),
+  CHECK (daily_limit_irr IS NULL OR daily_limit_irr > 0),
+  CHECK (monthly_limit_irr IS NULL OR monthly_limit_irr > 0),
+  CHECK (settlement_hold_days IS NULL OR settlement_hold_days BETWEEN 0 AND 90),
+  CHECK (max_withdrawal_irr IS NULL OR min_withdrawal_irr IS NULL OR max_withdrawal_irr >= min_withdrawal_irr),
+  CHECK (
+    withdrawals_enabled = false OR
+    (min_withdrawal_irr IS NOT NULL AND max_withdrawal_irr IS NOT NULL
+     AND settlement_hold_days IS NOT NULL AND daily_limit_irr IS NOT NULL
+     AND monthly_limit_irr IS NOT NULL)
+  )
+);
+INSERT INTO acquisition_wallet_policy(id, withdrawals_enabled)
+VALUES (1, false)
+ON CONFLICT (id) DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS acquisition_withdrawal_events (
   id bigserial PRIMARY KEY,
   withdrawal_id uuid NOT NULL REFERENCES acquisition_withdrawals(id) ON DELETE RESTRICT,
