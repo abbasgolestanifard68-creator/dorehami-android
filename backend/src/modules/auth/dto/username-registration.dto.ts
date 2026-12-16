@@ -36,12 +36,12 @@ export class UsernameRegistrationDto {
   @MaxLength(300)
   bio?: string;
 
-  @ApiPropertyOptional({ type: [String], enum: REGISTRATION_INTEREST_CODES, maxItems: 10 })
+  @ApiPropertyOptional({ type: [String], enum: [...REGISTRATION_INTEREST_CODES], maxItems: 10 })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(10)
   @ArrayUnique()
-  @IsIn(REGISTRATION_INTEREST_CODES, { each: true })
+  @IsIn([...REGISTRATION_INTEREST_CODES], { each: true })
   interests?: (typeof REGISTRATION_INTEREST_CODES)[number][];
 
   @ApiProperty({ minLength: 3, maxLength: 30, example: "dorehami_user" })
