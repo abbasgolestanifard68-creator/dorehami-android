@@ -205,6 +205,21 @@ JOIN access_capabilities c ON c.capability_key = ANY(ARRAY[
 WHERE r.role_key = 'moderator'
 ON CONFLICT DO NOTHING;
 
+
+CREATE OR REPLACE FUNCTION prevent_role_assignment_event_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+BEGIN
+  RAISE EXCEPTION 'role_assignment_events is append-only';
+END;
+$;
+
+DROP TRIGGER IF EXISTS trg_role_assignment_events_append_only ON role_assignment_events;
+CREATE TRIGGER trg_role_assignment_events_append_only
+BEFORE UPDATE OR DELETE ON role_assignment_events
+FOR EACH ROW EXECUTE FUNCTION prevent_role_assignment_event_mutation();
+
 COMMENT ON TABLE user_role_assignments IS
   'Privileged roles are assigned only by trusted server-side workflows or audited owner bootstrap; never trust client role claims.';
 COMMENT ON TABLE staff_queue_assignments IS
