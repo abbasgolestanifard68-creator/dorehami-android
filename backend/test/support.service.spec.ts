@@ -161,7 +161,7 @@ test("staff cannot read a queue without both capability and queue assignment", a
   assert.equal(queried, false);
 });
 
-test("requesters cannot read another user's ticket and internal notes stay out of customer queries", async () => {
+test("customer ticket detail never queries or returns internal notes", async () => {
   let ticketQuery = 0;
   const database = fakeDatabase(async (sql) => {
     if (sql.includes("FROM support_tickets") && sql.includes("requester_user_id = $2")) {
@@ -188,4 +188,21 @@ test("requesters cannot read another user's ticket and internal notes stay out o
   const result = await service.getMyTicket(userId, ticketId);
   assert.equal(ticketQuery, 1);
   assert.equal("internalNotes" in result, false);
+});
+
+test("requesters cannot read another user's ticket", async () => {
+  let ownershipFilterUsed = false;
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("FROM support_tickets") && sql.includes("requester_user_id = $2")) {
+      ownershipFilterUsed = true;
+      return { rows: [] };
+    }
+    return { rows: [] };
+  });
+  const service = new SupportService(database, fakeAuthorization({ manager: false }));
+  await assert.rejects(
+    () => service.getMyTicket(userId, ticketId),
+    (error: unknown) => error instanceof NotFoundException,
+  );
+  assert.equal(ownershipFilterUsed, true);
 });
