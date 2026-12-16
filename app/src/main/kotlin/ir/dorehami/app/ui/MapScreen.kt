@@ -25,6 +25,8 @@ import ir.dorehami.app.data.SessionStore
 import ir.dorehami.app.map.ForegroundLocationClient
 import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -197,8 +199,8 @@ fun MapScreen(store: SessionStore) {
                     delay(60_000)
                 }
             } finally {
-                // Hide presence when the map screen is left or the app is no longer foreground-visible.
-                Api.deleteAuthed("/map/location", store)
+                // Hide presence even when the foreground coroutine is being cancelled.
+                withContext(NonCancellable) { Api.deleteAuthed("/map/location", store) }
             }
         }
     }
@@ -314,7 +316,7 @@ fun MapScreen(store: SessionStore) {
                 style = MaterialTheme.typography.bodyMedium,
             )
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
                 items(users, key = { it.userId }) { user ->
                     Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(14.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
