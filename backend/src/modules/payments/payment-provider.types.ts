@@ -24,5 +24,6 @@ export interface PaymentProvider {
   readonly key: string;
   /** Provider implementations must make repeated calls with the same orderId idempotent. */
   createCheckout(request: PaymentCheckoutRequest): Promise<PaymentCheckoutResult>;
+  /** Verify signature and perform a provider-side transaction lookup; never trust callback fields alone. */
   verifyCallback(payload: Record<string, unknown>, signature: string): Promise<VerifiedPaymentCallback>;
 }
