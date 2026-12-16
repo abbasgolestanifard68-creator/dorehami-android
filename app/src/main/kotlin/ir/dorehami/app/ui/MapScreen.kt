@@ -194,6 +194,11 @@ fun MapScreen(store: SessionStore) {
     LaunchedEffect(sharingEnabled, mapAccessAllowed, isForeground) {
         if (sharingEnabled && mapAccessAllowed && isForeground) {
             try {
+                if (!hasMapLocationPermission(context)) {
+                    locationFresh = false
+                    error = "اجازهٔ مکان‌یابی این برنامه از تنظیمات گوشی برداشته شده است."
+                    return@LaunchedEffect
+                }
                 while (isActive) {
                     refreshLocation()
                     delay(60_000)
@@ -270,7 +275,13 @@ fun MapScreen(store: SessionStore) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     enabled = !busy && mapAccessAllowed,
-                    onClick = { scope.launch { busy = true; refreshLocation(); busy = false } },
+                    onClick = {
+                        if (!hasMapLocationPermission(context)) {
+                            permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        } else {
+                            scope.launch { busy = true; refreshLocation(); busy = false }
+                        }
+                    },
                     modifier = Modifier.weight(1f).height(48.dp),
                 ) { Text("به‌روزرسانی مکان") }
                 OutlinedButton(
