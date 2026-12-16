@@ -19,8 +19,9 @@ function fakeAuthorization(options?: {
   queueAllowed?: boolean;
 }): AuthorizationService {
   return {
-    hasAllCapabilities: async (_userId: string, required: readonly string[]) =>
-      required.includes("acquisition.link.read_own") ? options?.manager === true : false,
+    hasRole: async (_userId: string, roleKey: string) =>
+      roleKey === "acquisition_manager" && options?.manager === true,
+    hasAllCapabilities: async () => false,
     canAccessQueue: async () => options?.queueAllowed === true,
   } as unknown as AuthorizationService;
 }
