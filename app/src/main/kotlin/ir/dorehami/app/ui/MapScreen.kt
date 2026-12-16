@@ -163,7 +163,6 @@ fun MapScreen(store: SessionStore) {
                     is ApiResult.Ok -> {
                         sharingEnabled = true
                         error = null
-                        refreshLocation()
                     }
                     is ApiResult.Fail -> error = result.message
                 }
@@ -190,6 +189,14 @@ fun MapScreen(store: SessionStore) {
     }
 
     LaunchedEffect(Unit) { loadStatus() }
+
+    LaunchedEffect(sharingEnabled, mapAccessAllowed) {
+        if (sharingEnabled && !mapAccessAllowed) {
+            Api.deleteAuthed("/map/location", store)
+            locationFresh = false
+            users = emptyList()
+        }
+    }
 
     LaunchedEffect(sharingEnabled, mapAccessAllowed, isForeground) {
         if (sharingEnabled && mapAccessAllowed && isForeground) {
