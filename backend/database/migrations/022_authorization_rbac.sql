@@ -206,6 +206,20 @@ WHERE r.role_key = 'moderator'
 ON CONFLICT DO NOTHING;
 
 
+CREATE TABLE IF NOT EXISTS staff_queue_assignment_events (
+  id bigserial PRIMARY KEY,
+  actor_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  subject_user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  queue_key varchar(48) NOT NULL
+    CHECK (queue_key IN ('user_support', 'acquisition_support', 'finance', 'technical')),
+  action varchar(16) NOT NULL CHECK (action IN ('granted', 'revoked')),
+  reason varchar(500) NOT NULL CHECK (length(btrim(reason)) > 0),
+  assignment_id uuid,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_staff_queue_assignment_events_subject_created
+  ON staff_queue_assignment_events(subject_user_id, created_at DESC);
+
 CREATE OR REPLACE FUNCTION prevent_role_assignment_event_mutation()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -220,9 +234,16 @@ CREATE TRIGGER trg_role_assignment_events_append_only
 BEFORE UPDATE OR DELETE ON role_assignment_events
 FOR EACH ROW EXECUTE FUNCTION prevent_role_assignment_event_mutation();
 
+DROP TRIGGER IF EXISTS trg_staff_queue_assignment_events_append_only ON staff_queue_assignment_events;
+CREATE TRIGGER trg_staff_queue_assignment_events_append_only
+BEFORE UPDATE OR DELETE ON staff_queue_assignment_events
+FOR EACH ROW EXECUTE FUNCTION prevent_role_assignment_event_mutation();
+
 COMMENT ON TABLE user_role_assignments IS
   'Privileged roles are assigned only by trusted server-side workflows or audited owner bootstrap; never trust client role claims.';
 COMMENT ON TABLE staff_queue_assignments IS
   'Queue assignment is an additional server-side boundary; a role capability alone does not grant access to every ticket.';
+COMMENT ON TABLE staff_queue_assignment_events IS
+  'Append-only audit history for staff queue grants and revocations.';
 COMMENT ON TABLE role_assignment_events IS
   'Append-only audit history for privileged role grants and revocations.';
