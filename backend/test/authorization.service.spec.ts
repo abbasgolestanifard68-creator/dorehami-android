@@ -1,0 +1,55 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { AuthorizationService } from "../src/modules/authorization/authorization.service";
+import { hasAllRequiredCapabilities } from "../src/modules/authorization/capability-policy";
+import type { DatabaseService } from "../src/modules/database/database.service";
+
+function fakeDatabase(
+  queryHandler: (sql: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>,
+): DatabaseService {
+  return {
+    transaction: async <T>(work: (client: unknown) => Promise<T>) =>
+      work({ query: queryHandler }),
+  } as unknown as DatabaseService;
+}
+
+test("capability policy requires every requested capability", () => {
+  assert.equal(hasAllRequiredCapabilities(["finance.read", "finance.reconcile"], ["finance.read"]), true);
+  assert.equal(
+    hasAllRequiredCapabilities(["finance.read"], ["finance.read", "subscription.plan.manage"]),
+    false,
+  );
+  assert.equal(hasAllRequiredCapabilities([], []), true);
+});
+
+test("authorization service resolves only capabilities returned by active server-side assignments", async () => {
+  const database = fakeDatabase(async (sql) => {
+    assert.match(sql, /assignment\.revoked_at IS NULL/);
+    assert.match(sql, /assignment\.expires_at IS NULL OR assignment\.expires_at > now\(\)/);
+    return { rows: [{ capability_key: "finance.read" }, { capability_key: "finance.reconcile" }] };
+  });
+  const authorization = new AuthorizationService(database);
+  const capabilities = await authorization.getCapabilities("00000000-0000-4000-8000-000000000001");
+  assert.deepEqual([...capabilities].sort(), ["finance.read", "finance.reconcile"]);
+  assert.equal(await authorization.hasAllCapabilities("00000000-0000-4000-8000-000000000001", ["finance.read"]), true);
+  assert.equal(
+    await authorization.hasAllCapabilities("00000000-0000-4000-8000-000000000001", ["finance.read", "subscription.plan.manage"]),
+    false,
+  );
+});
+
+test("queue access requires an unrevoked, unexpired explicit assignment", async () => {
+  const database = fakeDatabase(async (sql, values) => {
+    assert.match(sql, /staff_queue_assignments/);
+    assert.deepEqual(values, ["00000000-0000-4000-8000-000000000001", "user_support"]);
+    return { rows: [{ allowed: true }] };
+  });
+  const authorization = new AuthorizationService(database);
+  assert.equal(await authorization.hasQueueAssignment("00000000-0000-4000-8000-000000000001", "user_support"), true);
+});
+
+test("queue access is denied when no explicit assignment exists", async () => {
+  const database = fakeDatabase(async () => ({ rows: [{ allowed: false }] }));
+  const authorization = new AuthorizationService(database);
+  assert.equal(await authorization.hasQueueAssignment("00000000-0000-4000-8000-000000000001", "acquisition_support"), false);
+});
