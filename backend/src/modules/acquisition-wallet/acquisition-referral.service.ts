@@ -23,14 +23,14 @@ export class AcquisitionReferralService {
       try {
         return await this.database.transaction(async (client) => {
           const inserted = await client.query(
-            \`INSERT INTO acquisition_links(manager_user_id, code, label, created_by_user_id)
+            `INSERT INTO acquisition_links(manager_user_id, code, label, created_by_user_id)
              VALUES ($1, $2, $3, $4)
-             RETURNING id, manager_user_id, code, label, status, created_at\`,
+             RETURNING id, manager_user_id, code, label, status, created_at`,
             [managerUserId, code, label?.trim().slice(0, 80) || null, actorUserId],
           );
           await client.query(
-            \`INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
-             VALUES ($1, 'acquisition.link.created', 'acquisition_link', $2, $3::jsonb)\`,
+            `INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
+             VALUES ($1, 'acquisition.link.created', 'acquisition_link', $2, $3::jsonb)`,
             [actorUserId, inserted.rows[0].id, JSON.stringify({ managerUserId, code })],
           );
           return inserted.rows[0];
@@ -45,10 +45,10 @@ export class AcquisitionReferralService {
   async listMyLinks(managerUserId: string) {
     const result = await this.database.transaction((client) =>
       client.query(
-        \`SELECT id, code, label, status, created_at
+        `SELECT id, code, label, status, created_at
          FROM acquisition_links
          WHERE manager_user_id = $1
-         ORDER BY created_at DESC\`,
+         ORDER BY created_at DESC`,
         [managerUserId],
       ),
     );
@@ -59,10 +59,10 @@ export class AcquisitionReferralService {
     const normalized = code.trim();
     const result = await this.database.transaction(async (client) => {
       const linkResult = await client.query(
-        \`SELECT id, manager_user_id
+        `SELECT id, manager_user_id
          FROM acquisition_links
          WHERE code = $1 AND status = 'active'
-         FOR SHARE\`,
+         FOR SHARE`,
         [normalized],
       );
       const link = linkResult.rows[0] as { id: string; manager_user_id: string } | undefined;
@@ -70,11 +70,11 @@ export class AcquisitionReferralService {
         throw new NotFoundException({ code: "ACQUISITION_LINK_UNAVAILABLE", message: "This acquisition link is not available." });
       }
       const inserted = await client.query(
-        \`INSERT INTO referral_attributions
+        `INSERT INTO referral_attributions
            (referred_user_id, acquisition_link_id, manager_user_id, attribution_source)
          VALUES ($1, $2, $3, 'signup')
          ON CONFLICT (referred_user_id) DO NOTHING
-         RETURNING id, acquisition_link_id, manager_user_id, attributed_at\`,
+         RETURNING id, acquisition_link_id, manager_user_id, attributed_at`,
         [userId, link.id, link.manager_user_id],
       );
       if (!inserted.rows[0]) {
@@ -89,8 +89,8 @@ export class AcquisitionReferralService {
         throw new ConflictException({ code: "REFERRAL_ATTRIBUTION_LOCKED", message: "Referral attribution has already been recorded and cannot be changed." });
       }
       await client.query(
-        \`INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
-         VALUES ($1, 'acquisition.referral.attributed', 'user', $2, $3::jsonb)\`,
+        `INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
+         VALUES ($1, 'acquisition.referral.attributed', 'user', $2, $3::jsonb)`,
         [userId, userId, JSON.stringify({ acquisitionLinkId: link.id, managerUserId: link.manager_user_id })],
       );
       return { attributed: true, duplicate: false, attributedAt: inserted.rows[0].attributed_at };
