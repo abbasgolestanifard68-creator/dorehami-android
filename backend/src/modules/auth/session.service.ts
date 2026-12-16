@@ -317,6 +317,8 @@ export class SessionService {
       );
       if (!result.rowCount) return { revoked: false };
       await client.query("UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, now()) WHERE session_id = $1", [sessionId]);
+      // Logging out immediately removes the user's ephemeral map presence.
+      await client.query("DELETE FROM user_locations WHERE user_id = $1", [userId]);
       await client.query(
         "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id) VALUES ($1, 'auth.session.revoked', 'session', $2)",
         [userId, sessionId],
