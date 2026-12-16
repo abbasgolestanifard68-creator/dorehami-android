@@ -706,35 +706,49 @@ export class SupportService {
   }
 
   async convertChatToTicket(actorUserId: string, sessionId: string) {
-    const result = await this.database.transaction((client) =>
-      client.query<{ id: string; ticket_id: string; requester_user_id: string; queue_key: SupportTicketQueue; status: string }>(
-        "SELECT id, ticket_id, requester_user_id, queue_key, status FROM support_chat_sessions WHERE id = $1 FOR UPDATE",
+    const initial = await this.database.transaction((client) =>
+      client.query<{ id: string; ticket_id: string; requester_user_id: string; queue_key: SupportTicketQueue }>(
+        "SELECT id, ticket_id, requester_user_id, queue_key FROM support_chat_sessions WHERE id = $1",
         [sessionId],
       ),
     );
-    const session = result.rows[0];
+    const session = initial.rows[0];
     if (!session) throw new NotFoundException({ code: "SUPPORT_CHAT_NOT_FOUND", message: "The support chat session was not found." });
     if (session.requester_user_id !== actorUserId) {
       await this.assertQueueAccess(actorUserId, session.queue_key, QUEUE_ACCESS[session.queue_key].manage);
     }
-    if (session.status === "ended") throw new ConflictException({ code: "SUPPORT_CHAT_ENDED", message: "The support chat has ended." });
-    if (session.status === "converted") return { ticketId: session.ticket_id, status: "converted", duplicate: true };
 
-    await this.database.transaction(async (client) => {
+    return this.database.transaction(async (client) => {
+      const locked = await client.query<{ ticket_id: string; status: string; ticket_status: string }>(
+        `SELECT session.ticket_id, session.status, ticket.status AS ticket_status
+         FROM support_chat_sessions session
+         JOIN support_tickets ticket ON ticket.id = session.ticket_id
+         WHERE session.id = $1
+         FOR UPDATE OF session, ticket`,
+        [sessionId],
+      );
+      const current = locked.rows[0];
+      if (!current) throw new NotFoundException({ code: "SUPPORT_CHAT_NOT_FOUND", message: "The support chat session was not found." });
+      if (current.status === "ended" || current.ticket_status === "closed") {
+        throw new ConflictException({ code: "SUPPORT_CHAT_ENDED", message: "The support chat has ended." });
+      }
+      if (current.status === "converted") {
+        return { ticketId: current.ticket_id, status: "converted", duplicate: true };
+      }
       await client.query(
         "UPDATE support_chat_sessions SET status = 'converted', updated_at = now() WHERE id = $1",
         [sessionId],
       );
       await client.query(
-        "UPDATE support_tickets SET status = 'waiting_for_staff', updated_at = now() WHERE id = $1 AND status <> 'closed'",
-        [session.ticket_id],
+        "UPDATE support_tickets SET status = 'waiting_for_staff', updated_at = now() WHERE id = $1",
+        [current.ticket_id],
       );
       await client.query(
         "INSERT INTO support_audit_events(actor_user_id, ticket_id, queue_key, action) VALUES ($1, $2, $3, 'chat.converted_to_ticket')",
-        [actorUserId, session.ticket_id, session.queue_key],
+        [actorUserId, current.ticket_id, session.queue_key],
       );
+      return { ticketId: current.ticket_id, status: "converted", duplicate: false };
     });
-    return { ticketId: session.ticket_id, status: "converted", duplicate: false };
   }
 
   private async loadTicket(ticketId: string): Promise<TicketRow> {
