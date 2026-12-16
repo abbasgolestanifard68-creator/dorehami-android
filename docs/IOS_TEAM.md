@@ -7,7 +7,7 @@
 | معماری iOS | هم‌راستایی با Android و قرارداد Backend، مدیریت ماژول‌ها | تصمیم‌های معماری و PRهای کوچک |
 | SwiftUI و تجربه کاربری | RTL، Dynamic Type، حالت روشن/تاریک، دسترس‌پذیری | صفحات بومی iOS و تست UI |
 | احراز هویت | username/password، installation ID، Keychain، refresh/logout | تطبیق دقیق با DTOها و session policy |
-| امنیت دستگاه | Face ID/Touch ID، کلید P-256 در Secure Enclave، challenge امضاشده | کد اولیه در PR #68؛ آزمون سخت‌افزار واقعی و Simulator هنوز باز است؛ بدون ذخیرهٔ template بیومتریک |
+| امنیت دستگاه | Face ID/Touch ID، کلید P-256 در Secure Enclave، challenge امضاشده | کد اولیه در PR #75؛ آزمون سخت‌افزار واقعی و Simulator هنوز باز است؛ بدون ذخیرهٔ template بیومتریک |
 | شبکه و داده | URLSession، مدیریت خطا، API repository، reconnect | قرارداد API نسخه‌دار و آزمون شبکه |
 | پیام‌رسانی | چت، pagination، read cursors و در آینده WebSocket | عدم فعال‌سازی تا Staging و E2E |
 | QA | XCTest، شبیه‌ساز، RTL، Dynamic Type، قطع شبکه | گزارش تست و شواهد قابل بازتولید |
@@ -62,7 +62,7 @@
 - بازبینی `backend/src/modules/auth/auth.service.ts` و `auth.controller.ts` روی `main` تأیید کرد که SessionService نتیجهٔ داخلی `rotated` را AuthService به پاسخ عمومی `status: authenticated` همراه هر دو token تبدیل می‌کند؛ پاسخ Refresh با سیاست `AuthResponsePolicy` در iOS منطبق است.
 - Logout موفق در کنترلر Backend پاسخ `status: logged_out` می‌دهد؛ نشست نامعتبر با `401 UNAUTHENTICATED` رد می‌شود. شروط موفقیت و مسیر retry پس از 401 در iOS با این قرارداد هم‌خوانی دارند.
 - **شکاف باز:** کنترلر Refresh فقط `refreshToken` را از body می‌خواند و `Idempotency-Key` نمی‌پذیرد؛ پاسخ replay رمز‌شده/ذخیره‌شده نیز هنوز در Backend وجود ندارد. اگر سرور توکن را rotate کند اما پاسخ به کلاینت نرسد، کلاینت نمی‌تواند با اطمینان تشخیص دهد که refresh قبلی اجرا شده است؛ ارسال مجدد توکن قبلی ممکن است reuse تشخیص داده و کل family را revoke کند.
-- تا تکمیل و آزمون پروتکل replay در Backend و Staging، retry خودکارِ خود درخواست Refresh یا ادعای بازیابی امن از timeout مبهم اضافه/فعال نمی‌شود. وضعیت فعلی را نباید production-ready تلقی کرد.
+- پروتکل replay در Backend با PR #71 در main ادغام شده و کلاینت iOS هدر Idempotency-Key را می‌فرستد؛ migration هنوز در Staging اعمال نشده و سناریوهای response-loss، retry هم‌زمان و logout race باید آنجا تأیید شوند. وضعیت فعلی production-ready نیست.
 
 ## بازیابی امن پاسخ Refresh — ۹ دسامبر ۲۰۲۶
 
@@ -71,4 +71,4 @@
 - اگر pending item قابل decode نباشد، کلاینت کلید جدید تولید نمی‌کند؛ این مسیر fail-closed است تا retry اشتباه موجب reuse detection نشود.
 - درخواست `POST /v1/auth/session/refresh` هدر `Idempotency-Key` را می‌فرستد. خطاهای شبکه/408/429/5xx از جمله `REFRESH_REPLAY_UNAVAILABLE` نشست محلی را حفظ می‌کنند و pending key باقی می‌ماند.
 - آزمون‌های policy برای reuse همان کلید، ایجاد کلید جدید پس از تغییر توکن، کلید malformed و پاک‌سازی محدود به توکن اصلی اضافه شدند. XCTest واقعی و Keychain روی دستگاه هنوز به macOS نیاز دارد.
-- Backend replay implementation در PR #71 مستقل و Draft است؛ تا ادغام و اعمال migration در محیط Staging، این دو PR را نباید Production-ready دانست. API base iOS همچنان خالی است.
+- Backend replay implementation در PR #71 با merge commit `b838dc7e` در main ادغام شده است؛ migration `006_refresh_token_replays.sql` هنوز در Staging/Production اعمال نشده و آزمون end-to-end روی سرور واقعی باقی است. API base iOS همچنان خالی است.
