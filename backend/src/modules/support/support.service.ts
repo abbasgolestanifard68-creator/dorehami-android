@@ -246,7 +246,7 @@ export class SupportService {
     const result = await this.database.transaction((client) =>
       client.query(
         `SELECT id, ticket_number, queue_key, category, subject, status, priority,
-                assigned_to_user_id, created_at, updated_at, last_message_at
+                created_at, updated_at, last_message_at
          FROM support_tickets
          WHERE requester_user_id = $1
          ORDER BY updated_at DESC
