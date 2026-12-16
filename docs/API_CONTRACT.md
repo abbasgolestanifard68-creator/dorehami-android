@@ -33,6 +33,7 @@
 
 | مسیر | روش | بدنه/رفتار |
 |---|---|---|
+| `/map/status` | GET | وضعیت consent، تازه‌بودن location و مجازبودن دسترسی نقشه؛ بدون مختصات. |
 | `/map/consent` | PATCH | `{enabled, consentVersion?}`؛ فعال‌سازی نیازمند پذیرش صریح نسخه `1.0` است؛ غیرفعال‌سازی فوراً حضور فعلی را حذف می‌کند. |
 | `/map/location` | PUT | `{latitude,longitude,accuracyMeters,observedAt,foreground:true}`؛ فقط مختصات تازه و ارسال‌شده هنگام نمایش foreground نقشه پذیرفته می‌شود. |
 | `/map/location` | DELETE | حذف فوری مکان جاری؛ consent را نگه می‌دارد. |
