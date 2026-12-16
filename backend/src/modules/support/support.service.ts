@@ -353,9 +353,10 @@ export class SupportService {
   ) {
     this.validateMessage(input.clientMessageId, input.body);
     const ticket = await this.loadTicket(ticketId);
+    let isOwner = false;
     if (staff) {
       await this.assertQueueAccess(userId, ticket.queue_key, QUEUE_ACCESS[ticket.queue_key].manage);
-      const isOwner = await this.authorization.hasAllCapabilities(userId, ["access.roles.manage"]);
+      isOwner = await this.authorization.hasAllCapabilities(userId, ["access.roles.manage"]);
       if (!isOwner && ticket.assigned_to_user_id !== userId) {
         throw new ForbiddenException({ code: "SUPPORT_TICKET_NOT_ASSIGNED", message: "Assign this ticket to yourself before replying." });
       }
@@ -364,13 +365,19 @@ export class SupportService {
     }
 
     return this.database.transaction(async (client) => {
-      const locked = await client.query<{ status: string; next_message_sequence: string }>(
-        "SELECT status, next_message_sequence FROM support_tickets WHERE id = $1 FOR UPDATE",
+      const locked = await client.query<{ status: string; next_message_sequence: string; assigned_to_user_id: string | null; requester_user_id: string }>(
+        "SELECT status, next_message_sequence, assigned_to_user_id, requester_user_id FROM support_tickets WHERE id = $1 FOR UPDATE",
         [ticketId],
       );
       const current = locked.rows[0];
       if (!current) throw new NotFoundException({ code: "SUPPORT_TICKET_NOT_FOUND", message: "The support ticket was not found." });
       if (current.status === "closed") throw new ConflictException({ code: "SUPPORT_TICKET_CLOSED", message: "This support ticket is closed." });
+      if (staff && !isOwner && current.assigned_to_user_id !== userId) {
+        throw new ForbiddenException({ code: "SUPPORT_TICKET_NOT_ASSIGNED", message: "The ticket assignment changed before the reply was saved." });
+      }
+      if (!staff && current.requester_user_id !== userId) {
+        throw new NotFoundException({ code: "SUPPORT_TICKET_NOT_FOUND", message: "The support ticket was not found." });
+      }
       const duplicate = await client.query<{ id: string; sequence: string }>(
         "SELECT id, sequence FROM support_ticket_messages WHERE ticket_id = $1 AND sender_user_id = $2 AND client_message_id = $3",
         [ticketId, userId, input.clientMessageId],
