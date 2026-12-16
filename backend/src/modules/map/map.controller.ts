@@ -29,6 +29,13 @@ export class MapController {
     return request.auth!.userId;
   }
 
+  @Get("status")
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @AccountThrottle({ limit: 30, ttl: 60_000 })
+  getStatus(@Req() request: AuthenticatedRequest) {
+    return this.map.getStatus(this.user(request));
+  }
+
   @Patch("consent")
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @AccountThrottle({ limit: 5, ttl: 60_000 })
