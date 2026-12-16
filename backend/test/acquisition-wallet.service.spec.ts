@@ -26,6 +26,10 @@ test("wallet summary separates available, pending, reserved and paid amounts", a
       withholding_irr: "100000",
       reserved_irr: "200000",
       paid_irr: "100000",
+      withdrawals_enabled: false,
+      min_withdrawal_irr: null,
+      max_withdrawal_irr: null,
+      settlement_hold_days: null,
     }] };
   });
   const service = new AcquisitionWalletService(database);
@@ -51,7 +55,6 @@ test("withdrawal creation serializes on manager row and records a pending reques
     if (sql.includes("SELECT id FROM users")) return { rows: [{ id: manager }] };
     if (sql.includes("SELECT id, amount_irr, payout_destination_id")) return { rows: [] };
     if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{ withdrawals_enabled: true, min_withdrawal_irr: "10000", max_withdrawal_irr: "1000000" }] };
-    if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{ withdrawals_enabled: true, min_withdrawal_irr: "10000", max_withdrawal_irr: "1000000" }] };
     if (sql.includes("SELECT id FROM acquisition_payout_destinations")) return { rows: [{ id: destination }] };
     if (sql.includes("AS ledger_irr")) return { rows: [{ ledger_irr: "1000000", committed_irr: "100000" }] };
     if (sql.includes("INSERT INTO acquisition_withdrawals")) {
@@ -73,6 +76,7 @@ test("withdrawal request fails when available balance is insufficient", async ()
   const database = fakeDatabase(async (sql) => {
     if (sql.includes("SELECT id FROM users")) return { rows: [{ id: manager }] };
     if (sql.includes("SELECT id, amount_irr, payout_destination_id")) return { rows: [] };
+    if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{ withdrawals_enabled: true, min_withdrawal_irr: "10000", max_withdrawal_irr: "1000000" }] };
     if (sql.includes("SELECT id FROM acquisition_payout_destinations")) return { rows: [{ id: destination }] };
     if (sql.includes("AS ledger_irr")) return { rows: [{ ledger_irr: "100000", committed_irr: "50000" }] };
     if (sql.includes("INSERT INTO acquisition_withdrawals")) inserted = true;
