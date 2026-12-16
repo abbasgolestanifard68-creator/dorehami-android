@@ -65,8 +65,6 @@ export class SubscriptionService {
     return {
       purchaseAvailable: row.purchase_available === true,
       hasActiveSubscription: row.has_active_subscription === true,
-      thresholdReachedAt: row.threshold_reached_at?.toISOString() ?? null,
-      purchaseOpensAt: row.purchase_opens_at?.toISOString() ?? null,
     };
   }
 
@@ -154,16 +152,23 @@ export class SubscriptionService {
         message: "A valid eligibility policy version is required.",
       });
     }
-    const result = await this.database.transaction((client) =>
-      client.query<{ threshold_reached_at: Date }>(
+    const result = await this.database.transaction(async (client) => {
+      const inserted = await client.query<{ threshold_reached_at: Date }>(
         `INSERT INTO map_access_threshold_events
            (id, eligible_count_at_threshold, eligibility_policy_version)
          VALUES (1, $1, $2)
          ON CONFLICT (id) DO NOTHING
          RETURNING threshold_reached_at`,
         [eligibleAccountCount, eligibilityPolicyVersion],
-      ),
-    );
+      );
+      if (inserted.rows[0]) {
+        await client.query(
+          "INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata) VALUES (NULL, 'map.access.threshold.reached', 'map_access_threshold', '1', $1::jsonb)",
+          [JSON.stringify({ eligibleAccountCount, eligibilityPolicyVersion, thresholdReachedAt: inserted.rows[0].threshold_reached_at.toISOString() })],
+        );
+      }
+      return inserted;
+    });
     if (result.rows[0]) {
       return { recorded: true, thresholdReachedAt: result.rows[0].threshold_reached_at.toISOString() };
     }
