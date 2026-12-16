@@ -1,7 +1,7 @@
 import { IsIn, IsString, MaxLength, MinLength } from "class-validator";
 
 export class UpdateSupportTicketStatusDto {
-  @IsIn(["assigned", "waiting_for_user", "waiting_for_staff", "resolved", "closed"])
+  @IsIn(["waiting_for_user", "waiting_for_staff", "resolved", "closed"])
   status!: string;
 
   @IsString()
