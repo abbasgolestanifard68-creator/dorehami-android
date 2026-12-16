@@ -323,9 +323,9 @@ export class SupportService {
         category: ticket.category,
         subject: ticket.subject,
         status: ticket.status,
-        assignedToUserId: ticket.assigned_to_user_id,
+        ...(includeInternalNotes ? { assignedToUserId: ticket.assigned_to_user_id } : {}),
       },
-      messages: messages.rows,
+      messages: messages.rows.map((row) => ({ id: row.id, sequence: row.sequence, senderKind: row.sender_kind, body: row.body, createdAt: row.created_at })),
       chat: firstChat?.session_id
         ? {
             sessionId: firstChat.session_id,
@@ -334,7 +334,6 @@ export class SupportService {
               .filter((row) => row.sequence !== null)
               .map((row) => ({
                 sequence: row.sequence,
-                senderUserId: row.sender_user_id,
                 senderKind: row.sender_kind,
                 body: row.body,
                 createdAt: row.created_at,
