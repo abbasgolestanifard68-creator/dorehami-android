@@ -444,10 +444,11 @@ export class SubscriptionService {
             managerGrossShareIrr, withholdingIrr, netAmountIrr],
         );
         await client.query(
-          `INSERT INTO subscription_events(user_id, order_id, event_type, metadata)
-           VALUES ($1, $2, 'payment_verified', $3::jsonb)`,
-          [order.user_id, order.id, JSON.stringify({
-            referralManagerUserId: order.referral_manager_user_id,
+          `INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
+           VALUES (NULL, 'acquisition.commission.credited', 'subscription_order', $1, $2::jsonb)`,
+          [order.id, JSON.stringify({
+            managerUserId: order.referral_manager_user_id,
+            saleAmountIrr: payment.amountIrr,
             managerGrossShareIrr,
             withholdingIrr,
             managerNetCommissionIrr: netAmountIrr,
