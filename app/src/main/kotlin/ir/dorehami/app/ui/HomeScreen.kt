@@ -191,7 +191,7 @@ fun HomeScreen(
                         onRemoveBiometric = { confirmBiometricRemoval = true },
                         onLogout = onLogout,
                     )
-                    utilityPage == "نقشه" -> MapScreen(store, onPurchaseAvailabilityChanged = { subscriptionAvailable = it })
+                    utilityPage == "نقشه" -> MapScreen(store, onPurchaseAvailabilityChanged = { subscriptionAvailable = it }, onOpenSubscriptions = { utilityPage = "اشتراک" })
                     utilityPage == "اشتراک" -> SubscriptionScreen(store)
                     utilityPage == "دوستان" -> if (Config.USE_FRIENDS_API) FriendsScreen(store) else {
                         UtilityPlaceholder("دوستان", "رابط و API دوستان آماده‌اند؛ اتصال شبکه پس از HTTPS Staging و موفقیت E2E فعال می‌شود.", "👥")
