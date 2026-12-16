@@ -74,6 +74,7 @@ fun AcquisitionWalletScreen(store: SessionStore) {
     var holderName by rememberSaveable { mutableStateOf("") }
     var amountToman by rememberSaveable { mutableStateOf("") }
     var selectedDestinationId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingIdempotencyKey by rememberSaveable { mutableStateOf<String?>(null) }
 
     suspend fun refresh() {
         loading = true
@@ -209,7 +210,8 @@ fun AcquisitionWalletScreen(store: SessionStore) {
             Text("درخواست برداشت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = amountToman,
-                onValueChange = { amountToman = it.filter(Char::isDigit).take(12) },
+                onValueChange = { amountToman = it.filter(Char::isDigit).take(12); pendingIdempotencyKey = null },
+                enabled = pendingIdempotencyKey == null,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("مبلغ برداشت به تومان") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -226,14 +228,21 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                     val destinationId = selectedDestinationId
                     scope.launch {
                         busy = true
+                        val key = pendingIdempotencyKey ?: UUID.randomUUID().toString().also { pendingIdempotencyKey = it }
                         val result = Api.postAuthedWithHeaders(
                             "/acquisition-wallet/withdrawals",
                             JSONObject().put("amountIrr", amountIrr).put("payoutDestinationId", destinationId),
                             store,
-                            mapOf("Idempotency-Key" to UUID.randomUUID().toString()),
+                            mapOf("Idempotency-Key" to key),
                         )
-                        if (result is ApiResult.Fail) error = result.message
-                        else { amountToman = ""; refresh() }
+                        if (result is ApiResult.Fail) {
+                            error = result.message
+                            if (result.status in 400..499) pendingIdempotencyKey = null
+                        } else {
+                            pendingIdempotencyKey = null
+                            amountToman = ""
+                            refresh()
+                        }
                         busy = false
                     }
                 },
