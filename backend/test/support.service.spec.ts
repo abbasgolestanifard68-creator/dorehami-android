@@ -293,3 +293,21 @@ test("assigned status can only be reached through the assignment workflow", asyn
   );
   assert.equal(queried, false);
 });
+
+test("staff queue overview returns only queues the operator is assigned to", async () => {
+  const database = fakeDatabase(async (sql) => {
+    assert.match(sql, /FROM support_queues/);
+    return { rows: [
+      { queue_key: "user_support", display_name: "پشتیبانی کاربران" },
+      { queue_key: "acquisition_support", display_name: "پشتیبانی جذب" },
+      { queue_key: "finance", display_name: "پشتیبانی مالی" },
+    ] };
+  });
+  const authorization = {
+    hasAllCapabilities: async () => false,
+    canAccessQueue: async (_userId: string, queue: string) => queue !== "acquisition_support",
+  } as unknown as AuthorizationService;
+  const service = new SupportService(database, authorization);
+  const queues = await service.listStaffQueues(userId);
+  assert.deepEqual(queues.map((queue) => queue.queueKey), ["user_support", "finance"]);
+});
