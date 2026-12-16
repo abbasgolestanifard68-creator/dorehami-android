@@ -111,9 +111,11 @@ INSERT INTO access_capabilities(capability_key, description) VALUES
   ('support.acquisition_queue.read', 'Read acquisition-support queue'),
   ('support.acquisition_ticket.manage', 'Manage acquisition-support tickets'),
   ('support.finance_queue.read', 'Read finance support queue'),
+  ('support.finance_ticket.manage', 'Manage finance-support tickets without changing financial ledger data'),
   ('support.ticket.assign', 'Assign tickets within authorized queues'),
   ('support.internal_note.create_user', 'Create internal notes in user-support tickets'),
   ('support.internal_note.create_acquisition', 'Create internal notes in acquisition-support tickets'),
+  ('support.internal_note.create_finance', 'Create internal notes in finance-support tickets'),
   ('support.subscription.read_minimal', 'Read minimal subscription status needed for user support'),
   ('support.attachment.read', 'Read authorized support attachments'),
   ('support.attachment.upload', 'Upload authorized support attachments'),
@@ -139,7 +141,13 @@ JOIN access_capabilities c ON c.capability_key = ANY(ARRAY[
   'finance.read',
   'finance.reconcile',
   'subscription.report.read',
-  'support.finance_queue.read'
+  'support.finance_queue.read',
+  'support.finance_ticket.manage',
+  'support.ticket.assign',
+  'support.internal_note.create_finance',
+  'support.attachment.read',
+  'support.attachment.upload',
+  'support.live_chat.manage'
 ]::varchar[])
 WHERE r.role_key = 'finance'
 ON CONFLICT DO NOTHING;
@@ -170,6 +178,7 @@ FROM access_roles r
 JOIN access_capabilities c ON c.capability_key = ANY(ARRAY[
   'support.user_queue.read',
   'support.user_ticket.manage',
+  'support.ticket.assign',
   'support.subscription.read_minimal',
   'support.internal_note.create_user',
   'support.attachment.read',
@@ -185,6 +194,7 @@ FROM access_roles r
 JOIN access_capabilities c ON c.capability_key = ANY(ARRAY[
   'support.acquisition_queue.read',
   'support.acquisition_ticket.manage',
+  'support.ticket.assign',
   'support.internal_note.create_acquisition',
   'support.attachment.read',
   'support.attachment.upload',
