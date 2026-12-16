@@ -57,7 +57,7 @@ private fun distanceBandLabel(value: String): String = when (value) {
 }
 
 @Composable
-fun MapScreen(store: SessionStore) {
+fun MapScreen(store: SessionStore, onPurchaseAvailabilityChanged: (Boolean) -> Unit, onOpenSubscriptions: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -98,6 +98,7 @@ fun MapScreen(store: SessionStore) {
                 locationFresh = result.json.optBoolean("locationFresh")
                 mapAccessAllowed = result.json.optBoolean("mapAccessAllowed", true)
                 purchaseAvailable = result.json.optBoolean("purchaseAvailable")
+                onPurchaseAvailabilityChanged(purchaseAvailable)
                 error = null
             }
             is ApiResult.Fail -> error = result.message
@@ -188,7 +189,14 @@ fun MapScreen(store: SessionStore) {
         }
     }
 
-    LaunchedEffect(Unit) { loadStatus() }
+    LaunchedEffect(isForeground) {
+        if (isForeground) {
+            while (isActive) {
+                loadStatus()
+                delay(60_000)
+            }
+        }
+    }
 
     LaunchedEffect(sharingEnabled, mapAccessAllowed) {
         if (sharingEnabled && !mapAccessAllowed) {
@@ -245,7 +253,8 @@ fun MapScreen(store: SessionStore) {
             Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
                     Text("برای استفاده از نقشه اشتراک فعال لازم است.", fontWeight = FontWeight.Bold)
-                    Text("گزینه‌های خرید از مسیر اشتراک نقشه نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall)
+                    Text("طرح‌های فعال و قیمت‌ها را از بخش اشتراک ببین.", style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onOpenSubscriptions) { Text("مشاهدهٔ اشتراک نقشه") }
                 }
             }
             Spacer(Modifier.height(10.dp))
