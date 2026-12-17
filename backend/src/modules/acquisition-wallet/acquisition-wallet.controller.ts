@@ -91,22 +91,6 @@ export class AcquisitionWalletController {
     return this.wallet.getWallet(request.auth!.userId);
   }
 
-  @Get("acquisition-wallet-policy")
-  @RequireCapabilities("finance.wallet.policy.manage")
-  getWalletPolicy() {
-    return this.wallet.getPolicy();
-  }
-
-  @Put("acquisition-wallet-policy")
-  @RequireCapabilities("finance.wallet.policy.manage")
-  updateWalletPolicy(
-    @Req() request: AuthenticatedRequest,
-    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
-    body: UpdateWalletPolicyDto,
-  ) {
-    return this.wallet.updatePolicy(request.auth!.userId, body);
-  }
-
   @Get("payout-destinations")
   @RequireCapabilities("acquisition.wallet.read_own")
   listDestinations(@Req() request: AuthenticatedRequest) {
@@ -204,5 +188,27 @@ export class AdminAcquisitionWithdrawalsController {
     body: MarkWithdrawalPaidDto,
   ) {
     return this.wallet.markWithdrawalPaid(request.auth!.userId, withdrawalId, body.transferReference);
+  }
+}
+
+@Controller("admin/finance/acquisition-wallet-policy")
+@UseGuards(AccessTokenGuard, CapabilitiesGuard)
+export class AdminAcquisitionWalletPolicyController {
+  constructor(private readonly wallet: AcquisitionWalletService) {}
+
+  @Get()
+  @RequireCapabilities("finance.wallet.policy.manage")
+  getPolicy() {
+    return this.wallet.getPolicy();
+  }
+
+  @Put()
+  @RequireCapabilities("finance.wallet.policy.manage")
+  updatePolicy(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    body: UpdateWalletPolicyDto,
+  ) {
+    return this.wallet.updatePolicy(request.auth!.userId, body);
   }
 }
