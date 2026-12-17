@@ -11,7 +11,7 @@ import {
   UseGuards,
   ValidationPipe,
 } from "@nestjs/common";
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from "class-validator";
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from "class-validator";
 import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { CapabilitiesGuard } from "../authorization/capabilities.guard";
@@ -69,6 +69,20 @@ class UpdateWalletPolicyDto {
   @Min(0)
   @Max(90)
   settlementHoldDays!: number;
+}
+
+
+class SetWithdrawalsEnabledDto {
+  @IsBoolean()
+  enabled!: boolean;
+
+  @IsString()
+  @IsIn(["ENABLE_DOREHAMI_WITHDRAWALS", "DISABLE_DOREHAMI_WITHDRAWALS"])
+  confirmationPhrase!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  bankVerificationProcedureConfirmed?: boolean;
 }
 
 class MarkWithdrawalPaidDto {
@@ -194,7 +208,26 @@ export class AdminAcquisitionWithdrawalsController {
 @Controller("admin/finance/acquisition-wallet-policy")
 @UseGuards(AccessTokenGuard, CapabilitiesGuard)
 export class AdminAcquisitionWalletPolicyController {
-  constructor(private readonly wallet: AcquisitionWalletService) {}
+  constructor(
+    private readonly wallet: AcquisitionWalletService,
+    private readonly destinations: PayoutDestinationService,
+  ) {}
+
+
+  @Put("withdrawals-state")
+  @RequireCapabilities("finance.wallet.policy.manage")
+  setWithdrawalsState(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    body: SetWithdrawalsEnabledDto,
+  ) {
+    const expectedPhrase = body.enabled ? "ENABLE_DOREHAMI_WITHDRAWALS" : "DISABLE_DOREHAMI_WITHDRAWALS";
+    if (body.confirmationPhrase !== expectedPhrase) {
+      throw new BadRequestException({ code: "WITHDRAWAL_CONFIRMATION_PHRASE_INVALID", message: "The confirmation phrase does not match the requested action." });
+    }
+    if (body.enabled) this.destinations.assertEncryptionConfigured();
+    return this.wallet.setWithdrawalsEnabled(request.auth!.userId, body.enabled, body.bankVerificationProcedureConfirmed === true);
+  }
 
   @Get()
   @RequireCapabilities("finance.wallet.policy.manage")
