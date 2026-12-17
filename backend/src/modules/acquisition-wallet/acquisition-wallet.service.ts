@@ -12,6 +12,105 @@ const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{20,128}$/;
 export class AcquisitionWalletService {
   constructor(private readonly database: DatabaseService) {}
 
+  async getPolicy() {
+    const result = await this.database.transaction((client) =>
+      client.query(
+        `SELECT withdrawals_enabled, min_withdrawal_irr, max_withdrawal_irr,
+                daily_limit_irr, monthly_limit_irr, settlement_hold_days, updated_at
+         FROM acquisition_wallet_policy
+         WHERE id = 1`,
+      ),
+    );
+    const row = result.rows[0] as Record<string, unknown> | undefined;
+    if (!row) throw new NotFoundException({ code: "WALLET_POLICY_NOT_FOUND", message: "Wallet policy is unavailable." });
+    return {
+      withdrawalsEnabled: row.withdrawals_enabled === true,
+      minimumWithdrawalIrr: row.min_withdrawal_irr === null ? null : Number(row.min_withdrawal_irr),
+      maximumWithdrawalIrr: row.max_withdrawal_irr === null ? null : Number(row.max_withdrawal_irr),
+      dailyLimitIrr: row.daily_limit_irr === null ? null : Number(row.daily_limit_irr),
+      monthlyLimitIrr: row.monthly_limit_irr === null ? null : Number(row.monthly_limit_irr),
+      settlementHoldDays: row.settlement_hold_days === null ? null : Number(row.settlement_hold_days),
+      updatedAt: row.updated_at,
+    };
+  }
+
+  async updatePolicy(
+    actorUserId: string,
+    policyInput: { minimumWithdrawalIrr: number; maximumWithdrawalIrr: number; monthlyLimitIrr: number; settlementHoldDays: number },
+  ) {
+    const values = [
+      policyInput.minimumWithdrawalIrr,
+      policyInput.maximumWithdrawalIrr,
+      policyInput.monthlyLimitIrr,
+      policyInput.settlementHoldDays,
+    ];
+    if (!values.every(Number.isSafeInteger) ||
+        policyInput.minimumWithdrawalIrr <= 0 ||
+        policyInput.maximumWithdrawalIrr <= 0 ||
+        policyInput.monthlyLimitIrr <= 0 ||
+        policyInput.settlementHoldDays < 0 ||
+        policyInput.settlementHoldDays > 90) {
+      throw new BadRequestException({ code: "INVALID_WALLET_POLICY", message: "Wallet policy values are outside the allowed range." });
+    }
+    if (policyInput.minimumWithdrawalIrr > policyInput.maximumWithdrawalIrr ||
+        policyInput.monthlyLimitIrr < policyInput.maximumWithdrawalIrr) {
+      throw new BadRequestException({ code: "INCONSISTENT_WALLET_POLICY", message: "Minimum must not exceed maximum, and monthly limit must cover at least one maximum withdrawal." });
+    }
+
+    return this.database.transaction(async (client) => {
+      const current = await client.query(
+        "SELECT daily_limit_irr, withdrawals_enabled FROM acquisition_wallet_policy WHERE id = 1 FOR UPDATE",
+      );
+      const row = current.rows[0] as { daily_limit_irr: string | null; withdrawals_enabled: boolean } | undefined;
+      if (!row) throw new NotFoundException({ code: "WALLET_POLICY_NOT_FOUND", message: "Wallet policy is unavailable." });
+      const dailyLimitIrr = row.daily_limit_irr === null ? 0 : Number(row.daily_limit_irr);
+      if (dailyLimitIrr <= 0 || policyInput.maximumWithdrawalIrr > dailyLimitIrr) {
+        throw new BadRequestException({ code: "MAXIMUM_EXCEEDS_DAILY_LIMIT", message: "Maximum withdrawal cannot exceed the fixed daily ceiling." });
+      }
+      const updated = await client.query(
+        `UPDATE acquisition_wallet_policy
+         SET min_withdrawal_irr = $1,
+             max_withdrawal_irr = $2,
+             monthly_limit_irr = $3,
+             settlement_hold_days = $4,
+             updated_by_user_id = $5,
+             updated_at = now()
+         WHERE id = 1
+         RETURNING withdrawals_enabled, min_withdrawal_irr, max_withdrawal_irr,
+                   daily_limit_irr, monthly_limit_irr, settlement_hold_days, updated_at`,
+        [
+          policyInput.minimumWithdrawalIrr,
+          policyInput.maximumWithdrawalIrr,
+          policyInput.monthlyLimitIrr,
+          policyInput.settlementHoldDays,
+          actorUserId,
+        ],
+      );
+      await client.query(
+        `INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
+         VALUES ($1, 'acquisition.wallet.policy.updated', 'acquisition_wallet_policy', '1', $2::jsonb)`,
+        [actorUserId, JSON.stringify({
+          minimumWithdrawalIrr: policyInput.minimumWithdrawalIrr,
+          maximumWithdrawalIrr: policyInput.maximumWithdrawalIrr,
+          monthlyLimitIrr: policyInput.monthlyLimitIrr,
+          settlementHoldDays: policyInput.settlementHoldDays,
+          dailyLimitIrr,
+          withdrawalsEnabled: row.withdrawals_enabled,
+        })],
+      );
+      const saved = updated.rows[0] as Record<string, unknown>;
+      return {
+        withdrawalsEnabled: saved.withdrawals_enabled === true,
+        minimumWithdrawalIrr: Number(saved.min_withdrawal_irr),
+        maximumWithdrawalIrr: Number(saved.max_withdrawal_irr),
+        dailyLimitIrr: Number(saved.daily_limit_irr),
+        monthlyLimitIrr: Number(saved.monthly_limit_irr),
+        settlementHoldDays: Number(saved.settlement_hold_days),
+        updatedAt: saved.updated_at,
+      };
+    });
+  }
+
   async getWallet(managerUserId: string) {
     const result = await this.database.transaction((client) =>
       client.query(
