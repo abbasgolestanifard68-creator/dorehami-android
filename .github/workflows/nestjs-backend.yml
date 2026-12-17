@@ -60,6 +60,7 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users'), to_regclass('public.sessions'), to_regclass('public.audit_logs'), to_regclass('public.auth_device_challenges'), to_regclass('public.user_device_credentials'), to_regclass('public.schema_migrations'), to_regclass('public.user_locations');"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT postgis_full_version();"
+          test "$(psql "$DATABASE_URL" -tAc "SELECT daily_limit_irr FROM acquisition_wallet_policy WHERE id=1;")" = "2000000000"
       - name: Typecheck
         working-directory: backend
         run: npm run typecheck
