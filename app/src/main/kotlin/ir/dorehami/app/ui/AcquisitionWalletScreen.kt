@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -28,6 +30,12 @@ private data class WalletDestination(
     val holderName: String,
     val verified: Boolean,
     val isDefault: Boolean,
+)
+
+private data class WalletReferralLink(
+    val id: String,
+    val code: String,
+    val label: String?,
 )
 
 private data class WalletWithdrawal(
@@ -71,6 +79,8 @@ fun AcquisitionWalletScreen(store: SessionStore) {
     var dailyLimitIrr by remember { mutableStateOf<Long?>(null) }
     var destinations by remember { mutableStateOf(emptyList<WalletDestination>()) }
     var withdrawals by remember { mutableStateOf(emptyList<WalletWithdrawal>()) }
+    var referralLinks by remember { mutableStateOf(emptyList<WalletReferralLink>()) }
+    val clipboard = LocalClipboardManager.current
     var sheba by rememberSaveable { mutableStateOf("") }
     var holderName by rememberSaveable { mutableStateOf("") }
     var amountToman by rememberSaveable { mutableStateOf("") }
@@ -94,6 +104,22 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                 dailyLimitIrr = if (json.isNull("dailyLimitIrr")) null else json.optLong("dailyLimitIrr")
             }
             is ApiResult.Fail -> error = response.message
+        }
+        when (val response = Api.getAuthed("/acquisition-wallet/links", store)) {
+            is ApiResult.Ok -> {
+                val items = response.json.optJSONArray("items")
+                referralLinks = buildList {
+                    if (items != null) for (i in 0 until items.length()) {
+                        val item = items.optJSONObject(i) ?: continue
+                        if (item.optString("status") == "active") add(WalletReferralLink(
+                            id = item.optString("id"),
+                            code = item.optString("code"),
+                            label = item.optString("label").takeIf { it.isNotBlank() && it != "null" },
+                        ))
+                    }
+                }
+            }
+            is ApiResult.Fail -> if (response.status != 403 && error == null) error = response.message
         }
         when (val response = Api.getAuthed("/acquisition-wallet/payout-destinations", store)) {
             is ApiResult.Ok -> {
@@ -168,6 +194,35 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                 WalletMetric("سهم ناخالص", grossIrr, Modifier.weight(1f))
             }
             WalletMetric("کسر ۱۰٪ از سهم مدیر", withholdingIrr, Modifier.fillMaxWidth())
+
+            HorizontalDivider()
+            Text("لینک‌های اختصاصی جذب", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "این کدها به‌صورت ثابت به مدیر جذب اختصاص دارند. لینک سفارشی فعلی برای بازکردن اپ نصب‌شده است؛ لینک وب نصب و App Link پس از تعیین دامنه نهایی تکمیل می‌شود.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (referralLinks.isEmpty()) {
+                Text("هنوز لینکی برای این حساب ساخته نشده است.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                referralLinks.forEach { link ->
+                    val deepLink = "dorehami://ref/${link.code}"
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        tonalElevation = 1.dp,
+                    ) {
+                        Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(link.label ?: "لینک جذب", fontWeight = FontWeight.SemiBold)
+                            Text("کد: ${link.code}", style = MaterialTheme.typography.labelMedium)
+                            Text(deepLink, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { clipboard.setText(AnnotatedString(deepLink)) }) {
+                                Text("کپی لینک")
+                            }
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider()
             Text("شماره شبای بانکی", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
