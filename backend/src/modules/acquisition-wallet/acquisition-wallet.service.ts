@@ -111,6 +111,66 @@ export class AcquisitionWalletService {
     });
   }
 
+
+  async setWithdrawalsEnabled(actorUserId: string, enabled: boolean, bankVerificationProcedureConfirmed: boolean) {
+    return this.database.transaction(async (client) => {
+      const current = await client.query(
+        `SELECT withdrawals_enabled, min_withdrawal_irr, max_withdrawal_irr,
+                daily_limit_irr, monthly_limit_irr, settlement_hold_days
+         FROM acquisition_wallet_policy WHERE id = 1 FOR UPDATE`,
+      );
+      const policy = current.rows[0] as {
+        withdrawals_enabled: boolean; min_withdrawal_irr: string | null;
+        max_withdrawal_irr: string | null; daily_limit_irr: string | null;
+        monthly_limit_irr: string | null; settlement_hold_days: number | null;
+      } | undefined;
+      if (!policy) throw new NotFoundException({ code: "WALLET_POLICY_NOT_FOUND", message: "Wallet policy is unavailable." });
+      if (enabled) {
+        if (policy.min_withdrawal_irr === null || policy.max_withdrawal_irr === null ||
+            policy.daily_limit_irr === null || policy.monthly_limit_irr === null ||
+            policy.settlement_hold_days === null) {
+          throw new ConflictException({ code: "WALLET_POLICY_INCOMPLETE", message: "Complete every withdrawal limit and settlement hold before activation." });
+        }
+        const minimum = Number(policy.min_withdrawal_irr);
+        const maximum = Number(policy.max_withdrawal_irr);
+        const daily = Number(policy.daily_limit_irr);
+        const monthly = Number(policy.monthly_limit_irr);
+        if (minimum <= 0 || maximum < minimum || maximum > daily || monthly < maximum ||
+            daily !== 2000000000 || policy.settlement_hold_days < 0 || policy.settlement_hold_days > 90) {
+          throw new ConflictException({ code: "WALLET_POLICY_INVALID", message: "The saved policy does not satisfy the approved withdrawal limits." });
+        }
+        if (!bankVerificationProcedureConfirmed) {
+          throw new ConflictException({ code: "BANK_VERIFICATION_CONFIRMATION_REQUIRED", message: "Confirm that the manual Sheba verification procedure is in place." });
+        }
+      }
+      const updated = await client.query(
+        `UPDATE acquisition_wallet_policy
+         SET withdrawals_enabled = $1, updated_by_user_id = $2, updated_at = now()
+         WHERE id = 1
+         RETURNING withdrawals_enabled, min_withdrawal_irr, max_withdrawal_irr,
+                   daily_limit_irr, monthly_limit_irr, settlement_hold_days, updated_at`,
+        [enabled, actorUserId],
+      );
+      await client.query(
+        `INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
+         VALUES ($1, $2, 'acquisition_wallet_policy', '1', $3::jsonb)`,
+        [actorUserId, enabled ? "acquisition.wallet.withdrawals.enabled" : "acquisition.wallet.withdrawals.disabled",
+          JSON.stringify({ enabled, bankVerificationProcedureConfirmed: enabled && bankVerificationProcedureConfirmed,
+            dailyLimitIrr: Number(policy.daily_limit_irr ?? 0) })],
+      );
+      const saved = updated.rows[0] as Record<string, unknown>;
+      return {
+        withdrawalsEnabled: saved.withdrawals_enabled === true,
+        minimumWithdrawalIrr: saved.min_withdrawal_irr === null ? null : Number(saved.min_withdrawal_irr),
+        maximumWithdrawalIrr: saved.max_withdrawal_irr === null ? null : Number(saved.max_withdrawal_irr),
+        dailyLimitIrr: saved.daily_limit_irr === null ? null : Number(saved.daily_limit_irr),
+        monthlyLimitIrr: saved.monthly_limit_irr === null ? null : Number(saved.monthly_limit_irr),
+        settlementHoldDays: saved.settlement_hold_days === null ? null : Number(saved.settlement_hold_days),
+        updatedAt: saved.updated_at,
+      };
+    });
+  }
+
   async getWallet(managerUserId: string) {
     const result = await this.database.transaction((client) =>
       client.query(
