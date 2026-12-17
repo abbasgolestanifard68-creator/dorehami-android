@@ -10,6 +10,8 @@ struct HomeView: View {
         TabView {
             ChatListView(repo: repo)
                 .tabItem { Label("گفتگوها", systemImage: "bubble.left.and.bubble.right") }
+            AcquisitionWalletView()
+                .tabItem { Label("کیف پول", systemImage: "wallet.pass") }
             ProfileView(name: name, onLogout: onLogout)
                 .tabItem { Label("پروفایل", systemImage: "person") }
         }
