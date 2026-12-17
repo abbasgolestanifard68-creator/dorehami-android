@@ -331,12 +331,12 @@ fun LoginScreen(onLoggedIn: (String, String, String, String) -> Unit, installati
 }
 
 @Composable
-fun RegisterScreen(installationId: String, onBack: () -> Unit) {
+fun RegisterScreen(installationId: String, initialReferralCode: String? = null, onBack: () -> Unit) {
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var instagramId by remember { mutableStateOf("") }
-    var referralCode by remember { mutableStateOf("") }
+    var referralCode by remember(initialReferralCode) { mutableStateOf(initialReferralCode.orEmpty()) }
     var bio by remember { mutableStateOf("") }
     val interestOptions = listOf(
         "sports" to "⚽ ورزش", "music" to "🎵 موسیقی", "movies" to "🎬 فیلم",
