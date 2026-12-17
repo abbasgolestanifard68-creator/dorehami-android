@@ -27,6 +27,7 @@ This backend foundation adds manager-owned referral attribution, sale commission
 ## Owner and finance endpoints
 
 - POST /v1/admin/acquisition-links — owner creates a unique link for an account with the acquisition-manager role.
+- GET /v1/admin/finance/acquisition-withdrawals/payout-destinations — list active, unverified destinations for finance review; only masked Sheba and manager reference are returned.
 - POST /v1/admin/finance/acquisition-withdrawals/payout-destinations/:destinationId/verify — finance verifies a destination after manual identity/bank checks.
 - GET /v1/admin/finance/acquisition-withdrawals — review queue.
 - POST /v1/admin/finance/acquisition-withdrawals/:withdrawalId/review — approve or reject with a reason for rejection.
@@ -38,18 +39,21 @@ This backend foundation adds manager-owned referral attribution, sale commission
 - A manager row lock serializes balance checks and withdrawal requests; idempotency keys prevent duplicate requests.
 - The wallet is calculated from the ledger and withdrawal states, not a client-maintained balance.
 - Payout destinations are encrypted with AES-256-GCM. Configure PAYOUT_ENCRYPTION_KEY as 64 hexadecimal characters and PAYOUT_ENCRYPTION_KEY_VERSION in the secret manager. Do not commit either value.
-- Separate server-side capabilities protect manager, finance-review, finance-execution, and bank-destination verification actions.
+- Separate server-side capabilities protect manager, finance-review, finance-execution, and bank-destination verification actions. The Android finance console is shown only when the authenticated account can access the finance queue; backend capability checks remain authoritative.
+- The finance console supports masked Sheba review, approve/reject with a mandatory rejection reason, and recording a completed bank transfer with its reference.
 - A paid withdrawal requires a transfer reference. No bank API/provider is called.
+- Daily and monthly periods use Asia/Tehran calendar boundaries. The default per-manager daily cap is 2,000,000,000 IRR (200,000,000 toman), applied only when the policy field is null so a later owner-configured value is preserved.
 
 ## Disabled-by-default policy
 
-acquisition_wallet_policy starts with withdrawals_enabled = false. The owner must explicitly configure minimum/maximum withdrawal, daily/monthly limits, and settlement hold days before enabling withdrawals. The endpoint rejects requests while disabled. No default limits, hold period, or legal tax classification is invented by this change.
+acquisition_wallet_policy starts with withdrawals_enabled = false. The migration seeds a default daily limit of 2,000,000,000 IRR only when no value exists. The owner must still explicitly configure minimum/maximum withdrawal, monthly limit, settlement hold days, encryption key, and the bank verification procedure before enabling withdrawals. The endpoint rejects requests while disabled. No legal tax classification is inferred from the product's 10% deduction rule.
 
 ## Remaining work before production use
 
 1. Integrate referral-code capture into registration/deep-link onboarding so attribution is set at the intended first-touch moment.
 2. Add verified refund/chargeback processing and append proportional negative commission entries.
 3. Add owner-only policy administration with audit, then owner approval of payout limits, hold period, and Sheba verification procedure.
-4. Complete Android/iOS wallet screens and connect them to these APIs.
-5. Run migration replay, backend tests, authorization-negative tests, and staging-only end-to-end reconciliation.
+4. Complete iOS wallet and finance screens; Android manager wallet and finance approval console are implemented in this branch.
+5. Connect referral code capture to registration/deep-link onboarding and add verified refund/chargeback reconciliation.
+6. Run the latest migration replay, backend tests, Android build, authorization-negative tests, and staging-only end-to-end reconciliation.
 6. Review the 10% deduction with a qualified tax/accounting professional; the product rule is not a legal tax determination.
