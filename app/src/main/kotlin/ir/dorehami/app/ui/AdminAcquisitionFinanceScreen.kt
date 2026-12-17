@@ -56,6 +56,14 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
     var error by remember { mutableStateOf<String?>(null) }
     var destinations by remember { mutableStateOf(emptyList<FinancePayoutDestination>()) }
     var withdrawals by remember { mutableStateOf(emptyList<FinanceWithdrawal>()) }
+    var policyCanManage by remember { mutableStateOf(false) }
+    var policyWithdrawalsEnabled by remember { mutableStateOf(false) }
+    var minimumToman by rememberSaveable { mutableStateOf("") }
+    var maximumToman by rememberSaveable { mutableStateOf("") }
+    var monthlyToman by rememberSaveable { mutableStateOf("") }
+    var settlementHoldDays by rememberSaveable { mutableStateOf("3") }
+    var dailyLimitIrr by remember { mutableStateOf<Long?>(null) }
+    var policyMessage by remember { mutableStateOf<String?>(null) }
     val rejectionReasons = remember { mutableStateMapOf<String, String>() }
     val transferReferences = remember { mutableStateMapOf<String, String>() }
 
@@ -98,6 +106,18 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
             }
             is ApiResult.Fail -> if (error == null) error = result.message
         }
+        when (val result = Api.getAuthed("/admin/finance/acquisition-wallet-policy", store)) {
+            is ApiResult.Ok -> {
+                policyCanManage = true
+                policyWithdrawalsEnabled = result.json.optBoolean("withdrawalsEnabled")
+                minimumToman = if (result.json.isNull("minimumWithdrawalIrr")) "" else (result.json.optLong("minimumWithdrawalIrr") / 10).toString()
+                maximumToman = if (result.json.isNull("maximumWithdrawalIrr")) "" else (result.json.optLong("maximumWithdrawalIrr") / 10).toString()
+                monthlyToman = if (result.json.isNull("monthlyLimitIrr")) "" else (result.json.optLong("monthlyLimitIrr") / 10).toString()
+                settlementHoldDays = if (result.json.isNull("settlementHoldDays")) "3" else result.json.optInt("settlementHoldDays").toString()
+                dailyLimitIrr = if (result.json.isNull("dailyLimitIrr")) null else result.json.optLong("dailyLimitIrr")
+            }
+            is ApiResult.Fail -> if (result.status == 403) policyCanManage = false
+        }
         loading = false
     }
 
@@ -119,6 +139,88 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+        if (policyCanManage) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("سیاست برداشت (مالک)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (policyWithdrawalsEnabled) "وضعیت فعلی: برداشت فعال است" else "وضعیت فعلی: برداشت غیرفعال است",
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    dailyLimitIrr?.let { Text("سقف ثابت روزانه هر مدیر: ${financeToman(it)}") }
+                    OutlinedTextField(
+                        value = minimumToman,
+                        onValueChange = { minimumToman = it.filter(Char::isDigit).take(12) },
+                        label = { Text("حداقل برداشت (تومان)") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = maximumToman,
+                        onValueChange = { maximumToman = it.filter(Char::isDigit).take(12) },
+                        label = { Text("حداکثر هر برداشت (تومان)") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = monthlyToman,
+                        onValueChange = { monthlyToman = it.filter(Char::isDigit).take(12) },
+                        label = { Text("سقف ماهانه (تومان)") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = settlementHoldDays,
+                        onValueChange = { settlementHoldDays = it.filter(Char::isDigit).take(2) },
+                        label = { Text("دوره انتظار تسویه (روز)") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "ذخیره این مقادیر برداشت را فعال نمی‌کند؛ فعال‌سازی برداشت مرحله‌ای جداگانه و با تأیید مالک انجام خواهد شد.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    policyMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val min = minimumToman.toLongOrNull()
+                                val max = maximumToman.toLongOrNull()
+                                val monthly = monthlyToman.toLongOrNull()
+                                val hold = settlementHoldDays.toIntOrNull()
+                                if (min == null || max == null || monthly == null || hold == null) {
+                                    policyMessage = "همه مقادیر را کامل و معتبر وارد کن."
+                                } else {
+                                    busyId = "wallet-policy"
+                                    val result = Api.putAuthed(
+                                        "/admin/finance/acquisition-wallet-policy",
+                                        JSONObject()
+                                            .put("minimumWithdrawalIrr", min * 10L)
+                                            .put("maximumWithdrawalIrr", max * 10L)
+                                            .put("monthlyLimitIrr", monthly * 10L)
+                                            .put("settlementHoldDays", hold),
+                                        store,
+                                    )
+                                    when (result) {
+                                        is ApiResult.Ok -> {
+                                            policyMessage = "سیاست ذخیره شد؛ وضعیت فعال‌بودن برداشت تغییر نکرد."
+                                            refresh()
+                                        }
+                                        is ApiResult.Fail -> policyMessage = result.message
+                                    }
+                                    busyId = null
+                                }
+                            }
+                        },
+                        enabled = busyId == null && !loading,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("ذخیره سیاست برداشت") }
+                }
+            }
+        }
 
         Text("شبای در انتظار تأیید (${destinations.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (destinations.isEmpty() && !loading) {
