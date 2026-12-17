@@ -93,6 +93,19 @@ export class PayoutDestinationService {
     return result.rows;
   }
 
+  async listPendingForFinance() {
+    const result = await this.database.transaction((client) =>
+      client.query(
+        `SELECT id, manager_user_id, masked_sheba, holder_name, created_at
+         FROM acquisition_payout_destinations
+         WHERE is_verified = false AND disabled_at IS NULL
+         ORDER BY created_at ASC
+         LIMIT 200`,
+      ),
+    );
+    return result.rows;
+  }
+
   async verify(actorUserId: string, destinationId: string) {
     return this.database.transaction(async (client) => {
       const result = await client.query(
