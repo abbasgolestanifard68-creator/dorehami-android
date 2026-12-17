@@ -64,6 +64,8 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
     var settlementHoldDays by rememberSaveable { mutableStateOf("") }
     var dailyLimitIrr by remember { mutableStateOf<Long?>(null) }
     var policyMessage by remember { mutableStateOf<String?>(null) }
+    var activationPhrase by rememberSaveable { mutableStateOf("") }
+    var bankProcedureConfirmed by rememberSaveable { mutableStateOf(false) }
     val rejectionReasons = remember { mutableStateMapOf<String, String>() }
     val transferReferences = remember { mutableStateMapOf<String, String>() }
 
@@ -184,6 +186,89 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     policyMessage?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+                    HorizontalDivider()
+                    Text(
+                        "کنترل فعال‌سازی برداشت",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "فعال‌سازی فقط با تأیید صریح مالک انجام می‌شود. پیش از آن باید کلید رمزنگاری شبای بانکی در محیط سرور تنظیم و روش تطبیق دستی هویت صاحب حساب و شبا اجراپذیر باشد.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!policyWithdrawalsEnabled) {
+                        Row {
+                            Checkbox(
+                                checked = bankProcedureConfirmed,
+                                onCheckedChange = { bankProcedureConfirmed = it },
+                            )
+                            Text(
+                                "روش بررسی دستی شبا و تفکیک تأییدکننده از پرداخت‌کننده آماده است.",
+                                modifier = Modifier.padding(top = 12.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        OutlinedTextField(
+                            value = activationPhrase,
+                            onValueChange = { activationPhrase = it.take(64) },
+                            label = { Text("عبارت تأیید: ENABLE_DOREHAMI_WITHDRAWALS") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = activationPhrase,
+                            onValueChange = { activationPhrase = it.take(64) },
+                            label = { Text("برای توقف فوری بنویس: DISABLE_DOREHAMI_WITHDRAWALS") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val expected = if (policyWithdrawalsEnabled) "DISABLE_DOREHAMI_WITHDRAWALS" else "ENABLE_DOREHAMI_WITHDRAWALS"
+                                if (activationPhrase != expected) {
+                                    policyMessage = "عبارت تأیید دقیق نیست."
+                                } else if (!policyWithdrawalsEnabled && !bankProcedureConfirmed) {
+                                    policyMessage = "ابتدا تأیید کن که روش بررسی دستی شبا آماده است."
+                                } else {
+                                    busyId = "wallet-activation"
+                                    val result = Api.putAuthed(
+                                        "/admin/finance/acquisition-wallet-policy/withdrawals-state",
+                                        JSONObject()
+                                            .put("enabled", !policyWithdrawalsEnabled)
+                                            .put("confirmationPhrase", activationPhrase)
+                                            .put("bankVerificationProcedureConfirmed", bankProcedureConfirmed),
+                                        store,
+                                    )
+                                    when (result) {
+                                        is ApiResult.Ok -> {
+                                            policyWithdrawalsEnabled = result.json.optBoolean("withdrawalsEnabled")
+                                            activationPhrase = ""
+                                            bankProcedureConfirmed = false
+                                            policyMessage = if (policyWithdrawalsEnabled) {
+                                                "برداشت با تأیید مالک فعال شد."
+                                            } else {
+                                                "برداشت متوقف شد."
+                                            }
+                                            refresh()
+                                        }
+                                        is ApiResult.Fail -> policyMessage = result.message
+                                    }
+                                    busyId = null
+                                }
+                            }
+                        },
+                        enabled = busyId == null && !loading &&
+                            (policyWithdrawalsEnabled || bankProcedureConfirmed) &&
+                            activationPhrase == if (policyWithdrawalsEnabled) "DISABLE_DOREHAMI_WITHDRAWALS" else "ENABLE_DOREHAMI_WITHDRAWALS",
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = if (policyWithdrawalsEnabled) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors(),
+                    ) {
+                        Text(if (policyWithdrawalsEnabled) "توقف فوری برداشت‌ها" else "فعال‌سازی برداشت با تأیید مالک")
+                    }
                     Button(
                         onClick = {
                             scope.launch {
