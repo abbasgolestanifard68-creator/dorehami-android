@@ -120,7 +120,7 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
-        Text("شبای در انتظار تأیید (\${destinations.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("شبای در انتظار تأیید (${destinations.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (destinations.isEmpty() && !loading) {
             Text("شبای تأییدنشده‌ای در صف وجود ندارد.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -134,13 +134,13 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(destination.holderName, fontWeight = FontWeight.Bold)
                     Text(destination.maskedSheba, style = MaterialTheme.typography.bodyMedium)
-                    Text("شناسه مدیر جذب: \${destination.managerId}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("شناسه مدیر جذب: ${destination.managerId}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(
                         onClick = {
                             scope.launch {
                                 busyId = destination.id
                                 when (val result = Api.postAuthed(
-                                    "/admin/finance/acquisition-withdrawals/payout-destinations/\${destination.id}/verify",
+                                    "/admin/finance/acquisition-withdrawals/payout-destinations/${destination.id}/verify",
                                     JSONObject(),
                                     store,
                                 )) {
@@ -158,7 +158,7 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
         }
 
         HorizontalDivider()
-        Text("صف درخواست‌های برداشت (\${withdrawals.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("صف درخواست‌های برداشت (${withdrawals.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (withdrawals.isEmpty() && !loading) {
             Text("درخواست قابل بررسی یا پرداختی در صف نیست.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -172,9 +172,9 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(financeToman(withdrawal.amountIrr), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
                     Text(financeStatus(withdrawal.status), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                    Text("شبا: \${withdrawal.maskedSheba}")
-                    Text("شناسه مدیر جذب: \${withdrawal.managerId}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    withdrawal.rejectionReason?.let { Text("علت رد: \$it", color = MaterialTheme.colorScheme.error) }
+                    Text("شبا: ${withdrawal.maskedSheba}")
+                    Text("شناسه مدیر جذب: ${withdrawal.managerId}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    withdrawal.rejectionReason?.let { Text("علت رد: $it", color = MaterialTheme.colorScheme.error) }
 
                     if (withdrawal.status == "submitted" || withdrawal.status == "under_review") {
                         OutlinedTextField(
@@ -190,7 +190,7 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
                                     scope.launch {
                                         busyId = withdrawal.id
                                         val result = Api.postAuthed(
-                                            "/admin/finance/acquisition-withdrawals/\${withdrawal.id}/review",
+                                            "/admin/finance/acquisition-withdrawals/${withdrawal.id}/review",
                                             JSONObject().put("decision", "approved"),
                                             store,
                                         )
@@ -207,7 +207,7 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
                                         busyId = withdrawal.id
                                         val reason = rejectionReasons[withdrawal.id].orEmpty().trim()
                                         val result = Api.postAuthed(
-                                            "/admin/finance/acquisition-withdrawals/\${withdrawal.id}/review",
+                                            "/admin/finance/acquisition-withdrawals/${withdrawal.id}/review",
                                             JSONObject().put("decision", "rejected").put("reason", reason),
                                             store,
                                         )
@@ -239,7 +239,7 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
                                 scope.launch {
                                     busyId = withdrawal.id
                                     val result = Api.postAuthed(
-                                        "/admin/finance/acquisition-withdrawals/\${withdrawal.id}/paid",
+                                        "/admin/finance/acquisition-withdrawals/${withdrawal.id}/paid",
                                         JSONObject().put("transferReference", transferReferences[withdrawal.id].orEmpty().trim()),
                                         store,
                                     )
