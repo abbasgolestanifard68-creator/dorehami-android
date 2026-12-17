@@ -298,6 +298,7 @@ private struct RegistrationInterest: Identifiable {
 }
 
 struct RegisterView: View {
+    let initialReferralCode: String?
     let onBack: () -> Void
     let onRegistered: () -> Void
 
@@ -437,6 +438,11 @@ struct RegisterView: View {
                 Button("بازگشت", action: onBack)
             }
             .padding(24)
+        }
+        .onAppear {
+            if referralCode.isEmpty, let initialReferralCode {
+                referralCode = initialReferralCode
+            }
         }
     }
 
