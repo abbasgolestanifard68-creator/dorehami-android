@@ -108,6 +108,51 @@ test("daily withdrawal cap blocks requests at the configured 200m toman ceiling"
   assert.match(usageQuery, /Asia\/Tehran/);
 });
 
+
+test("wallet policy rejects a maximum above the fixed daily ceiling", async () => {
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("SELECT daily_limit_irr")) return { rows: [{ daily_limit_irr: "2000000000", withdrawals_enabled: false }] };
+    throw new Error("Policy must be rejected before writes.");
+  });
+  const service = new AcquisitionWalletService(database);
+  await assert.rejects(
+    () => service.updatePolicy("00000000-0000-4000-8000-000000000004", {
+      minimumWithdrawalIrr: 1000,
+      maximumWithdrawalIrr: 2000000001,
+      monthlyLimitIrr: 5000000000,
+      settlementHoldDays: 3,
+    }),
+    (error: unknown) => error instanceof BadRequestException,
+  );
+});
+
+test("wallet policy updates thresholds without enabling withdrawals", async () => {
+  const statements: string[] = [];
+  const database = fakeDatabase(async (sql) => {
+    statements.push(sql);
+    if (sql.includes("SELECT daily_limit_irr")) return { rows: [{ daily_limit_irr: "2000000000", withdrawals_enabled: false }] };
+    if (sql.includes("UPDATE acquisition_wallet_policy")) return { rows: [{
+      withdrawals_enabled: false,
+      min_withdrawal_irr: "1000000",
+      max_withdrawal_irr: "500000000",
+      daily_limit_irr: "2000000000",
+      monthly_limit_irr: "1000000000",
+      settlement_hold_days: 3,
+    }] };
+    return { rows: [] };
+  });
+  const service = new AcquisitionWalletService(database);
+  const result = await service.updatePolicy("00000000-0000-4000-8000-000000000004", {
+    minimumWithdrawalIrr: 1000000,
+    maximumWithdrawalIrr: 500000000,
+    monthlyLimitIrr: 1000000000,
+    settlementHoldDays: 3,
+  });
+  assert.equal(result.withdrawalsEnabled, false);
+  assert.equal(result.dailyLimitIrr, 2000000000);
+  assert.ok(statements.some(sql => sql.includes("acquisition.wallet.policy.updated")));
+});
+
 test("withdrawal request fails when available balance is insufficient", async () => {
   let inserted = false;
   const database = fakeDatabase(async (sql) => {
