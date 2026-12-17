@@ -153,6 +153,59 @@ test("wallet policy updates thresholds without enabling withdrawals", async () =
   assert.ok(statements.some(sql => sql.includes("acquisition.wallet.policy.updated")));
 });
 
+
+test("withdrawals cannot be enabled until manual bank verification is confirmed", async () => {
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{
+      withdrawals_enabled: false, min_withdrawal_irr: "1000000", max_withdrawal_irr: "500000000",
+      daily_limit_irr: "2000000000", monthly_limit_irr: "1000000000", settlement_hold_days: 3,
+    }] };
+    throw new Error("Activation must be rejected before writes.");
+  });
+  const service = new AcquisitionWalletService(database);
+  await assert.rejects(
+    () => service.setWithdrawalsEnabled("00000000-0000-4000-8000-000000000004", true, false),
+    (error: unknown) => error instanceof ConflictException,
+  );
+});
+
+test("owner activation writes enabled state and audit event after policy checks", async () => {
+  const statements: string[] = [];
+  const database = fakeDatabase(async (sql) => {
+    statements.push(sql);
+    if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{
+      withdrawals_enabled: false, min_withdrawal_irr: "1000000", max_withdrawal_irr: "500000000",
+      daily_limit_irr: "2000000000", monthly_limit_irr: "1000000000", settlement_hold_days: 3,
+    }] };
+    if (sql.includes("UPDATE acquisition_wallet_policy")) return { rows: [{
+      withdrawals_enabled: true, min_withdrawal_irr: "1000000", max_withdrawal_irr: "500000000",
+      daily_limit_irr: "2000000000", monthly_limit_irr: "1000000000", settlement_hold_days: 3,
+    }] };
+    return { rows: [] };
+  });
+  const service = new AcquisitionWalletService(database);
+  const result = await service.setWithdrawalsEnabled("00000000-0000-4000-8000-000000000004", true, true);
+  assert.equal(result.withdrawalsEnabled, true);
+  assert.ok(statements.some(sql => sql.includes("acquisition.wallet.withdrawals.enabled")));
+});
+
+test("owner can disable withdrawals without activation prerequisites", async () => {
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{
+      withdrawals_enabled: true, min_withdrawal_irr: null, max_withdrawal_irr: null,
+      daily_limit_irr: "2000000000", monthly_limit_irr: null, settlement_hold_days: null,
+    }] };
+    if (sql.includes("UPDATE acquisition_wallet_policy")) return { rows: [{
+      withdrawals_enabled: false, min_withdrawal_irr: null, max_withdrawal_irr: null,
+      daily_limit_irr: "2000000000", monthly_limit_irr: null, settlement_hold_days: null,
+    }] };
+    return { rows: [] };
+  });
+  const service = new AcquisitionWalletService(database);
+  const result = await service.setWithdrawalsEnabled("00000000-0000-4000-8000-000000000004", false, false);
+  assert.equal(result.withdrawalsEnabled, false);
+});
+
 test("withdrawal request fails when available balance is insufficient", async () => {
   let inserted = false;
   const database = fakeDatabase(async (sql) => {
