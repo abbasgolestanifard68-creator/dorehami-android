@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ConflictException, ForbiddenException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException } from "@nestjs/common";
 import { AcquisitionWalletService } from "../src/modules/acquisition-wallet/acquisition-wallet.service";
 import type { DatabaseService } from "../src/modules/database/database.service";
 
