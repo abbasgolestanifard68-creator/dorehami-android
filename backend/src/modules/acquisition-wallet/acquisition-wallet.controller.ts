@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Headers,
+  Put,
   Param,
   ParseUUIDPipe,
   Post,
@@ -48,6 +49,28 @@ class ReviewWithdrawalDto {
   reason?: string;
 }
 
+class UpdateWalletPolicyDto {
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  minimumWithdrawalIrr!: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  maximumWithdrawalIrr!: number;
+
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  monthlyLimitIrr!: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(90)
+  settlementHoldDays!: number;
+}
+
 class MarkWithdrawalPaidDto {
   @IsString()
   @MaxLength(160)
@@ -66,6 +89,22 @@ export class AcquisitionWalletController {
   @RequireCapabilities("acquisition.wallet.read_own")
   getMine(@Req() request: AuthenticatedRequest) {
     return this.wallet.getWallet(request.auth!.userId);
+  }
+
+  @Get("acquisition-wallet-policy")
+  @RequireCapabilities("finance.wallet.policy.manage")
+  getWalletPolicy() {
+    return this.wallet.getPolicy();
+  }
+
+  @Put("acquisition-wallet-policy")
+  @RequireCapabilities("finance.wallet.policy.manage")
+  updateWalletPolicy(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    body: UpdateWalletPolicyDto,
+  ) {
+    return this.wallet.updatePolicy(request.auth!.userId, body);
   }
 
   @Get("payout-destinations")
