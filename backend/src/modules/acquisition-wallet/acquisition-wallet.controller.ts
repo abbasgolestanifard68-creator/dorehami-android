@@ -124,6 +124,12 @@ export class AdminAcquisitionWithdrawalsController {
     private readonly destinations: PayoutDestinationService,
   ) {}
 
+  @Get("payout-destinations")
+  @RequireCapabilities("finance.payout.destination.verify")
+  listPendingDestinations() {
+    return this.destinations.listPendingForFinance();
+  }
+
   @Post("payout-destinations/:destinationId/verify")
   @RequireCapabilities("finance.payout.destination.verify")
   verifyDestination(
