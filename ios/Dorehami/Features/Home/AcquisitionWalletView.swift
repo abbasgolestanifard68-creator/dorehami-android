@@ -161,7 +161,7 @@ struct AcquisitionWalletView: View {
                                         Text(destination.maskedSheba).font(.caption).foregroundStyle(.secondary)
                                         Text(destination.verified ? "تأییدشده" : "در انتظار تأیید مالی")
                                             .font(.caption2)
-                                            .foregroundStyle(destination.verified ? Theme.emerald : .secondary)
+                                            .foregroundColor(destination.verified ? Theme.emerald : .secondary)
                                     }
                                     Spacer()
                                     if selectedDestinationID == destination.id {
@@ -254,7 +254,7 @@ struct AcquisitionWalletView: View {
             }
             .navigationTitle("کیف پول مدیر جذب")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         Task { await load() }
                     } label: {
