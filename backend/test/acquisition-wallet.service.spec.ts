@@ -30,6 +30,7 @@ test("wallet summary separates available, pending, reserved and paid amounts", a
       min_withdrawal_irr: null,
       max_withdrawal_irr: null,
       settlement_hold_days: null,
+      daily_limit_irr: "2000000000",
     }] };
   });
   const service = new AcquisitionWalletService(database);
@@ -45,6 +46,7 @@ test("wallet summary separates available, pending, reserved and paid amounts", a
     minimumWithdrawalIrr: null,
     maximumWithdrawalIrr: null,
     settlementHoldDays: null,
+    dailyLimitIrr: 2000000000,
   });
 });
 
@@ -70,8 +72,40 @@ test("withdrawal creation serializes on manager row and records a pending reques
   assert.equal(result.status, "submitted");
   assert.equal(result.duplicate, false);
   assert.match(statements[0], /FOR UPDATE/);
+  const usageQuery = statements.find((sql) => sql.includes("daily_used_irr"));
+  assert.ok(usageQuery?.includes("Asia/Tehran"), "daily/monthly limits must use Tehran calendar boundaries");
   assert.ok(statements.some((sql) => sql.includes("acquisition_withdrawal_events")));
   assert.ok(statements.some((sql) => sql.includes("acquisition.wallet.withdrawal.submitted")));
+});
+
+
+test("daily withdrawal cap blocks requests at the configured 200m toman ceiling", async () => {
+  let inserted = false;
+  let usageQuery = "";
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("SELECT id FROM users")) return { rows: [{ id: manager }] };
+    if (sql.includes("SELECT id, amount_irr, payout_destination_id")) return { rows: [] };
+    if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{
+      withdrawals_enabled: true,
+      min_withdrawal_irr: "10",
+      max_withdrawal_irr: "5000000000",
+      daily_limit_irr: "2000000000",
+      monthly_limit_irr: "10000000000",
+    }] };
+    if (sql.includes("daily_used_irr")) {
+      usageQuery = sql;
+      return { rows: [{ daily_used_irr: "2000000000", monthly_used_irr: "2000000000" }] };
+    }
+    if (sql.includes("INSERT INTO acquisition_withdrawals")) inserted = true;
+    return { rows: [] };
+  });
+  const service = new AcquisitionWalletService(database);
+  await assert.rejects(
+    () => service.createWithdrawal(manager, 10, destination, "D".repeat(32)),
+    (error: unknown) => error instanceof ConflictException,
+  );
+  assert.equal(inserted, false);
+  assert.match(usageQuery, /Asia\/Tehran/);
 });
 
 test("withdrawal request fails when available balance is insufficient", async () => {
