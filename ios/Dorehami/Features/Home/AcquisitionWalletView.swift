@@ -49,14 +49,14 @@ private struct WalletSummary {
     }
 }
 
-private func walletToman(_ amountIrr: Int64) -> String {
+func walletToman(_ amountIrr: Int64) -> String {
     let formatter = NumberFormatter()
     formatter.numberStyle = .decimal
     formatter.locale = Locale(identifier: "fa_IR")
     return "\(formatter.string(from: NSNumber(value: amountIrr / 10)) ?? "\(amountIrr / 10)") تومان"
 }
 
-private func walletWithdrawalStatus(_ value: String) -> String {
+func walletWithdrawalStatus(_ value: String) -> String {
     switch value {
     case "submitted": return "ثبت شد؛ در انتظار بررسی"
     case "under_review": return "در حال بررسی مالی"
