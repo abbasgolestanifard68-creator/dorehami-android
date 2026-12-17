@@ -61,7 +61,7 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
     var minimumToman by rememberSaveable { mutableStateOf("") }
     var maximumToman by rememberSaveable { mutableStateOf("") }
     var monthlyToman by rememberSaveable { mutableStateOf("") }
-    var settlementHoldDays by rememberSaveable { mutableStateOf("3") }
+    var settlementHoldDays by rememberSaveable { mutableStateOf("") }
     var dailyLimitIrr by remember { mutableStateOf<Long?>(null) }
     var policyMessage by remember { mutableStateOf<String?>(null) }
     val rejectionReasons = remember { mutableStateMapOf<String, String>() }
@@ -113,7 +113,7 @@ fun AdminAcquisitionFinanceScreen(store: SessionStore) {
                 minimumToman = if (result.json.isNull("minimumWithdrawalIrr")) "" else (result.json.optLong("minimumWithdrawalIrr") / 10).toString()
                 maximumToman = if (result.json.isNull("maximumWithdrawalIrr")) "" else (result.json.optLong("maximumWithdrawalIrr") / 10).toString()
                 monthlyToman = if (result.json.isNull("monthlyLimitIrr")) "" else (result.json.optLong("monthlyLimitIrr") / 10).toString()
-                settlementHoldDays = if (result.json.isNull("settlementHoldDays")) "3" else result.json.optInt("settlementHoldDays").toString()
+                settlementHoldDays = if (result.json.isNull("settlementHoldDays")) "" else result.json.optInt("settlementHoldDays").toString()
                 dailyLimitIrr = if (result.json.isNull("dailyLimitIrr")) null else result.json.optLong("dailyLimitIrr")
             }
             is ApiResult.Fail -> if (result.status == 403) policyCanManage = false
