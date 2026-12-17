@@ -2,20 +2,39 @@ import SwiftUI
 
 /// صفحهٔ اصلی بعد از ورود: تب گفتگوها و تب پروفایل.
 struct HomeView: View {
+    @EnvironmentObject private var session: SessionStore
     let name: String
     let repo: any ChatRepository
     let onLogout: () -> Void
+
+    @State private var walletAvailable = false
+    @State private var financeAvailable = false
 
     var body: some View {
         TabView {
             ChatListView(repo: repo)
                 .tabItem { Label("گفتگوها", systemImage: "bubble.left.and.bubble.right") }
-            AcquisitionWalletView()
-                .tabItem { Label("کیف پول", systemImage: "wallet.pass") }
-            AdminAcquisitionFinanceView()
-                .tabItem { Label("مدیریت مالی", systemImage: "chart.bar.xaxis") }
+            if walletAvailable {
+                AcquisitionWalletView()
+                    .tabItem { Label("کیف پول", systemImage: "wallet.pass") }
+            }
+            if financeAvailable {
+                AdminAcquisitionFinanceView()
+                    .tabItem { Label("مدیریت مالی", systemImage: "chart.bar.xaxis") }
+            }
             ProfileView(name: name, onLogout: onLogout)
                 .tabItem { Label("پروفایل", systemImage: "person") }
+        }
+        .task { await loadAuthorizedTabs() }
+    }
+
+    @MainActor
+    private func loadAuthorizedTabs() async {
+        if case .ok = await Api.getAuthed("/acquisition-wallet/me", store: session) {
+            walletAvailable = true
+        }
+        if case .ok = await Api.getAuthed("/admin/finance/acquisition-withdrawals/payout-destinations", store: session) {
+            financeAvailable = true
         }
     }
 }
