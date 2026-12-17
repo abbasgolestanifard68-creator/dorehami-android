@@ -158,7 +158,15 @@ enum Api {
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+            let decoded = try? JSONSerialization.jsonObject(with: data)
+            let json: [String: Any]
+            if let object = decoded as? [String: Any] {
+                json = object
+            } else if let items = decoded as? [[String: Any]] {
+                json = ["items": items]
+            } else {
+                json = [:]
+            }
             if (200...299).contains(status) { return .ok(json) }
             return .fail(
                 code: json["code"] as? String ?? "error",
@@ -171,14 +179,30 @@ enum Api {
     }
 
     /// پس از 401 فقط یک بار نشست را با قرارداد جاری /auth/session/refresh تمدید می‌کند.
-    static func postAuthed(_ path: String, body: [String: Any], store: SessionStore) async -> ApiResult {
-        let first = await post(path, body: body, token: store.accessToken)
+    static func postAuthed(_ path: String, body: [String: Any], store: SessionStore, headers: [String: String] = [:]) async -> ApiResult {
+        let first = await post(path, body: body, token: store.accessToken, headers: headers)
         guard case .fail(_, _, let status) = first, status == 401 else { return first }
         if await refresh(store) {
             guard !Task.isCancelled else {
                 return .fail(code: "cancelled", message: "درخواست لغو شد.", status: 0)
             }
-            return await post(path, body: body, token: store.accessToken)
+            return await post(path, body: body, token: store.accessToken, headers: headers)
+        }
+        return first
+    }
+
+    static func put(_ path: String, body: [String: Any], token: String? = nil) async -> ApiResult {
+        await request("PUT", path, body, token)
+    }
+
+    static func putAuthed(_ path: String, body: [String: Any], store: SessionStore) async -> ApiResult {
+        let first = await put(path, body: body, token: store.accessToken)
+        guard case .fail(_, _, let status) = first, status == 401 else { return first }
+        if await refresh(store) {
+            guard !Task.isCancelled else {
+                return .fail(code: "cancelled", message: "درخواست لغو شد.", status: 0)
+            }
+            return await put(path, body: body, token: store.accessToken)
         }
         return first
     }
