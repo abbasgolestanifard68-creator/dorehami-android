@@ -27,6 +27,10 @@ export class PayoutDestinationService {
     private readonly config: ConfigService,
   ) {}
 
+  assertEncryptionConfigured(): void {
+    this.encryptionKey();
+  }
+
   private encryptionKey(): Buffer {
     const raw = this.config.get<string>("PAYOUT_ENCRYPTION_KEY");
     if (!raw || !/^[a-fA-F0-9]{64}$/.test(raw)) {
