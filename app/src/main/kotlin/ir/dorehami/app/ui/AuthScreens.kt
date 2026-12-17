@@ -336,6 +336,7 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
     var lastName by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var instagramId by remember { mutableStateOf("") }
+    var referralCode by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
     val interestOptions = listOf(
         "sports" to "⚽ ورزش", "music" to "🎵 موسیقی", "movies" to "🎬 فیلم",
@@ -382,6 +383,13 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
         OutlinedTextField(lastName, { lastName = it }, label = { Text("نام خانوادگی") }, singleLine = true, modifier = full)
         OutlinedTextField(username, { username = it }, label = { Text("نام کاربری انگلیسی") }, singleLine = true, modifier = full)
         OutlinedTextField(instagramId, { instagramId = it }, label = { Text("آیدی اینستاگرام (اختیاری)") }, singleLine = true, modifier = full)
+        OutlinedTextField(
+            referralCode,
+            { referralCode = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' || ch == '-' }.take(32) },
+            label = { Text("کد معرف (اختیاری)") },
+            singleLine = true,
+            modifier = full,
+        )
         OutlinedTextField(
             bio, { if (it.length <= 300) bio = it },
             label = { Text("درباره من (اختیاری)") },
@@ -490,6 +498,7 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
                         .put("termsAccepted", true)
                         .put("termsVersion", "1.0")
                     if (instagramId.isNotBlank()) body.put("instagramId", instagramId.trim().removePrefix("@"))
+                    if (referralCode.isNotBlank()) body.put("referralCode", referralCode.trim())
                     when (val result = Api.post("/auth/register", body)) {
                         is ApiResult.Ok -> success = true
                         is ApiResult.Fail -> error = when (result.code) {
@@ -497,6 +506,7 @@ fun RegisterScreen(installationId: String, onBack: () -> Unit) {
                             "INSTAGRAM_ID_UNAVAILABLE" -> "این آیدی اینستاگرام قبلاً ثبت شده است."
                             "AGE_REQUIREMENT_NOT_MET" -> "برای ساخت حساب باید حداقل ۱۸ سال داشته باشی."
                             "TERMS_ACCEPTANCE_REQUIRED" -> "پذیرش قوانین نسخه جاری الزامی است."
+                            "REFERRAL_CODE_INVALID" -> "کد معرف معتبر یا فعال نیست؛ آن را بررسی کن."
                             else -> result.message
                         }
                     }
