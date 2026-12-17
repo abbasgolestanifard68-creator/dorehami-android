@@ -306,6 +306,7 @@ struct RegisterView: View {
     @State private var username = ""
     @State private var password = ""
     @State private var insta = ""
+    @State private var referralCode = ""
     @State private var bio = ""
     @State private var selectedInterests: Set<String> = []
     @State private var birth: YMD?
@@ -372,6 +373,10 @@ struct RegisterView: View {
                 PasswordRules(password: password)
                 JalaliDateField(value: $birth)
                 TextField("آیدی اینستاگرام (اختیاری)", text: $insta)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                TextField("کد معرف (اختیاری)", text: $referralCode)
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -456,6 +461,8 @@ struct RegisterView: View {
         ]
         let instagram = insta.trimmingCharacters(in: .whitespacesAndNewlines)
         if !instagram.isEmpty { payload["instagramId"] = instagram }
+        let normalizedReferralCode = referralCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !normalizedReferralCode.isEmpty { payload["referralCode"] = normalizedReferralCode }
         let trimmedBio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedBio.isEmpty { payload["bio"] = String(trimmedBio.prefix(300)) }
         payload["interests"] = interestOptions.filter { selectedInterests.contains($0.code) }.map { $0.code }
@@ -477,6 +484,8 @@ struct RegisterView: View {
                         error = "برای ساخت حساب باید حداقل ۱۸ سال داشته باشید."
                     } else if code == "TERMS_ACCEPTANCE_REQUIRED" {
                         error = "پذیرش قوانین برای ثبت‌نام الزامی است."
+                    } else if code == "REFERRAL_CODE_INVALID" {
+                        error = "کد معرف معتبر یا فعال نیست."
                     } else {
                         error = message
                     }
