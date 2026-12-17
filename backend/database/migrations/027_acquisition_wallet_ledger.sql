@@ -197,7 +197,8 @@ INSERT INTO access_capabilities(capability_key, description) VALUES
   ('acquisition.wallet.withdraw_own', 'Request and cancel own acquisition wallet withdrawals'),
   ('finance.payout.review', 'Review or reject acquisition wallet withdrawal requests'),
   ('finance.payout.execute', 'Record completed manual bank transfers for approved withdrawals'),
-  ('finance.payout.destination.verify', 'Verify acquisition manager bank payout destinations after manual checks')
+  ('finance.payout.destination.verify', 'Verify acquisition manager bank payout destinations after manual checks'),
+  ('finance.wallet.policy.manage', 'Read and update acquisition wallet withdrawal policy')
 ON CONFLICT (capability_key) DO NOTHING;
 
 INSERT INTO access_role_capabilities(role_id, capability_id)
@@ -220,7 +221,8 @@ SELECT r.id, c.id
 FROM access_roles r
 JOIN access_capabilities c ON c.capability_key IN (
   'acquisition.wallet.read_own', 'acquisition.wallet.withdraw_own',
-  'finance.payout.review', 'finance.payout.execute', 'finance.payout.destination.verify'
+  'finance.payout.review', 'finance.payout.execute', 'finance.payout.destination.verify',
+  'finance.wallet.policy.manage'
 )
 WHERE r.role_key = 'owner'
 ON CONFLICT DO NOTHING;
