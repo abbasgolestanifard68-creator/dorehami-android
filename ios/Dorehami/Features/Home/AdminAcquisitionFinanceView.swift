@@ -55,7 +55,7 @@ struct AdminAcquisitionFinanceView: View {
                             Spacer()
                             Text(withdrawalsEnabled ? "فعال" : "غیرفعال")
                                 .fontWeight(.semibold)
-                                .foregroundStyle(withdrawalsEnabled ? Theme.emerald : .secondary)
+                                .foregroundColor(withdrawalsEnabled ? Theme.emerald : .secondary)
                         }
                         if let dailyLimitIrr {
                             Text("سقف روزانه هر مدیر: \(walletToman(dailyLimitIrr))")
@@ -185,7 +185,7 @@ struct AdminAcquisitionFinanceView: View {
             }
             .navigationTitle("مرکز مالی")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button { Task { await load() } } label: {
                         Image(systemName: "arrow.clockwise")
                     }
@@ -240,7 +240,7 @@ struct AdminAcquisitionFinanceView: View {
             minimumToman = ((json["minimumWithdrawalIrr"] as? NSNumber)?.int64Value ?? 0) == 0 ? "" : String(((json["minimumWithdrawalIrr"] as? NSNumber)?.int64Value ?? 0) / 10)
             maximumToman = ((json["maximumWithdrawalIrr"] as? NSNumber)?.int64Value ?? 0) == 0 ? "" : String(((json["maximumWithdrawalIrr"] as? NSNumber)?.int64Value ?? 0) / 10)
             monthlyToman = ((json["monthlyLimitIrr"] as? NSNumber)?.int64Value ?? 0) == 0 ? "" : String(((json["monthlyLimitIrr"] as? NSNumber)?.int64Value ?? 0) / 10)
-            settlementHoldDays = json["settlementHoldDays"].map { String(describing: $0) } ?? ""
+            settlementHoldDays = (json["settlementHoldDays"] as? NSNumber).map { String($0.intValue) } ?? ""
             dailyLimitIrr = (json["dailyLimitIrr"] as? NSNumber)?.int64Value
         } else if case .fail(_, _, let status) = policyResult, status == 403 {
             policyCanManage = false
