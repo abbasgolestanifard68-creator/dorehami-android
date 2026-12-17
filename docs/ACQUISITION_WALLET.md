@@ -28,6 +28,8 @@ This backend foundation adds manager-owned referral attribution, sale commission
 
 - POST /v1/admin/acquisition-links — owner creates a unique link for an account with the acquisition-manager role.
 - GET /v1/admin/finance/acquisition-withdrawals/payout-destinations — list active, unverified destinations for finance review; only masked Sheba and manager reference are returned.
+- GET /v1/admin/finance/acquisition-wallet-policy — owner-only read of the withdrawal policy.
+- PUT /v1/admin/finance/acquisition-wallet-policy — owner-only update of minimum/maximum withdrawal, monthly limit, and settlement hold. The fixed 200,000,000 toman daily cap cannot be changed through this endpoint; saving policy never enables withdrawals.
 - POST /v1/admin/finance/acquisition-withdrawals/payout-destinations/:destinationId/verify — finance verifies a destination after manual identity/bank checks.
 - GET /v1/admin/finance/acquisition-withdrawals — review queue.
 - POST /v1/admin/finance/acquisition-withdrawals/:withdrawalId/review — approve or reject with a reason for rejection.
@@ -41,6 +43,7 @@ This backend foundation adds manager-owned referral attribution, sale commission
 - Payout destinations are encrypted with AES-256-GCM. Configure PAYOUT_ENCRYPTION_KEY as 64 hexadecimal characters and PAYOUT_ENCRYPTION_KEY_VERSION in the secret manager. Do not commit either value.
 - Separate server-side capabilities protect manager, finance-review, finance-execution, and bank-destination verification actions. The Android finance console is shown only when the authenticated account can access the finance queue; backend capability checks remain authoritative.
 - The finance console supports masked Sheba review, approve/reject with a mandatory rejection reason, and recording a completed bank transfer with its reference.
+- The owner-only policy editor can save minimum/maximum, monthly limit, and settlement hold values. It cannot change the fixed daily ceiling or enable withdrawals; a separate owner-approved activation step remains unimplemented.
 - A paid withdrawal requires a transfer reference. No bank API/provider is called.
 - Daily and monthly periods use Asia/Tehran calendar boundaries. The default per-manager daily cap is 2,000,000,000 IRR (200,000,000 toman), applied only when the policy field is null so a later owner-configured value is preserved.
 
@@ -52,7 +55,7 @@ acquisition_wallet_policy starts with withdrawals_enabled = false. The migration
 
 1. Integrate referral-code capture into registration/deep-link onboarding so attribution is set at the intended first-touch moment.
 2. Add verified refund/chargeback processing and append proportional negative commission entries.
-3. Add owner-only policy administration with audit, then owner approval of payout limits, hold period, and Sheba verification procedure.
+3. Add the separate owner-confirmed withdrawal activation endpoint and complete owner approval of payout limits, hold period, encryption-key handling, and Sheba verification procedure.
 4. Complete iOS wallet and finance screens; Android manager wallet and finance approval console are implemented in this branch.
 5. Connect referral code capture to registration/deep-link onboarding and add verified refund/chargeback reconciliation.
 6. Run the latest migration replay, backend tests, Android build, authorization-negative tests, and staging-only end-to-end reconciliation.
