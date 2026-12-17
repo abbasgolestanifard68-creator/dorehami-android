@@ -22,6 +22,10 @@ targets:
       properties:
         CFBundleDisplayName: دورهمی
         NSFaceIDUsageDescription: برای ورود امن به دورهمی از Face ID استفاده می‌شود.
+        CFBundleURLTypes:
+          - CFBundleURLName: ir.dorehami.app.referral
+            CFBundleURLSchemes:
+              - dorehami
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
