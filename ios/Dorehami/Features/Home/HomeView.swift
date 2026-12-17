@@ -12,6 +12,8 @@ struct HomeView: View {
                 .tabItem { Label("گفتگوها", systemImage: "bubble.left.and.bubble.right") }
             AcquisitionWalletView()
                 .tabItem { Label("کیف پول", systemImage: "wallet.pass") }
+            AdminAcquisitionFinanceView()
+                .tabItem { Label("مدیریت مالی", systemImage: "chart.bar.xaxis") }
             ProfileView(name: name, onLogout: onLogout)
                 .tabItem { Label("پروفایل", systemImage: "person") }
         }
