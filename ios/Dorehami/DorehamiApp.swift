@@ -26,6 +26,7 @@ struct RootView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var chat: ChatEnvironment
     @State private var showRegister = false
+    @State private var incomingReferralCode: String?
     @State private var demo = false
     @State private var registrationNotice: String?
     @State private var logoutError: String?
@@ -58,7 +59,8 @@ struct RootView: View {
                 )
             } else if showRegister {
                 RegisterView(
-                    onBack: { showRegister = false },
+                    initialReferralCode: incomingReferralCode,
+                    onBack: { showRegister = false; incomingReferralCode = nil },
                     onRegistered: {
                         registrationNotice = "حساب ساخته شد؛ اکنون با نام کاربری و رمز عبور وارد شوید."
                         showRegister = false
@@ -73,6 +75,14 @@ struct RootView: View {
             }
         }
         .background(Theme.background.ignoresSafeArea())
+        .onOpenURL { url in
+            guard url.scheme == "dorehami", url.host == "ref",
+                  let code = url.pathComponents.last,
+                  code.range(of: "^[A-Za-z0-9_-]{6,32}$", options: .regularExpression) != nil,
+                  !session.isLoggedIn else { return }
+            incomingReferralCode = code
+            showRegister = true
+        }
         .alert("خروج انجام نشد", isPresented: $showLogoutError) {
             Button("متوجه شدم", role: .cancel) { }
         } message: {
