@@ -121,10 +121,14 @@ export class AcquisitionWalletService {
 
       const periodUsage = await client.query(
         `SELECT
-           COALESCE(SUM(amount_irr) FILTER (WHERE created_at >= date_trunc('day', now())
-             AND status IN ('submitted', 'under_review', 'approved', 'processing', 'paid')), 0)::text AS daily_used_irr,
-           COALESCE(SUM(amount_irr) FILTER (WHERE created_at >= date_trunc('month', now())
-             AND status IN ('submitted', 'under_review', 'approved', 'processing', 'paid')), 0)::text AS monthly_used_irr
+           COALESCE(SUM(amount_irr) FILTER (
+             WHERE created_at >= (date_trunc('day', now() AT TIME ZONE 'Asia/Tehran') AT TIME ZONE 'Asia/Tehran')
+               AND status IN ('submitted', 'under_review', 'approved', 'processing', 'paid')
+           ), 0)::text AS daily_used_irr,
+           COALESCE(SUM(amount_irr) FILTER (
+             WHERE created_at >= (date_trunc('month', now() AT TIME ZONE 'Asia/Tehran') AT TIME ZONE 'Asia/Tehran')
+               AND status IN ('submitted', 'under_review', 'approved', 'processing', 'paid')
+           ), 0)::text AS monthly_used_irr
          FROM acquisition_withdrawals
          WHERE manager_user_id = $1`,
         [managerUserId],
