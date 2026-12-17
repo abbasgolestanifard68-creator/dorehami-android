@@ -64,6 +64,7 @@ struct RootView: View {
                     onRegistered: {
                         registrationNotice = "حساب ساخته شد؛ اکنون با نام کاربری و رمز عبور وارد شوید."
                         showRegister = false
+                        incomingReferralCode = nil
                     }
                 )
             } else {
