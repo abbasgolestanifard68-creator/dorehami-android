@@ -154,6 +154,12 @@ INSERT INTO acquisition_wallet_policy(id, withdrawals_enabled)
 VALUES (1, false)
 ON CONFLICT (id) DO NOTHING;
 
+-- Default owner-approved ceiling: 200,000,000 toman = 2,000,000,000 IRR.
+-- Preserve any non-null value already configured by the owner.
+UPDATE acquisition_wallet_policy
+SET daily_limit_irr = 2000000000
+WHERE id = 1 AND daily_limit_irr IS NULL;
+
 CREATE TABLE IF NOT EXISTS acquisition_withdrawal_events (
   id bigserial PRIMARY KEY,
   withdrawal_id uuid NOT NULL REFERENCES acquisition_withdrawals(id) ON DELETE RESTRICT,
