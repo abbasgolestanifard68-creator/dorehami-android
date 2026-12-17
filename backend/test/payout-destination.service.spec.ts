@@ -56,3 +56,23 @@ test("payout destination stores encrypted bytes and returns only a masked Sheba"
   assert.equal(JSON.stringify(result).includes(validSheba), false);
   assert.equal(result.is_verified, false);
 });
+
+test("finance queue lists only active unverified payout destinations with masked Sheba", async () => {
+  let query = "";
+  const database = {
+    transaction: async <T>(work: (client: unknown) => Promise<T>) =>
+      work({
+        query: async (sql: string) => {
+          query = sql;
+          return { rows: [{ id: "00000000-0000-4000-8000-000000000002", manager_user_id: manager, masked_sheba: "IR••••0001", holder_name: "Test Holder" }] };
+        },
+      }),
+  } as unknown as DatabaseService;
+  const service = new PayoutDestinationService(database, config());
+  const rows = await service.listPendingForFinance();
+  assert.equal(rows.length, 1);
+  assert.match(query, /is_verified = false/);
+  assert.match(query, /disabled_at IS NULL/);
+  assert.equal(JSON.stringify(rows).includes(validSheba), false);
+});
+
