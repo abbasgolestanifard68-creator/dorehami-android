@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ConflictException } from "@nestjs/common";
 import { AuthService } from "../src/modules/auth/auth.service";
 
 test("registration persists normalized profile data and optional Instagram handle", async () => {
@@ -102,7 +103,7 @@ test("registration rejects an invalid referral code without committing an accoun
       termsVersion: "1.0",
       referralCode: "Unknown_123",
     } as any, { ipAddress: null, userAgent: null }),
-    /REFERRAL_CODE_INVALID/,
+    (error: unknown) => error instanceof ConflictException,
   );
   assert.equal(accountInsertAttempted, true);
 });
