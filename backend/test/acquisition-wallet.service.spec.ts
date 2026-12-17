@@ -140,6 +140,23 @@ test("a manager cannot approve their own withdrawal", async () => {
   );
 });
 
+
+test("withdrawal approval is blocked until the exact payout destination is verified", async () => {
+  const reviewer = "00000000-0000-4000-8000-000000000004";
+  const database = fakeDatabase(async (sql) => {
+    if (sql.includes("SELECT id, manager_user_id, payout_destination_id")) {
+      return { rows: [{ id: withdrawal, manager_user_id: manager, payout_destination_id: destination, status: "submitted" }] };
+    }
+    if (sql.includes("SELECT id FROM acquisition_payout_destinations")) return { rows: [] };
+    throw new Error("Unexpected query while verifying payout destination.");
+  });
+  const service = new AcquisitionWalletService(database);
+  await assert.rejects(
+    () => service.reviewWithdrawal(reviewer, withdrawal, "approved"),
+    (error: unknown) => error instanceof ConflictException,
+  );
+});
+
 test("the reviewer cannot also mark the withdrawal paid", async () => {
   const reviewer = "00000000-0000-4000-8000-000000000004";
   const database = fakeDatabase(async () => ({
