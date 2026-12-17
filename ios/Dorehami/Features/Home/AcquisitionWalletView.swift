@@ -312,7 +312,8 @@ struct AcquisitionWalletView: View {
                         isDefault: item["is_default"] as? Bool ?? false
                     )
                 }
-                if selectedDestinationID == nil {
+                if selectedDestinationID == nil ||
+                    !destinations.contains(where: { $0.id == selectedDestinationID && $0.verified }) {
                     selectedDestinationID = destinations.first(where: { $0.verified && $0.isDefault })?.id
                         ?? destinations.first(where: { $0.verified })?.id
                 }
