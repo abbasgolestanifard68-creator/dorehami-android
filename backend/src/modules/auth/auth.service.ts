@@ -327,4 +327,10 @@ export class AuthService {
   async logout(userId: string, sessionId: string) {
     return this.sessions.logout(userId, sessionId);
   }
+
+  async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    return this.passwordLockout.changePassword(userId, currentPassword, newPassword);
+  }
+
+
 }
