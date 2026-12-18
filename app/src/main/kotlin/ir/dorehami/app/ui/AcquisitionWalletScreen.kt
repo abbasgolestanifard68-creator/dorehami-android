@@ -70,6 +70,7 @@ fun AcquisitionWalletScreen(store: SessionStore) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var availableIrr by remember { mutableLongStateOf(0L) }
+    var recoveryDueIrr by remember { mutableLongStateOf(0L) }
     var pendingIrr by remember { mutableLongStateOf(0L) }
     var reservedIrr by remember { mutableLongStateOf(0L) }
     var paidIrr by remember { mutableLongStateOf(0L) }
@@ -105,6 +106,7 @@ fun AcquisitionWalletScreen(store: SessionStore) {
             is ApiResult.Ok -> {
                 val json = response.json
                 availableIrr = json.optLong("availableIrr")
+                recoveryDueIrr = json.optLong("recoveryDueIrr").coerceAtLeast(0L)
                 pendingIrr = json.optLong("pendingIrr")
                 reservedIrr = json.optLong("reservedIrr")
                 paidIrr = json.optLong("paidIrr")
@@ -194,6 +196,19 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                     Spacer(Modifier.height(5.dp))
                     Text(walletToman(availableIrr), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                     Text("مبالغ به تومان نمایش داده شده‌اند؛ محاسبات مالی سرور بر پایه ریال است.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+            if (recoveryDueIrr > 0L) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("مانده قابل بازیافت از کمیسیون‌های برگشتی", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text(walletToman(recoveryDueIrr), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                        Text("تا تسویه این مانده، امکان ثبت برداشت جدید وجود ندارد.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
