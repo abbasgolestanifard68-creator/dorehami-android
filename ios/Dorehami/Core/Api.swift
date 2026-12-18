@@ -10,30 +10,38 @@ actor RefreshGate {
 
     private struct Waiter {
         let id: UUID
-        let continuation: CheckedContinuation<Bool, Never>
+        let refreshToken: String
+        let continuation: CheckedContinuation<Bool?, Never>
     }
 
     private var refreshing = false
+    private var activeRefreshToken: String?
     private var waiters: [Waiter] = []
 
     // Observable within the module so concurrency behavior can be tested deterministically.
     var pendingWaiterCount: Int { waiters.count }
 
-    func joinOrLead() async -> Bool? {
+    /// Requests for the same refresh token share one result. A different token waits
+    /// for the current flight, then receives nil and must perform its own token check.
+    func joinOrLead(for refreshToken: String) async -> Bool? {
         guard !Task.isCancelled else { return false }
         if !refreshing {
             refreshing = true
+            activeRefreshToken = refreshToken
             return nil
         }
 
         let waiterID = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                // Cancellation may race with continuation registration.
                 if Task.isCancelled {
                     continuation.resume(returning: false)
                 } else {
-                    waiters.append(Waiter(id: waiterID, continuation: continuation))
+                    waiters.append(Waiter(
+                        id: waiterID,
+                        refreshToken: refreshToken,
+                        continuation: continuation
+                    ))
                 }
             }
         } onCancel: {
@@ -48,13 +56,18 @@ actor RefreshGate {
     }
 
     func finish(_ result: Bool) {
+        let completedToken = activeRefreshToken
         refreshing = false
+        activeRefreshToken = nil
         let pending = waiters
         waiters.removeAll()
-        pending.forEach { $0.continuation.resume(returning: result) }
+        pending.forEach { waiter in
+            waiter.continuation.resume(
+                returning: waiter.refreshToken == completedToken ? result : nil
+            )
+        }
     }
 }
-
 
 /// Serializes refresh and logout so both cannot consume/revoke the same refresh token concurrently.
 actor SessionOperationGate {
@@ -278,7 +291,10 @@ enum Api {
     }
 
     private static func refresh(_ store: SessionStore) async -> Bool {
-        if let sharedResult = await RefreshGate.shared.joinOrLead() {
+        guard let expectedRefreshToken = store.refreshToken, !expectedRefreshToken.isEmpty else {
+            return false
+        }
+        if let sharedResult = await RefreshGate.shared.joinOrLead(for: expectedRefreshToken) {
             return Task.isCancelled ? false : sharedResult
         }
         guard await SessionOperationGate.shared.acquire() else {
@@ -290,19 +306,30 @@ enum Api {
             await RefreshGate.shared.finish(false)
             return false
         }
-        let result = await performRefresh(store)
+        let result = await performRefresh(store, expectedRefreshToken: expectedRefreshToken)
         await SessionOperationGate.shared.release()
         await RefreshGate.shared.finish(result)
         return result
     }
 
-    private static func performRefresh(_ store: SessionStore) async -> Bool {
+    private static func performRefresh(
+        _ store: SessionStore,
+        expectedRefreshToken: String
+    ) async -> Bool {
         guard !Task.isCancelled else { return false }
         guard store.isLoggedIn, let refreshToken = store.refreshToken, !refreshToken.isEmpty else {
             if store.isLoggedIn {
                 await MainActor.run { store.clear() }
             }
             return false
+        }
+        // A different login may have replaced this session while this request waited
+        // behind another refresh flight. Retry the caller with the current session instead.
+        guard RefreshTokenRotationPolicy.canApply(
+            expectedRefreshToken: expectedRefreshToken,
+            currentRefreshToken: refreshToken
+        ) else {
+            return store.isLoggedIn
         }
         // Persist request identity before network I/O. If the server commits but
         // the response is lost, the next attempt must reuse this exact key.
