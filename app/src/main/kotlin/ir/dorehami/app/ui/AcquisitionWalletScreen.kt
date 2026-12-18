@@ -293,13 +293,13 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                 onClick = {
                     val toman = amountToman.toLongOrNull() ?: 0L
                     val amountIrr = toman * 10L
-                    val destinationId = selectedDestinationId
+                    val destinationId = selectedDestinationId ?: return@Button
                     scope.launch {
                         busy = true
                         val pending = pendingWithdrawal ?: PendingWalletWithdrawalRequest(
                             idempotencyKey = UUID.randomUUID().toString().replace("-", ""),
                             amountIrr = amountIrr,
-                            destinationId = destinationId ?: return@launch,
+                            destinationId = destinationId,
                         ).also {
                             if (!store.savePendingWalletWithdrawal(it, accountUsername)) {
                                 error = "ذخیره امن درخواست ناموفق بود؛ دوباره تلاش کنید."
