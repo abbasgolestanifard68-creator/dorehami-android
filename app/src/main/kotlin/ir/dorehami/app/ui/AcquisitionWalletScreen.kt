@@ -83,19 +83,18 @@ fun AcquisitionWalletScreen(store: SessionStore) {
     val clipboard = LocalClipboardManager.current
     var sheba by rememberSaveable { mutableStateOf("") }
     var holderName by rememberSaveable { mutableStateOf("") }
-    var amountToman by rememberSaveable { mutableStateOf("") }
     val accountUsername = store.accountUsername.orEmpty()
     val restoredPendingWithdrawal = remember(store) {
         store.loadPendingWalletWithdrawal(accountUsername)
+    }
+    var amountToman by rememberSaveable {
+        mutableStateOf(restoredPendingWithdrawal?.let { (it.amountIrr / 10L).toString() } ?: "")
     }
     var selectedDestinationId by rememberSaveable {
         mutableStateOf<String?>(restoredPendingWithdrawal?.destinationId)
     }
     var pendingWithdrawal by remember(store) {
         mutableStateOf(restoredPendingWithdrawal)
-    }
-    if (restoredPendingWithdrawal != null && amountToman.isEmpty()) {
-        amountToman = (restoredPendingWithdrawal.amountIrr / 10L).toString()
     }
 
     suspend fun refresh() {
