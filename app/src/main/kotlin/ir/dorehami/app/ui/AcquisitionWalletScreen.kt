@@ -316,9 +316,13 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                         )
                         if (result is ApiResult.Fail) {
                             error = result.message
-                            if (result.status in 400..499) {\n                                store.clearPendingWalletWithdrawal(accountUsername)\n                                pendingWithdrawal = null\n                            }
+                            if (result.status in 400..499) {
+                                store.clearPendingWalletWithdrawal(accountUsername)
+                                pendingWithdrawal = null
+                            }
                         } else {
-                            store.clearPendingWalletWithdrawal(accountUsername)\n                            pendingWithdrawal = null
+                            store.clearPendingWalletWithdrawal(accountUsername)
+                            pendingWithdrawal = null
                             amountToman = ""
                             refresh()
                         }
