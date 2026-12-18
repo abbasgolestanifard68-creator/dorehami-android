@@ -282,3 +282,22 @@ test("idempotent replay returns the original withdrawal only when parameters mat
   const result = await service.createWithdrawal(manager, 250000, destination, "C".repeat(32));
   assert.deepEqual(result, { id: withdrawal, status: "submitted", duplicate: true });
 });
+
+
+test("duplicate bank transfer reference is reported as a finance conflict", async () => {
+  const database = {
+    transaction: async () => {
+      const error = new Error("duplicate key") as Error & { code: string; constraint: string };
+      error.code = "23505";
+      error.constraint = "uq_acquisition_withdrawal_bank_transfer_reference";
+      throw error;
+    },
+  } as unknown as DatabaseService;
+  const service = new AcquisitionWalletService(database);
+
+  await assert.rejects(
+    () => service.markWithdrawalPaid(reviewer, withdrawal, "BANK-TRANSFER-123"),
+    (error: unknown) => error instanceof ConflictException &&
+      (error as ConflictException & { response?: { code?: string } }).response?.code === "BANK_TRANSFER_REFERENCE_ALREADY_USED",
+  );
+});
