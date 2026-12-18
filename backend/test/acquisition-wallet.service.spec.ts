@@ -145,7 +145,7 @@ test("daily withdrawal cap includes pending and paid requests and blocks amounts
       monthly_limit_irr: "10000000000",
     }] };
     if (sql.includes("daily_used_irr")) {
-      assert.match(sql, /Asia\\/Tehran/);
+      assert.match(sql, /Asia\/Tehran/);
       return { rows: [{ daily_used_irr: "2000000000", monthly_used_irr: "2000000000" }] };
     }
     if (sql.includes("INSERT INTO acquisition_withdrawals")) inserted = true;
