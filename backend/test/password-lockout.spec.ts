@@ -116,6 +116,10 @@ test("password change revokes every session, refresh token, device credential an
       [sessionId, id, installationId, refreshHash, accessHash],
     );
     await pool!.query(
+      "INSERT INTO user_locations (user_id, location, accuracy_m, observed_at, expires_at) VALUES ($1, ST_SetSRID(ST_MakePoint(51.3890, 35.6892), 4326)::geography, 10, now(), now() + interval '2 minutes')",
+      [id],
+    );
+    await pool!.query(
       "INSERT INTO refresh_tokens (session_id, family_id, token_hash, expires_at) VALUES ($1, $2, $3, now() + interval '30 days')",
       [sessionId, familyId, refreshHash],
     );
@@ -148,6 +152,9 @@ test("password change revokes every session, refresh token, device credential an
 
     const challenge = await pool!.query("SELECT consumed_at FROM auth_device_challenges WHERE id = $1", [challengeId]);
     assert.ok(challenge.rows[0].consumed_at);
+
+    const presence = await pool!.query("SELECT user_id FROM user_locations WHERE user_id = $1", [id]);
+    assert.equal(presence.rowCount, 0);
 
     const audit = await pool!.query(
       "SELECT count(*)::int AS count FROM audit_logs WHERE actor_user_id = $1 AND action = 'auth.password.changed'",
