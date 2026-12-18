@@ -57,7 +57,7 @@ test("payout destination stores encrypted bytes and serializes default selection
   assert.equal(encryptedPayloadObserved, true);
   assert.equal(JSON.stringify(result).includes(validSheba), false);
   assert.equal(result.is_verified, false);
-  assert.match(statements[0], /SELECT id FROM users WHERE id = \\$1 FOR UPDATE/);
+  assert.match(statements[0], /SELECT id FROM users WHERE id = \$1 FOR UPDATE/);
   assert.ok(statements.findIndex(sql => sql.includes("SELECT id FROM users")) <
     statements.findIndex(sql => sql.includes("UPDATE acquisition_payout_destinations SET is_default = false")));
 });
