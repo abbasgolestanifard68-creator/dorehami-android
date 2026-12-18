@@ -1,4 +1,3 @@
-import Foundation
 import XCTest
 @testable import Dorehami
 
@@ -8,52 +7,49 @@ final class WalletIdempotencyKeyStoreTests: XCTestCase {
     }
 
     func testPersistsExactRequestAcrossStoreInstancesAndClearsAfterSuccess() {
-        let suiteName = "WalletIdempotencyKeyStoreTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let username = "wallet_store_\(UUID().uuidString)"
+        defer { WalletIdempotencyKeyStore.save(nil, username: username) }
 
         let request = pending("A1B2C3D4E5F6G7H8I9J0")
-        WalletIdempotencyKeyStore.save(request, username: "manager_one", defaults: defaults)
-        XCTAssertEqual(WalletIdempotencyKeyStore.load(username: "manager_one", defaults: defaults), request)
+        XCTAssertTrue(WalletIdempotencyKeyStore.save(request, username: username))
+        XCTAssertEqual(WalletIdempotencyKeyStore.load(username: username), request)
 
-        WalletIdempotencyKeyStore.save(nil, username: "manager_one", defaults: defaults)
-        XCTAssertNil(WalletIdempotencyKeyStore.load(username: "manager_one", defaults: defaults))
+        XCTAssertTrue(WalletIdempotencyKeyStore.save(nil, username: username))
+        XCTAssertNil(WalletIdempotencyKeyStore.load(username: username))
     }
 
     func testPendingRequestsAreIsolatedBetweenAccounts() {
-        let suiteName = "WalletIdempotencyKeyStoreIsolationTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let firstUser = "wallet_first_\(UUID().uuidString)"
+        let secondUser = "wallet_second_\(UUID().uuidString)"
+        defer {
+            WalletIdempotencyKeyStore.save(nil, username: firstUser)
+            WalletIdempotencyKeyStore.save(nil, username: secondUser)
+        }
 
         let first = pending("A1B2C3D4E5F6G7H8I9J0")
-        let second = pending("B1B2C3D4E5F6G7H8I9J0", amount: 2400000)
-        WalletIdempotencyKeyStore.save(first, username: "manager_one", defaults: defaults)
-        WalletIdempotencyKeyStore.save(second, username: "manager_two", defaults: defaults)
+        let second = pending("B1C2D3E4F5G6H7I9J0K1", amount: 2400000)
+        XCTAssertTrue(WalletIdempotencyKeyStore.save(first, username: firstUser))
+        XCTAssertTrue(WalletIdempotencyKeyStore.save(second, username: secondUser))
 
-        XCTAssertEqual(WalletIdempotencyKeyStore.load(username: "manager_one", defaults: defaults), first)
-        XCTAssertEqual(WalletIdempotencyKeyStore.load(username: "manager_two", defaults: defaults), second)
+        XCTAssertEqual(WalletIdempotencyKeyStore.load(username: firstUser), first)
+        XCTAssertEqual(WalletIdempotencyKeyStore.load(username: secondUser), second)
     }
 
     func testEmptyUsernameDoesNotReadOrWriteSharedKey() {
-        let suiteName = "WalletIdempotencyKeyStoreEmptyAccountTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        WalletIdempotencyKeyStore.save(pending("A1B2C3D4E5F6G7H8I9J0"), username: "", defaults: defaults)
-        XCTAssertNil(WalletIdempotencyKeyStore.load(username: "", defaults: defaults))
-        XCTAssertNil(defaults.data(forKey: "ir.dorehami.wallet.pending-withdrawal."))
+        XCTAssertFalse(WalletIdempotencyKeyStore.save(pending("A1B2C3D4E5F6G7H8I9J0"), username: ""))
+        XCTAssertNil(WalletIdempotencyKeyStore.load(username: ""))
     }
 
     func testInvalidStoredPayloadIsIgnored() throws {
-        let suiteName = "WalletIdempotencyKeyStoreInvalidPayloadTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let key = "ir.dorehami.wallet.pending-withdrawal.manager_one"
-        defaults.set(try JSONSerialization.data(withJSONObject: [
-            "idempotencyKey": "bad",
-            "amountIrr": 0,
-            "destinationID": ""
-        ]), forKey: key)
-        XCTAssertNil(WalletIdempotencyKeyStore.load(username: "manager_one", defaults: defaults))
+        let username = "wallet_invalid_\(UUID().uuidString)"
+        defer { WalletIdempotencyKeyStore.save(nil, username: username) }
+        let key = "wallet.pending-withdrawal.\(username.lowercased())"
+        let invalid = try JSONEncoder().encode(PendingWalletWithdrawal(
+            idempotencyKey: "bad",
+            amountIrr: 0,
+            destinationID: ""
+        ))
+        XCTAssertTrue(Keychain.set(String(data: invalid, encoding: .utf8)!, for: key))
+        XCTAssertNil(WalletIdempotencyKeyStore.load(username: username))
     }
 }
