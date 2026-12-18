@@ -28,12 +28,14 @@ test("invalid Iranian Sheba is rejected before any database write", async () => 
   assert.equal(queried, false);
 });
 
-test("payout destination stores encrypted bytes and returns only a masked Sheba", async () => {
+test("payout destination stores encrypted bytes and serializes default selection per manager", async () => {
   let encryptedPayloadObserved = false;
+  const statements: string[] = [];
   const database = {
     transaction: async <T>(work: (client: unknown) => Promise<T>) =>
       work({
         query: async (sql: string, values?: unknown[]) => {
+          statements.push(sql);
           if (sql.includes("INSERT INTO acquisition_payout_destinations")) {
             const payload = values?.[1];
             encryptedPayloadObserved = Buffer.isBuffer(payload) && payload.toString("utf8") !== validSheba;
@@ -55,6 +57,9 @@ test("payout destination stores encrypted bytes and returns only a masked Sheba"
   assert.equal(encryptedPayloadObserved, true);
   assert.equal(JSON.stringify(result).includes(validSheba), false);
   assert.equal(result.is_verified, false);
+  assert.match(statements[0], /SELECT id FROM users WHERE id = \\$1 FOR UPDATE/);
+  assert.ok(statements.findIndex(sql => sql.includes("SELECT id FROM users")) <
+    statements.findIndex(sql => sql.includes("UPDATE acquisition_payout_destinations SET is_default = false")));
 });
 
 test("finance queue lists only active unverified payout destinations with masked Sheba", async () => {
