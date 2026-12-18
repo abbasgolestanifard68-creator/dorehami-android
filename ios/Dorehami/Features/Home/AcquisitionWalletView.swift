@@ -395,7 +395,7 @@ struct AcquisitionWalletView: View {
                     Task { await load() }
                 case .fail(_, let message, let status):
                     error = message
-                    if (400...499).contains(status) { pendingIdempotencyKey = nil }
+                    if (400...499).contains(status) { pendingWithdrawal = nil }
                 }
                 busy = false
             }
