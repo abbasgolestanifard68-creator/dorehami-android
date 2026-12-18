@@ -597,7 +597,8 @@ export class SubscriptionService {
       throw new BadRequestException({ code: "INVALID_REFUND_RECONCILIATION", message: "Refund provider, reference, reason and positive integer amount are required." });
     }
 
-    return this.database.transaction(async (client) => {
+    try {
+      return await this.database.transaction(async (client) => {
       const orderResult = await client.query<{
         id: string; status: string; amount_irr_snapshot: string; currency_snapshot: string;
         payment_provider: string | null; user_id: string;
@@ -723,6 +724,22 @@ export class SubscriptionService {
         })],
       );
       return { orderId: order.id, refundRecordId: insertedRefund.rows[0]?.id, commissionReversed: reversalEntryId !== null, status: "refunded", duplicate: false };
-    });
+      });
+    } catch (error) {
+      const databaseError = error as { code?: string; constraint?: string };
+      if (databaseError.code === "23505" && databaseError.constraint === "uq_refund_records_provider_reference") {
+        throw new ConflictException({
+          code: "REFUND_REFERENCE_REUSED",
+          message: "This provider refund reference has already been recorded.",
+        });
+      }
+      if (databaseError.code === "23505" && databaseError.constraint === "uq_refund_records_one_active_per_order") {
+        throw new ConflictException({
+          code: "ORDER_REFUND_ALREADY_RECORDED",
+          message: "A refund record already exists for this order.",
+        });
+      }
+      throw error;
+    }
   }
 }
