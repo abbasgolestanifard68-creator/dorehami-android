@@ -435,7 +435,8 @@ export class AcquisitionWalletService {
     if (!reference || reference.length > 160) {
       throw new BadRequestException({ code: "TRANSFER_REFERENCE_REQUIRED", message: "A valid bank transfer reference is required." });
     }
-    return this.database.transaction(async (client) => {
+    try {
+      return await this.database.transaction(async (client) => {
       const result = await client.query(
         "SELECT id, manager_user_id, status, reviewed_by_user_id FROM acquisition_withdrawals WHERE id = $1 FOR UPDATE",
         [withdrawalId],
@@ -467,6 +468,13 @@ export class AcquisitionWalletService {
         [actorUserId, withdrawalId, JSON.stringify({ transferReference: reference })],
       );
       return { id: withdrawalId, status: "paid", bankTransferReference: reference };
-    });
+      });
+    } catch (error) {
+      const databaseError = error as { code?: string; constraint?: string };
+      if (databaseError.code === "23505" && databaseError.constraint === "uq_acquisition_withdrawal_bank_transfer_reference") {
+        throw new ConflictException({ code: "BANK_TRANSFER_REFERENCE_ALREADY_USED", message: "This bank transfer reference has already been recorded for another withdrawal." });
+      }
+      throw error;
+    }
   }
 }
