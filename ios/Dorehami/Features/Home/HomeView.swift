@@ -93,8 +93,10 @@ struct ProfileView: View {
             await MainActor.run {
                 switch result {
                 case .ok(let json) where (json["status"] as? String) == "credential_revoked":
-                    manager.deleteKey()
-                    biometricMessage = "ورود زیستی این دستگاه غیرفعال شد."
+                    let localKeyDeleted = manager.deleteKey()
+                    biometricMessage = localKeyDeleted
+                        ? "ورود زیستی این دستگاه غیرفعال شد."
+                        : "ورود زیستی در سرور غیرفعال شد، اما پاک‌سازی کلید محلی تأیید نشد. ورود زیستی دیگر در سرور پذیرفته نمی‌شود؛ برای ورود از رمز عبور استفاده کنید."
                 case .ok:
                     biometricMessage = "پاسخ سرور برای غیرفعال‌سازی معتبر نبود."
                 case .fail(_, let message, _):
