@@ -37,6 +37,7 @@ test("wallet summary separates available, pending, reserved and paid amounts", a
   assert.deepEqual(await service.getWallet(manager), {
     currency: "IRR",
     availableIrr: 600000,
+    recoveryDueIrr: 0,
     pendingIrr: 100000,
     reservedIrr: 200000,
     paidIrr: 100000,
@@ -48,6 +49,29 @@ test("wallet summary separates available, pending, reserved and paid amounts", a
     settlementHoldDays: null,
     dailyLimitIrr: 2000000000,
   });
+});
+
+test("wallet summary exposes commission recovery debt after a refund follows an earlier payout", async () => {
+  const database = fakeDatabase(async (sql) => {
+    assert.match(sql, /available_at/);
+    return { rows: [{
+      available_ledger_irr: "-500",
+      pending_ledger_irr: "0",
+      gross_commission_irr: "500000",
+      withholding_irr: "50000",
+      reserved_irr: "100",
+      paid_irr: "200",
+      withdrawals_enabled: false,
+      min_withdrawal_irr: null,
+      max_withdrawal_irr: null,
+      settlement_hold_days: null,
+      daily_limit_irr: "2000000000",
+    }] };
+  });
+  const service = new AcquisitionWalletService(database);
+  const wallet = await service.getWallet(manager);
+  assert.equal(wallet.availableIrr, 0);
+  assert.equal(wallet.recoveryDueIrr, 800);
 });
 
 test("withdrawal creation serializes on manager row and records a pending request atomically", async () => {
