@@ -32,7 +32,7 @@ actor RefreshGate {
         }
 
         let waiterID = UUID()
-        return await withTaskCancellationHandler {
+        let result = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 if Task.isCancelled {
                     continuation.resume(returning: false)
@@ -47,6 +47,12 @@ actor RefreshGate {
         } onCancel: {
             Task { await self.cancelWaiter(waiterID) }
         }
+        // A different-token waiter must re-check actor state atomically rather than
+        // returning leadership directly; another caller may have started a new flight.
+        if result == nil, !Task.isCancelled {
+            return await joinOrLead(for: refreshToken)
+        }
+        return result
     }
 
     private func cancelWaiter(_ id: UUID) {
