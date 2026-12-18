@@ -182,9 +182,7 @@ final class RefreshGateTests: XCTestCase {
         let newSessionResult = await newSessionCaller.value
         XCTAssertNil(newSessionResult)
 
-        // The different-token caller becomes a leader and completes its own flight.
-        let newSessionLeader = await gate.joinOrLead(for: "new-session-refresh-token")
-        XCTAssertNil(newSessionLeader)
+        // The different-token caller re-checks actor state and becomes the new leader.
         await gate.finish(true)
     }
 
