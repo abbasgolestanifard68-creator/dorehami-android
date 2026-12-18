@@ -99,3 +99,78 @@ test("an expired lock starts a fresh failure sequence", { skip: !lockout }, asyn
     assert.deepEqual(result, { status: "invalid_credentials", attemptsRemaining: 2 });
   });
 });
+
+test("password change revokes every session, refresh token, device credential and pending device challenge atomically", { skip: !lockout }, async () => {
+  await withUser(async (id) => {
+    const sessionId = randomUUID();
+    const credentialId = randomUUID();
+    const challengeId = randomUUID();
+    const familyId = randomUUID();
+    const refreshHash = randomUUID().replace(/-/g, "").padEnd(64, "a").slice(0, 64);
+    const accessHash = randomUUID().replace(/-/g, "").padEnd(64, "b").slice(0, 64);
+    const challengeHash = randomUUID().replace(/-/g, "").padEnd(64, "c").slice(0, 64);
+    const installationId = "password-change-test-device";
+
+    await pool!.query(
+      "INSERT INTO sessions (id, user_id, installation_id, refresh_token_hash, access_token_hash, access_expires_at, expires_at, auth_method) VALUES ($1, $2, $3, $4, $5, now() + interval '15 minutes', now() + interval '30 days', 'password')",
+      [sessionId, id, installationId, refreshHash, accessHash],
+    );
+    await pool!.query(
+      "INSERT INTO refresh_tokens (session_id, family_id, token_hash, expires_at) VALUES ($1, $2, $3, now() + interval '30 days')",
+      [sessionId, familyId, refreshHash],
+    );
+    await pool!.query(
+      "INSERT INTO user_device_credentials (id, user_id, installation_id, public_key_pem, algorithm) VALUES ($1, $2, $3, 'test-public-key-placeholder', 'ES256')",
+      [credentialId, id, installationId],
+    );
+    await pool!.query(
+      "INSERT INTO auth_device_challenges (id, user_id, session_id, credential_id, installation_id, challenge_hash, purpose, expires_at) VALUES ($1, $2, NULL, $3, $4, $5, 'device_login', now() + interval '3 minutes')",
+      [challengeId, id, credentialId, installationId, challengeHash],
+    );
+
+    const result = await lockout!.changePassword(id, "correct-password", "new-secure-password-2026");
+    assert.deepEqual(result, { status: "password_changed" });
+
+    const user = await pool!.query("SELECT password_hash FROM users WHERE id = $1", [id]);
+    assert.equal(await hasher.verify(user.rows[0].password_hash, "new-secure-password-2026"), true);
+    assert.equal(await hasher.verify(user.rows[0].password_hash, "correct-password"), false);
+
+    const session = await pool!.query("SELECT revoked_at, revoke_reason FROM sessions WHERE id = $1", [sessionId]);
+    assert.ok(session.rows[0].revoked_at);
+    assert.equal(session.rows[0].revoke_reason, "password_changed");
+
+    const refresh = await pool!.query("SELECT revoked_at FROM refresh_tokens WHERE session_id = $1", [sessionId]);
+    assert.ok(refresh.rows[0].revoked_at);
+
+    const credential = await pool!.query("SELECT revoked_at, revoke_reason FROM user_device_credentials WHERE id = $1", [credentialId]);
+    assert.ok(credential.rows[0].revoked_at);
+    assert.equal(credential.rows[0].revoke_reason, "password_changed");
+
+    const challenge = await pool!.query("SELECT consumed_at FROM auth_device_challenges WHERE id = $1", [challengeId]);
+    assert.ok(challenge.rows[0].consumed_at);
+
+    const audit = await pool!.query(
+      "SELECT count(*)::int AS count FROM audit_logs WHERE actor_user_id = $1 AND action = 'auth.password.changed'",
+      [id],
+    );
+    assert.equal(Number(audit.rows[0].count), 1);
+  });
+});
+
+test("password change uses the same three-attempt account lockout", { skip: !lockout }, async () => {
+  await withUser(async (id) => {
+    assert.equal((await lockout!.changePassword(id, "wrong", "new-secure-password-2026")).status, "invalid_current_password");
+    assert.equal((await lockout!.changePassword(id, "wrong", "new-secure-password-2026")).status, "invalid_current_password");
+    const result = await lockout!.changePassword(id, "wrong", "new-secure-password-2026");
+    assert.equal(result.status, "locked");
+  });
+});
+
+test("password change rejects reusing the current password", { skip: !lockout }, async () => {
+  await withUser(async (id) => {
+    const result = await lockout!.changePassword(id, "correct-password", "correct-password");
+    assert.deepEqual(result, { status: "password_unchanged" });
+  });
+});
+
+
