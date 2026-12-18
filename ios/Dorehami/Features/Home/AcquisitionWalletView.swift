@@ -84,7 +84,12 @@ struct AcquisitionWalletView: View {
     @State private var holderName = ""
     @State private var sheba = ""
     @State private var amountToman = ""
-    @State private var pendingIdempotencyKey: String?
+    // Persist an in-flight withdrawal key per account so an app restart or
+    // lost network response cannot accidentally create a second request.
+    private var pendingIdempotencyKey: String? {
+        get { WalletIdempotencyKeyStore.load(username: session.username) }
+        set { WalletIdempotencyKeyStore.save(newValue, username: session.username) }
+    }
 
     var body: some View {
         NavigationStack {
