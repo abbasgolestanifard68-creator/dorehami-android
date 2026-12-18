@@ -3,13 +3,14 @@ import {
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Query,
   Req,
   Post,
   UseGuards,
   ValidationPipe,
 } from "@nestjs/common";
-import { IsInt, IsString, IsUUID, Max, MaxLength, Min } from "class-validator";
+import { IsInt, IsString, Max, MaxLength, Min } from "class-validator";
 import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { CapabilitiesGuard } from "../authorization/capabilities.guard";
