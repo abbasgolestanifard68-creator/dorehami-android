@@ -142,6 +142,13 @@ enum RefreshTokenRotationPolicy {
     }
 }
 
+/// Prevent an authenticated request from crossing into a replacement login while waiting for refresh.
+enum AuthenticatedRequestGenerationPolicy {
+    static func canRetry(expected: String, current: String) -> Bool {
+        !expected.isEmpty && expected == current
+    }
+}
+
 enum Api {
     static func post(_ path: String, body: [String: Any], token: String? = nil, headers: [String: String] = [:]) async -> ApiResult {
         await request("POST", path, body, token, headers: headers)
@@ -199,13 +206,18 @@ enum Api {
 
     /// پس از 401 فقط یک بار نشست را با قرارداد جاری /auth/session/refresh تمدید می‌کند.
     static func postAuthed(_ path: String, body: [String: Any], store: SessionStore, headers: [String: String] = [:]) async -> ApiResult {
+        let generation = store.sessionGeneration
         let first = await post(path, body: body, token: store.accessToken, headers: headers)
         guard case .fail(_, _, let status) = first, status == 401 else { return first }
         if await refresh(store) {
             guard !Task.isCancelled else {
                 return .fail(code: "cancelled", message: "درخواست لغو شد.", status: 0)
             }
-            return await post(path, body: body, token: store.accessToken, headers: headers)
+            guard AuthenticatedRequestGenerationPolicy.canRetry(expected: generation, current: store.sessionGeneration),
+                  let accessToken = store.accessToken else {
+                return .fail(code: "session_changed", message: "نشست حساب تغییر کرده است؛ درخواست قبلی دوباره ارسال نشد.", status: 0)
+            }
+            return await post(path, body: body, token: accessToken, headers: headers)
         }
         return first
     }
@@ -215,25 +227,35 @@ enum Api {
     }
 
     static func putAuthed(_ path: String, body: [String: Any], store: SessionStore) async -> ApiResult {
+        let generation = store.sessionGeneration
         let first = await put(path, body: body, token: store.accessToken)
         guard case .fail(_, _, let status) = first, status == 401 else { return first }
         if await refresh(store) {
             guard !Task.isCancelled else {
                 return .fail(code: "cancelled", message: "درخواست لغو شد.", status: 0)
             }
-            return await put(path, body: body, token: store.accessToken)
+            guard AuthenticatedRequestGenerationPolicy.canRetry(expected: generation, current: store.sessionGeneration),
+                  let accessToken = store.accessToken else {
+                return .fail(code: "session_changed", message: "نشست حساب تغییر کرده است؛ درخواست قبلی دوباره ارسال نشد.", status: 0)
+            }
+            return await put(path, body: body, token: accessToken)
         }
         return first
     }
 
     static func getAuthed(_ path: String, store: SessionStore) async -> ApiResult {
+        let generation = store.sessionGeneration
         let first = await get(path, token: store.accessToken)
         guard case .fail(_, _, let status) = first, status == 401 else { return first }
         if await refresh(store) {
             guard !Task.isCancelled else {
                 return .fail(code: "cancelled", message: "درخواست لغو شد.", status: 0)
             }
-            return await get(path, token: store.accessToken)
+            guard AuthenticatedRequestGenerationPolicy.canRetry(expected: generation, current: store.sessionGeneration),
+                  let accessToken = store.accessToken else {
+                return .fail(code: "session_changed", message: "نشست حساب تغییر کرده است؛ درخواست قبلی دوباره ارسال نشد.", status: 0)
+            }
+            return await get(path, token: accessToken)
         }
         return first
     }
