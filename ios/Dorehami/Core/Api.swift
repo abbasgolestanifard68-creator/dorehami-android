@@ -22,7 +22,7 @@ actor RefreshGate {
     var pendingWaiterCount: Int { waiters.count }
 
     /// Requests for the same refresh token share one result. A different token waits
-    /// for the current flight, then receives nil and must perform its own token check.
+    /// for the current flight, then re-checks leadership for its own token.
     func joinOrLead(for refreshToken: String) async -> Bool? {
         guard !Task.isCancelled else { return false }
         if !refreshing {
