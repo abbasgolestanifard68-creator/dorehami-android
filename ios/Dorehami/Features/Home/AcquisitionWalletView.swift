@@ -35,6 +35,7 @@ private struct WalletSummary {
     let withholdingIrr: Int64
     let withdrawalsEnabled: Bool
     let minimumWithdrawalIrr: Int64?
+    let maximumWithdrawalIrr: Int64?
     let dailyLimitIrr: Int64?
 
     init(_ json: [String: Any]) {
@@ -47,6 +48,7 @@ private struct WalletSummary {
         withholdingIrr = json["withholdingIrr"] as? Int64 ?? (json["withholdingIrr"] as? NSNumber)?.int64Value ?? 0
         withdrawalsEnabled = json["withdrawalsEnabled"] as? Bool ?? false
         minimumWithdrawalIrr = (json["minimumWithdrawalIrr"] as? NSNumber)?.int64Value
+        maximumWithdrawalIrr = (json["maximumWithdrawalIrr"] as? NSNumber)?.int64Value
         dailyLimitIrr = (json["dailyLimitIrr"] as? NSNumber)?.int64Value
     }
 }
@@ -220,6 +222,11 @@ struct AcquisitionWalletView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        if let maximum = summary.maximumWithdrawalIrr {
+                            Text("حداکثر مبلغ هر درخواست: \(walletToman(maximum))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                         if let daily = summary.dailyLimitIrr {
                             Text("سقف مجموع برداشت روزانه: \(walletToman(daily))")
                                 .font(.caption)
@@ -236,6 +243,7 @@ struct AcquisitionWalletView: View {
                             selectedDestinationID == nil ||
                             (Int64(amountToman) ?? 0) <= 0 ||
                             (Int64(amountToman) ?? 0) > Int64.max / 10 ||
+                            (summary.maximumWithdrawalIrr.map { (Int64(amountToman) ?? 0) > $0 / 10 } ?? false) ||
                             (Int64(amountToman) ?? 0) > summary.availableIrr / 10
                         )
                     }
