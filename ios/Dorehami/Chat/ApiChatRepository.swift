@@ -1,12 +1,20 @@
 import Foundation
 
-/// پیاده‌سازی بر اساس پیش‌نویس docs/API_CONTRACT.md؛ همهٔ مسیرها و نام فیلدها باید با بک‌اند تأیید شوند.
-/// هنوز در اپ فعال نیست (Config.useFakeChat = true).
+/// Client implementation aligned with the NestJS text-messaging contract.
+/// It remains disabled until HTTPS Staging and E2E pass (Config.useFakeChat = true).
 final class ApiChatRepository: ChatRepository {
     private let store: SessionStore
 
     init(store: SessionStore) {
         self.store = store
+    }
+
+    /// The backend requires a UUID clientMessageId for idempotent message creation.
+    static func sendPayload(text: String, clientMessageId: UUID = UUID()) -> [String: Any] {
+        [
+            "clientMessageId": clientMessageId.uuidString.lowercased(),
+            "text": text
+        ]
     }
 
     func conversations() async throws -> [Conversation] {
@@ -33,7 +41,11 @@ final class ApiChatRepository: ChatRepository {
     }
 
     func send(conversationId: String, text: String) async throws -> Message {
-        let r = await Api.postAuthed("/conversations/" + conversationId + "/messages", body: ["text": text], store: store)
+        let r = await Api.postAuthed(
+            "/conversations/" + conversationId + "/messages",
+            body: Self.sendPayload(text: text),
+            store: store
+        )
         let json = try ok(r)
         guard let o = json["message"] as? [String: Any], let m = parse(o, conversationId: conversationId) else {
             throw ChatError(message: "پاسخ سرور نامعتبر بود.")
