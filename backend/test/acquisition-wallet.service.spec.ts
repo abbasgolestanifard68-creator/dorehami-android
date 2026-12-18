@@ -285,6 +285,7 @@ test("idempotent replay returns the original withdrawal only when parameters mat
 
 
 test("duplicate bank transfer reference is reported as a finance conflict", async () => {
+  const reviewer = "00000000-0000-4000-8000-000000000004";
   const database = {
     transaction: async () => {
       const error = new Error("duplicate key") as Error & { code: string; constraint: string };
@@ -297,7 +298,11 @@ test("duplicate bank transfer reference is reported as a finance conflict", asyn
 
   await assert.rejects(
     () => service.markWithdrawalPaid(reviewer, withdrawal, "BANK-TRANSFER-123"),
-    (error: unknown) => error instanceof ConflictException &&
-      (error as ConflictException & { response?: { code?: string } }).response?.code === "BANK_TRANSFER_REFERENCE_ALREADY_USED",
+    (error: unknown) => {
+      if (!(error instanceof ConflictException)) return false;
+      const response = error.getResponse();
+      return typeof response === "object" && response !== null &&
+        "code" in response && response.code === "BANK_TRANSFER_REFERENCE_ALREADY_USED";
+    },
   );
 });
