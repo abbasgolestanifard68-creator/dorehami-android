@@ -301,7 +301,16 @@ enum Api {
             return false
         }
         if let sharedResult = await RefreshGate.shared.joinOrLead(for: expectedRefreshToken) {
-            return Task.isCancelled ? false : sharedResult
+            guard !Task.isCancelled else { return false }
+            // The account may have changed while this caller waited on a shared flight.
+            // A live replacement session should be retried with its own access token.
+            guard RefreshTokenRotationPolicy.canApply(
+                expectedRefreshToken: expectedRefreshToken,
+                currentRefreshToken: store.refreshToken
+            ) else {
+                return store.isLoggedIn
+            }
+            return sharedResult
         }
         guard await SessionOperationGate.shared.acquire() else {
             await RefreshGate.shared.finish(false)
