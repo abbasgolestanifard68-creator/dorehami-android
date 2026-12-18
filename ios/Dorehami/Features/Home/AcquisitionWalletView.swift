@@ -232,9 +232,11 @@ struct AcquisitionWalletView: View {
                         }
                         .disabled(
                             busy || !summary.withdrawalsEnabled ||
+                            summary.availableIrr <= 0 ||
                             selectedDestinationID == nil ||
                             (Int64(amountToman) ?? 0) <= 0 ||
-                            (Int64(amountToman) ?? 0) > Int64.max / 10
+                            (Int64(amountToman) ?? 0) > Int64.max / 10 ||
+                            (Int64(amountToman) ?? 0) > summary.availableIrr / 10
                         )
                     }
 
