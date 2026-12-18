@@ -27,6 +27,7 @@ private struct WalletWithdrawal: Identifiable {
 
 private struct WalletSummary {
     let availableIrr: Int64
+    let recoveryDueIrr: Int64
     let pendingIrr: Int64
     let reservedIrr: Int64
     let paidIrr: Int64
@@ -38,6 +39,7 @@ private struct WalletSummary {
 
     init(_ json: [String: Any]) {
         availableIrr = json["availableIrr"] as? Int64 ?? (json["availableIrr"] as? NSNumber)?.int64Value ?? 0
+        recoveryDueIrr = max(0, json["recoveryDueIrr"] as? Int64 ?? (json["recoveryDueIrr"] as? NSNumber)?.int64Value ?? 0)
         pendingIrr = json["pendingIrr"] as? Int64 ?? (json["pendingIrr"] as? NSNumber)?.int64Value ?? 0
         reservedIrr = json["reservedIrr"] as? Int64 ?? (json["reservedIrr"] as? NSNumber)?.int64Value ?? 0
         paidIrr = json["paidIrr"] as? Int64 ?? (json["paidIrr"] as? NSNumber)?.int64Value ?? 0
@@ -107,6 +109,20 @@ struct AcquisitionWalletView: View {
 
                 if let summary {
                     Section("موجودی کیف پول") {
+                        if summary.recoveryDueIrr > 0 {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Label("مانده قابل بازیافت از کمیسیون‌های برگشتی", systemImage: "exclamationmark.triangle.fill")
+                                    .font(.subheadline.bold())
+                                    .foregroundStyle(.red)
+                                Text(walletToman(summary.recoveryDueIrr))
+                                    .font(.title3.bold())
+                                    .foregroundStyle(.red)
+                                Text("تا تسویه این مانده، امکان ثبت برداشت جدید وجود ندارد.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 6)
+                        }
                         VStack(alignment: .leading, spacing: 6) {
                             Text("موجودی قابل برداشت")
                                 .font(.subheadline)
