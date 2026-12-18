@@ -114,3 +114,49 @@ test("queue assignment alone cannot compensate for a missing capability", async 
   );
   assert.equal(queueQueried, false);
 });
+
+
+test("acquisition manager capabilities never expose another manager's finance data or payout review", async () => {
+  const managerId = "00000000-0000-4000-8000-000000000011";
+  const database = fakeDatabase(async (_sql, values) => {
+    assert.deepEqual(values, [managerId]);
+    return { rows: [
+      { capability_key: "acquisition.wallet.read_own" },
+      { capability_key: "acquisition.wallet.withdraw_own" },
+      { capability_key: "acquisition.link.read_own" },
+    ] };
+  });
+  const authorization = new AuthorizationService(database);
+  assert.equal(await authorization.hasAllCapabilities(managerId, ["acquisition.wallet.read_own"]), true);
+  assert.equal(await authorization.hasAllCapabilities(managerId, ["finance.payout.review"]), false);
+  assert.equal(await authorization.hasAllCapabilities(managerId, ["finance.payout.destination.verify"]), false);
+  assert.equal(await authorization.hasAllCapabilities(managerId, ["finance.wallet.policy.manage"]), false);
+});
+
+test("technical administrator without finance capability cannot approve or mark withdrawals paid", async () => {
+  const technicalAdminId = "00000000-0000-4000-8000-000000000012";
+  const database = fakeDatabase(async (_sql, values) => {
+    assert.deepEqual(values, [technicalAdminId]);
+    return { rows: [
+      { capability_key: "technical.system.manage" },
+      { capability_key: "technical.logs.read" },
+    ] };
+  });
+  const authorization = new AuthorizationService(database);
+  assert.equal(await authorization.hasAllCapabilities(technicalAdminId, ["technical.system.manage"]), true);
+  assert.equal(await authorization.hasAllCapabilities(technicalAdminId, ["finance.payout.review"]), false);
+  assert.equal(await authorization.hasAllCapabilities(technicalAdminId, ["finance.payout.execute"]), false);
+  assert.equal(await authorization.hasAllCapabilities(technicalAdminId, ["finance.wallet.policy.manage"]), false);
+});
+
+test("finance review requires explicit review capability and does not inherit from technical role", async () => {
+  const financeId = "00000000-0000-4000-8000-000000000013";
+  const database = fakeDatabase(async (_sql, values) => {
+    assert.deepEqual(values, [financeId]);
+    return { rows: [{ capability_key: "finance.payout.review" }] };
+  });
+  const authorization = new AuthorizationService(database);
+  assert.equal(await authorization.hasAllCapabilities(financeId, ["finance.payout.review"]), true);
+  assert.equal(await authorization.hasAllCapabilities(financeId, ["finance.payout.execute"]), false);
+  assert.equal(await authorization.hasAllCapabilities(financeId, ["finance.wallet.policy.manage"]), false);
+});
