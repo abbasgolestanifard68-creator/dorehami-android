@@ -29,3 +29,11 @@ Production migration execution requires a reviewed change, backup and explicit o
 - Applying migrations to a live database requires the normal reviewed migration, backup and explicit owner approval.
 
 - `019_user_profile_fields.sql` — نام، نام خانوادگی، جنسیت و آیدی اختیاری اینستاگرام؛ شاخص یکتایی case-insensitive برای آیدی اینستاگرام.
+
+## Verified subscription refunds and referral commission reversal
+
+- `028_verified_full_refund_reconciliation.sql` prevents multiple pending/verified refunds per order and grants a dedicated finance capability to owner/finance roles.
+- Finance may record only a **full refund** already confirmed in the payment provider dashboard, using the provider's refund reference. This endpoint is a staff reconciliation record; it does not call the provider or move money.
+- The service requires a matching paid order, matching provider, matching signature-verified payment total, and exact full-order amount. Partial refunds are rejected until a separate proportional commission policy is approved.
+- A verified refund marks the order/payment transaction refunded, revokes the order's map entitlement, writes an append-only negative commission ledger entry when a referral credit exists, and records subscription/audit events in one database transaction.
+- Duplicate submissions with the same provider/refund reference are idempotent. A refund for a different order or amount conflicts. Live use still requires a real provider and finance evidence review.
