@@ -86,7 +86,7 @@ struct AcquisitionWalletView: View {
     @State private var amountToman = ""
     // Persist an in-flight withdrawal key per account so an app restart or
     // lost network response cannot accidentally create a second request.
-    private var pendingIdempotencyKey: String? {
+    private var pendingWithdrawal: PendingWalletWithdrawal? {
         get { WalletIdempotencyKeyStore.load(username: session.username) }
         set { WalletIdempotencyKeyStore.save(newValue, username: session.username) }
     }
@@ -198,7 +198,7 @@ struct AcquisitionWalletView: View {
                         }
                         TextField("مبلغ برداشت به تومان", text: $amountToman)
                             .keyboardType(.numberPad)
-                            .disabled(pendingIdempotencyKey != nil)
+                            .disabled(pendingWithdrawal != nil)
                         if let minimum = summary.minimumWithdrawalIrr {
                             Text("حداقل برداشت: \(walletToman(minimum))")
                                 .font(.caption)
@@ -285,6 +285,10 @@ struct AcquisitionWalletView: View {
     private func load() async {
         loading = true
         error = nil
+        if let pending = pendingWithdrawal {
+            amountToman = String(pending.amountIrr / 10)
+            selectedDestinationID = pending.destinationID
+        }
         let walletResult = await Api.getAuthed("/acquisition-wallet/me", store: session)
         switch walletResult {
         case .ok(let json):
@@ -369,19 +373,23 @@ struct AcquisitionWalletView: View {
         guard let toman = Int64(amountToman), toman > 0, toman <= Int64.max / 10,
               let destinationID = selectedDestinationID else { return }
         busy = true
-        let key = pendingIdempotencyKey ?? UUID().uuidString.replacingOccurrences(of: "-", with: "")
-        pendingIdempotencyKey = key
+        let pending = pendingWithdrawal ?? PendingWalletWithdrawal(
+            idempotencyKey: UUID().uuidString.replacingOccurrences(of: "-", with: ""),
+            amountIrr: toman * 10,
+            destinationID: destinationID
+        )
+        pendingWithdrawal = pending
         Task {
             let result = await Api.postAuthed(
                 "/acquisition-wallet/withdrawals",
-                body: ["amountIrr": toman * 10, "payoutDestinationId": destinationID],
+                body: ["amountIrr": pending.amountIrr, "payoutDestinationId": pending.destinationID],
                 store: session,
-                headers: ["Idempotency-Key": key]
+                headers: ["Idempotency-Key": pending.idempotencyKey]
             )
             await MainActor.run {
                 switch result {
                 case .ok:
-                    pendingIdempotencyKey = nil
+                    pendingWithdrawal = nil
                     amountToman = ""
                     error = nil
                     Task { await load() }
