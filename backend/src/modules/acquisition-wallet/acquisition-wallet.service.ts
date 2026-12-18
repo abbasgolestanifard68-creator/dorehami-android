@@ -369,6 +369,11 @@ export class AcquisitionWalletService {
         "INSERT INTO acquisition_withdrawal_events(withdrawal_id, actor_user_id, from_status, to_status) VALUES ($1, $2, 'submitted', 'cancelled')",
         [withdrawalId, managerUserId],
       );
+      await client.query(
+        `INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
+         VALUES ($1, 'acquisition.wallet.withdrawal.cancelled', 'acquisition_withdrawal', $2, $3::jsonb)`,
+        [managerUserId, withdrawalId, JSON.stringify({ fromStatus: "submitted", toStatus: "cancelled" })],
+      );
       return { id: withdrawalId, status: "cancelled" };
     });
   }
@@ -425,6 +430,13 @@ export class AcquisitionWalletService {
            (withdrawal_id, actor_user_id, from_status, to_status, note)
          VALUES ($1, $2, $3, $4, $5)`,
         [withdrawalId, actorUserId, row.status, decision, decision === "rejected" ? reason!.trim().slice(0, 500) : null],
+      );
+      await client.query(
+        `INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
+         VALUES ($1, $2, 'acquisition_withdrawal', $3, $4::jsonb)`,
+        [actorUserId, decision === "approved" ? "acquisition.wallet.withdrawal.approved" : "acquisition.wallet.withdrawal.rejected",
+          withdrawalId, JSON.stringify({ fromStatus: row.status, toStatus: decision,
+            rejectionReason: decision === "rejected" ? reason!.trim().slice(0, 500) : null })],
       );
       return { id: withdrawalId, status: decision };
     });
