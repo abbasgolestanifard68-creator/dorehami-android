@@ -13,7 +13,8 @@ const managerB = "00000000-0000-4000-8000-000000000012";
 const finance = "00000000-0000-4000-8000-000000000013";
 
 function capability(target: object, method: string): string[] | undefined {
-  return Reflect.getMetadata(REQUIRED_CAPABILITIES, (target as Record<string, unknown>)[method]);
+  const handler = (target as Record<string, unknown>)[method];
+  return Reflect.getMetadata(REQUIRED_CAPABILITIES, handler as object);
 }
 
 test("manager wallet and payout-destination routes require own-wallet capabilities", () => {
