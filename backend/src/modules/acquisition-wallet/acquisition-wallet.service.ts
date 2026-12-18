@@ -231,14 +231,24 @@ export class AcquisitionWalletService {
     }
     return this.database.transaction(async (client) => {
       const result = await client.query(
-        "SELECT id, manager_user_id, status FROM acquisition_withdrawals WHERE id = $1 FOR UPDATE",
+        "SELECT id, manager_user_id, payout_destination_id, status FROM acquisition_withdrawals WHERE id = $1 FOR UPDATE",
         [withdrawalId],
       );
-      const row = result.rows[0] as { id: string; manager_user_id: string; status: string } | undefined;
+      const row = result.rows[0] as { id: string; manager_user_id: string; payout_destination_id: string; status: string } | undefined;
       if (!row) throw new NotFoundException({ code: "WITHDRAWAL_NOT_FOUND", message: "Withdrawal not found." });
       if (row.manager_user_id === actorUserId) throw new ForbiddenException({ code: "SELF_REVIEW_FORBIDDEN", message: "A manager cannot review their own withdrawal." });
       if (!["submitted", "under_review"].includes(row.status)) {
         throw new ConflictException({ code: "WITHDRAWAL_NOT_REVIEWABLE", message: "This withdrawal is no longer awaiting review." });
+      }
+      const destination = await client.query(
+        "SELECT id FROM acquisition_payout_destinations WHERE id = $1 AND manager_user_id = $2 AND is_verified = TRUE AND disabled_at IS NULL FOR UPDATE",
+        [row.payout_destination_id, row.manager_user_id],
+      );
+      if (!destination.rowCount) {
+        throw new ConflictException({
+          code: "PAYOUT_DESTINATION_NOT_VERIFIED",
+          message: "The payout destination must be verified and active before a withdrawal can be approved.",
+        });
       }
       await client.query(
         `UPDATE acquisition_withdrawals
