@@ -96,3 +96,30 @@ test("same verified provider refund reference is idempotent", async () => {
   assert.equal(result.duplicate, true);
   assert.equal(result.status, "refunded");
 });
+
+test("concurrent refund uniqueness conflicts return stable conflict responses", async () => {
+  for (const constraint of [
+    "uq_refund_records_provider_reference",
+    "uq_refund_records_one_active_per_order",
+  ]) {
+    const service = serviceWith(async (sql) => {
+      if (sql.includes("FROM subscription_orders")) return { rows: [{
+        id: orderId, status: "paid", amount_irr_snapshot: "1500000",
+        currency_snapshot: "IRR", payment_provider: "test-provider", user_id: userId,
+      }] };
+      if (sql.includes("FROM refund_records") && sql.includes("provider_refund_id")) return { rows: [] };
+      if (sql.includes("FROM payment_transactions")) return { rows: [{ total_verified_irr: "1500000" }] };
+      if (sql.includes("FROM refund_records") && sql.includes("order_id")) return { rows: [] };
+      if (sql.includes("INSERT INTO refund_records")) {
+        throw Object.assign(new Error("duplicate key"), { code: "23505", constraint });
+      }
+      return { rows: [] };
+    });
+
+    await assert.rejects(
+      () => service.recordVerifiedFullRefund("00000000-0000-4000-8000-000000000107", input),
+      (error: unknown) => error instanceof ConflictException,
+    );
+  }
+});
+
