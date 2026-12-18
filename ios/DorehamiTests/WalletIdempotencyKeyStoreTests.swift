@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+@testable import Dorehami
 
 final class WalletIdempotencyKeyStoreTests: XCTestCase {
     private func pending(_ key: String, amount: Int64 = 1250000, destination: String = "00000000-0000-4000-8000-000000000001") -> PendingWalletWithdrawal {
