@@ -1,50 +1,50 @@
 import Foundation
 
-struct PendingWalletWithdrawal: Equatable {
+struct PendingWalletWithdrawal: Codable, Equatable {
     let idempotencyKey: String
     let amountIrr: Int64
     let destinationID: String
 }
 
-/// Persists the complete in-flight request per account so retries after app restart
-/// reuse both the same idempotency key and the exact original request body.
+/// Persists the exact in-flight withdrawal request in the device-only Keychain.
+/// Retries after app restart reuse the same idempotency key and request body.
 enum WalletIdempotencyKeyStore {
-    static func load(username: String, defaults: UserDefaults = .standard) -> PendingWalletWithdrawal? {
-        guard !username.isEmpty,
-              let data = defaults.data(forKey: storageKey(username: username)),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let key = object["idempotencyKey"] as? String,
-              key.range(of: "^[A-Za-z0-9_-]{20,128}$", options: .regularExpression) != nil,
-              let amount = object["amountIrr"] as? NSNumber,
-              amount.int64Value > 0,
-              let destination = object["destinationID"] as? String,
-              !destination.isEmpty else { return nil }
-        return PendingWalletWithdrawal(
-            idempotencyKey: key,
-            amountIrr: amount.int64Value,
-            destinationID: destination
-        )
+    static func load(username: String) -> PendingWalletWithdrawal? {
+        guard let account = normalizedAccount(username),
+              let encoded = Keychain.get(storageKey(account: account)),
+              let data = encoded.data(using: .utf8),
+              let request = try? JSONDecoder().decode(PendingWalletWithdrawal.self, from: data),
+              isValid(request) else { return nil }
+        return request
     }
 
-    static func save(_ value: PendingWalletWithdrawal?, username: String, defaults: UserDefaults = .standard) {
-        guard !username.isEmpty else { return }
-        let storageKey = storageKey(username: username)
+    @discardableResult
+    static func save(_ value: PendingWalletWithdrawal?, username: String) -> Bool {
+        guard let account = normalizedAccount(username) else { return false }
+        let key = storageKey(account: account)
         guard let value else {
-            defaults.removeObject(forKey: storageKey)
-            return
+            return Keychain.delete(key) && Keychain.get(key) == nil
         }
-        guard value.amountIrr > 0,
-              value.idempotencyKey.range(of: "^[A-Za-z0-9_-]{20,128}$", options: .regularExpression) != nil,
-              !value.destinationID.isEmpty,
-              let data = try? JSONSerialization.data(withJSONObject: [
-                "idempotencyKey": value.idempotencyKey,
-                "amountIrr": NSNumber(value: value.amountIrr),
-                "destinationID": value.destinationID
-              ]) else { return }
-        defaults.set(data, forKey: storageKey)
+        guard isValid(value),
+              let data = try? JSONEncoder().encode(value),
+              let encoded = String(data: data, encoding: .utf8),
+              Keychain.set(encoded, for: key),
+              load(username: account) == value else { return false }
+        return true
     }
 
-    private static func storageKey(username: String) -> String {
-        "ir.dorehami.wallet.pending-withdrawal.\(username.lowercased())"
+    private static func normalizedAccount(_ username: String) -> String? {
+        let account = username.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return account.isEmpty ? nil : account
+    }
+
+    private static func isValid(_ request: PendingWalletWithdrawal) -> Bool {
+        request.amountIrr > 0 &&
+        request.idempotencyKey.range(of: "^[A-Za-z0-9_-]{20,128}$", options: .regularExpression) != nil &&
+        !request.destinationID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private static func storageKey(account: String) -> String {
+        "wallet.pending-withdrawal.\(account)"
     }
 }
