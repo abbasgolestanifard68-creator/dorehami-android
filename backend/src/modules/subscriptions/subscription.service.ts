@@ -244,14 +244,26 @@ export class SubscriptionService {
       const plan = planResult.rows[0];
       if (!plan) throw new NotFoundException({ code: "SUBSCRIPTION_PLAN_NOT_FOUND", message: "The selected plan is not available." });
 
+      const attributionResult = await client.query<{ acquisition_link_id: string; manager_user_id: string }>(
+        `SELECT attribution.acquisition_link_id, attribution.manager_user_id
+         FROM referral_attributions attribution
+         WHERE attribution.referred_user_id = $1
+         LIMIT 1
+         FOR SHARE`,
+        [userId],
+      );
+      const attribution = attributionResult.rows[0] ?? null;
+
       const inserted = await client.query<{ id: string }>(
         `INSERT INTO subscription_orders
            (user_id, plan_id, plan_key_snapshot, duration_months_snapshot,
-            amount_irr_snapshot, currency_snapshot, idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+            amount_irr_snapshot, currency_snapshot, idempotency_key,
+            referral_link_id, referral_manager_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT (user_id, idempotency_key) DO NOTHING
          RETURNING id`,
-        [userId, plan.id, plan.plan_key, plan.duration_months, plan.price_irr, plan.currency, idempotencyKey],
+        [userId, plan.id, plan.plan_key, plan.duration_months, plan.price_irr, plan.currency,
+          idempotencyKey, attribution?.acquisition_link_id ?? null, attribution?.manager_user_id ?? null],
       );
       if (!inserted.rows[0]) {
         const raced = await client.query<{
@@ -347,8 +359,10 @@ export class SubscriptionService {
         amount_irr_snapshot: string;
         currency_snapshot: string;
         duration_months_snapshot: number;
+        referral_manager_user_id: string | null;
       }>(
-        `SELECT id, user_id, status, amount_irr_snapshot, currency_snapshot, duration_months_snapshot
+        `SELECT id, user_id, status, amount_irr_snapshot, currency_snapshot, duration_months_snapshot,
+                referral_manager_user_id
          FROM subscription_orders
          WHERE payment_provider = $1 AND provider_order_id = $2
          FOR UPDATE`,
@@ -412,6 +426,35 @@ export class SubscriptionService {
         "UPDATE subscription_orders SET status = 'paid', paid_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending'",
         [order.id],
       );
+
+      if (order.referral_manager_user_id) {
+        const managerGrossShareIrr = Math.floor(payment.amountIrr / 2);
+        const withholdingIrr = Math.floor(managerGrossShareIrr / 10);
+        const netAmountIrr = managerGrossShareIrr - withholdingIrr;
+        await client.query(
+          `INSERT INTO acquisition_commission_ledger
+             (manager_user_id, order_id, entry_type, sale_amount_irr,
+              manager_gross_share_irr, withholding_irr, net_amount_irr, available_at)
+           VALUES ($1, $2, 'commission_credit', $3, $4, $5, $6,
+             now() + make_interval(days => COALESCE(
+               (SELECT settlement_hold_days FROM acquisition_wallet_policy WHERE id = 1), 0
+             )))
+           ON CONFLICT (order_id) WHERE entry_type = 'commission_credit' DO NOTHING`,
+          [order.referral_manager_user_id, order.id, payment.amountIrr,
+            managerGrossShareIrr, withholdingIrr, netAmountIrr],
+        );
+        await client.query(
+          `INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
+           VALUES (NULL, 'acquisition.commission.credited', 'subscription_order', $1, $2::jsonb)`,
+          [order.id, JSON.stringify({
+            managerUserId: order.referral_manager_user_id,
+            saleAmountIrr: payment.amountIrr,
+            managerGrossShareIrr,
+            withholdingIrr,
+            managerNetCommissionIrr: netAmountIrr,
+          })],
+        );
+      }
       const entitlementStart = await client.query<{ starts_at: Date }>(
         `SELECT GREATEST(
            now(),

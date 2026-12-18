@@ -1,5 +1,6 @@
 package ir.dorehami.app
 
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.view.WindowManager
@@ -27,6 +28,21 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 class MainActivity : FragmentActivity() {
+    private val referralCodeIntent = mutableStateOf<String?>(null)
+
+    private fun readReferralCode(intent: Intent?): String? {
+        val uri = intent?.data ?: return null
+        if (uri.scheme != "dorehami" || uri.host != "ref") return null
+        return (uri.lastPathSegment ?: uri.getQueryParameter("code"))
+            ?.takeIf { it.matches(Regex("^[A-Za-z0-9_-]{6,32}$")) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        referralCodeIntent.value = readReferralCode(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -34,11 +50,13 @@ class MainActivity : FragmentActivity() {
         val demoRepo = FakeChatRepository()
         val chatRepo: ChatRepository = if (Config.USE_FAKE_CHAT) demoRepo else ApiChatRepository(store)
         val isDebug = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        referralCodeIntent.value = readReferralCode(intent)
         setContent {
             DorehamiTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                            val incomingReferralCode by referralCodeIntent
                             var screen by remember { mutableStateOf(if (store.loggedIn) "home" else "login") }
                             var demo by remember { mutableStateOf(false) }
                             var biometricCredentialEnabled by remember { mutableStateOf(DeviceKeyManager(store.accountUsername.orEmpty()).hasKey()) }
@@ -63,7 +81,10 @@ class MainActivity : FragmentActivity() {
                                     onRegister = { screen = "register" },
                                     onDemo = if (isDebug) ({ demo = true; screen = "home" }) else null,
                                 )
-                                "register" -> RegisterScreen(store.installationId) { screen = "login" }
+                                "register" -> RegisterScreen(store.installationId, incomingReferralCode) {
+                                    screen = "login"
+                                    referralCodeIntent.value = null
+                                }
                                 else -> {
                                     val scope = rememberCoroutineScope()
                                     HomeScreen(
