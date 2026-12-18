@@ -182,6 +182,9 @@ export class PasswordLockoutService {
         "UPDATE auth_device_challenges SET consumed_at = COALESCE(consumed_at, now()) WHERE user_id = $1 AND consumed_at IS NULL",
         [userId],
       );
+      // Password change revokes every authenticated session, so immediately
+      // remove ephemeral map presence just as an explicit logout does.
+      await client.query("DELETE FROM user_locations WHERE user_id = $1", [userId]);
       await client.query(
         "UPDATE auth_login_state SET consecutive_password_failures = 0, locked_until = NULL, last_failed_at = NULL, updated_at = now() WHERE user_id = $1",
         [userId],
