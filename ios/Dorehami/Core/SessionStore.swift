@@ -119,6 +119,9 @@ final class SessionStore: ObservableObject {
     @Published private(set) var isLoggedIn = false
     @Published private(set) var displayName = ""
     private(set) var username = ""
+    /// Changes only when the authenticated account/session is replaced or cleared.
+    /// Token refresh rotation deliberately preserves this generation.
+    private(set) var sessionGeneration = UUID().uuidString
 
     init() {
         let defaults = UserDefaults.standard
@@ -153,6 +156,7 @@ final class SessionStore: ObservableObject {
         UserDefaults.standard.set(username, forKey: "username")
         displayName = name
         self.username = username
+        sessionGeneration = UUID().uuidString
         isLoggedIn = true
         return true
     }
@@ -277,6 +281,7 @@ final class SessionStore: ObservableObject {
         UserDefaults.standard.removeObject(forKey: "username")
         displayName = ""
         username = ""
+        sessionGeneration = UUID().uuidString
         isLoggedIn = false
     }
 }
