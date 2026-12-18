@@ -294,7 +294,7 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                 onClick = {
                     val toman = amountToman.toLongOrNull() ?: 0L
                     val amountIrr = toman * 10L
-                    val destinationId = selectedDestinationId ?: return@Button
+                    val destinationId = selectedDestinationId.orEmpty()
                     scope.launch {
                         busy = true
                         val request: PendingWalletWithdrawalRequest
