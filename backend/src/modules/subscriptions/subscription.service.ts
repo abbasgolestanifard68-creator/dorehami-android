@@ -577,4 +577,152 @@ export class SubscriptionService {
       totalAmountIrr: Number(row.total_amount_irr),
     }));
   }
+
+  /**
+   * Finance-only reconciliation for a FULL refund already confirmed in the payment
+   * provider's own dashboard. This is not a provider callback and never initiates
+   * a refund. Partial refunds are deliberately rejected until their commission
+   * allocation policy is specified and implemented.
+   */
+  async recordVerifiedFullRefund(
+    actorUserId: string,
+    input: { orderId: string; provider: string; providerRefundId: string; amountIrr: number; reason: string },
+  ) {
+    const provider = input.provider.trim();
+    const refundId = input.providerRefundId.trim();
+    const reason = input.reason.trim();
+    if (!provider || provider.length > 48 || !refundId || refundId.length > 160 ||
+        !reason || reason.length > 500 ||
+        !Number.isSafeInteger(input.amountIrr) || input.amountIrr <= 0) {
+      throw new BadRequestException({ code: "INVALID_REFUND_RECONCILIATION", message: "Refund provider, reference, reason and positive integer amount are required." });
+    }
+
+    return this.database.transaction(async (client) => {
+      const orderResult = await client.query<{
+        id: string; status: string; amount_irr_snapshot: string; currency_snapshot: string;
+        payment_provider: string | null; user_id: string;
+      }>(
+        `SELECT id, status, amount_irr_snapshot, currency_snapshot, payment_provider, user_id
+         FROM subscription_orders WHERE id = $1 FOR UPDATE`,
+        [input.orderId],
+      );
+      const order = orderResult.rows[0];
+      if (!order) throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND", message: "The subscription order was not found." });
+
+      const priorByReference = await client.query<{
+        id: string; order_id: string; amount_irr: string; status: string;
+      }>(
+        `SELECT id, order_id, amount_irr, status FROM refund_records
+         WHERE provider = $1 AND provider_refund_id = $2 FOR UPDATE`,
+        [provider, refundId],
+      );
+      if (priorByReference.rows[0]) {
+        const prior = priorByReference.rows[0];
+        if (prior.order_id !== order.id || Number(prior.amount_irr) !== input.amountIrr || prior.status !== "verified") {
+          throw new ConflictException({ code: "REFUND_REFERENCE_REUSED", message: "This provider refund reference is already bound to another refund." });
+        }
+        return { orderId: order.id, status: "refunded", duplicate: true };
+      }
+
+      if (order.status === "refunded") {
+        throw new ConflictException({ code: "ORDER_ALREADY_REFUNDED", message: "This order already has a verified refund." });
+      }
+      if (order.status !== "paid" || order.currency_snapshot !== "IRR" ||
+          Number(order.amount_irr_snapshot) !== input.amountIrr || order.payment_provider !== provider) {
+        throw new ConflictException({ code: "REFUND_ORDER_MISMATCH", message: "Only a full refund matching the paid order and its provider can be recorded." });
+      }
+
+      const transactionResult = await client.query<{ total_verified_irr: string }>(
+        `SELECT COALESCE(SUM(amount_irr), 0)::text AS total_verified_irr
+         FROM payment_transactions
+         WHERE order_id = $1 AND provider = $2 AND status = 'verified'
+           AND signature_verified = true AND verified_at IS NOT NULL`,
+        [order.id, provider],
+      );
+      if (Number(transactionResult.rows[0]?.total_verified_irr ?? 0) !== input.amountIrr) {
+        throw new ConflictException({ code: "VERIFIED_PAYMENT_NOT_FOUND", message: "A matching provider-verified payment is required before refund reconciliation." });
+      }
+
+      const priorOrderRefund = await client.query<{ id: string }>(
+        `SELECT id FROM refund_records WHERE order_id = $1 AND status IN ('pending', 'verified')
+         FOR UPDATE`,
+        [order.id],
+      );
+      if (priorOrderRefund.rows[0]) {
+        throw new ConflictException({ code: "ORDER_REFUND_ALREADY_RECORDED", message: "A refund record already exists for this order." });
+      }
+
+      const insertedRefund = await client.query<{ id: string }>(
+        `INSERT INTO refund_records
+           (order_id, provider, provider_refund_id, amount_irr, reason, status, verified_at)
+         VALUES ($1, $2, $3, $4, $5, 'verified', now())
+         RETURNING id`,
+        [order.id, provider, refundId, input.amountIrr, reason],
+      );
+
+      const creditResult = await client.query<{
+        id: string; manager_user_id: string; net_amount_irr: string; available_at: Date;
+      }>(
+        `SELECT id, manager_user_id, net_amount_irr, available_at
+         FROM acquisition_commission_ledger
+         WHERE order_id = $1 AND entry_type = 'commission_credit'
+         FOR UPDATE`,
+        [order.id],
+      );
+      let reversalEntryId: string | null = null;
+      if (creditResult.rows[0]) {
+        const credit = creditResult.rows[0];
+        const reversal = await client.query<{ id: string }>(
+          `INSERT INTO acquisition_commission_ledger
+             (manager_user_id, order_id, source_entry_id, entry_type,
+              sale_amount_irr, manager_gross_share_irr, withholding_irr,
+              net_amount_irr, available_at, note, created_by_user_id)
+           VALUES ($1, $2, $3, 'commission_reversal', 0, 0, 0, $4, $5, $6, $7)
+           RETURNING id`,
+          [credit.manager_user_id, order.id, credit.id, -Number(credit.net_amount_irr),
+            credit.available_at, `Full verified refund: ${reason}`.slice(0, 500), actorUserId],
+        );
+        reversalEntryId = reversal.rows[0]?.id ?? null;
+      }
+
+      await client.query(
+        `UPDATE subscription_orders SET status = 'refunded', updated_at = now() WHERE id = $1 AND status = 'paid'`,
+        [order.id],
+      );
+      await client.query(
+        `UPDATE payment_transactions SET status = 'refunded' WHERE order_id = $1 AND provider = $2 AND status = 'verified'`,
+        [order.id, provider],
+      );
+      await client.query(
+        `UPDATE user_entitlements SET revoked_at = COALESCE(revoked_at, now())
+         WHERE source_order_id = $1 AND revoked_at IS NULL`,
+        [order.id],
+      );
+      await client.query(
+        `INSERT INTO subscription_events(user_id, order_id, event_type, metadata)
+         VALUES ($1, $2, 'refund_verified', $3::jsonb)`,
+        [order.user_id, order.id, JSON.stringify({
+          refundRecordId: insertedRefund.rows[0]?.id,
+          provider,
+          providerRefundId: refundId,
+          amountIrr: input.amountIrr,
+          commissionReversalEntryId: reversalEntryId,
+          verifiedByFinanceUserId: actorUserId,
+        })],
+      );
+      await client.query(
+        `INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
+         VALUES ($1, 'subscription.refund.reconciled', 'subscription_order', $2, $3::jsonb)`,
+        [actorUserId, order.id, JSON.stringify({
+          refundRecordId: insertedRefund.rows[0]?.id,
+          provider,
+          providerRefundId: refundId,
+          amountIrr: input.amountIrr,
+          commissionReversalEntryId: reversalEntryId,
+          mode: "manual_provider_verified_full_refund",
+        })],
+      );
+      return { orderId: order.id, refundRecordId: insertedRefund.rows[0]?.id, commissionReversed: reversalEntryId !== null, status: "refunded", duplicate: false };
+    });
+  }
 }
