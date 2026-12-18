@@ -59,10 +59,12 @@ struct ProfileView: View {
     var body: some View {
         VStack(spacing: 16) {
             Text(name.isEmpty ? "کاربر دورهمی" : name).font(.title2.bold())
-            Button { showPasswordChange = true } label: {
-                Label("تغییر رمز عبور", systemImage: "key.horizontal")
+            if session.isLoggedIn {
+                Button { showPasswordChange = true } label: {
+                    Label("تغییر رمز عبور", systemImage: "key.horizontal")
+                }
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(.bordered)
             if let manager = credentialManager, manager.isMarkedEnrolled {
                 Divider().padding(.horizontal, 32)
                 Text("امنیت حساب").font(.headline)
