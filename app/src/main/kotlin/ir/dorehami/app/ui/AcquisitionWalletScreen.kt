@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import ir.dorehami.app.data.SessionStore
+import ir.dorehami.app.data.PendingWalletWithdrawalRequest
 import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
 import java.text.NumberFormat
@@ -296,23 +297,29 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                     val destinationId = selectedDestinationId ?: return@Button
                     scope.launch {
                         busy = true
-                        val pending = pendingWithdrawal ?: PendingWalletWithdrawalRequest(
-                            idempotencyKey = UUID.randomUUID().toString().replace("-", ""),
-                            amountIrr = amountIrr,
-                            destinationId = destinationId,
-                        ).also {
-                            if (!store.savePendingWalletWithdrawal(it, accountUsername)) {
+                        val request: PendingWalletWithdrawalRequest
+                        val existingPending = pendingWithdrawal
+                        if (existingPending != null) {
+                            request = existingPending
+                        } else {
+                            val created = PendingWalletWithdrawalRequest(
+                                idempotencyKey = UUID.randomUUID().toString().replace("-", ""),
+                                amountIrr = amountIrr,
+                                destinationId = destinationId,
+                            )
+                            if (!store.savePendingWalletWithdrawal(created, accountUsername)) {
                                 error = "ذخیره امن درخواست ناموفق بود؛ دوباره تلاش کنید."
                                 busy = false
                                 return@launch
                             }
-                            pendingWithdrawal = it
+                            pendingWithdrawal = created
+                            request = created
                         }
                         val result = Api.postAuthedWithHeaders(
                             "/acquisition-wallet/withdrawals",
-                            JSONObject().put("amountIrr", pending.amountIrr).put("payoutDestinationId", pending.destinationId),
+                            JSONObject().put("amountIrr", request.amountIrr).put("payoutDestinationId", request.destinationId),
                             store,
-                            mapOf("Idempotency-Key" to pending.idempotencyKey),
+                            mapOf("Idempotency-Key" to request.idempotencyKey),
                         )
                         if (result is ApiResult.Fail) {
                             error = result.message
