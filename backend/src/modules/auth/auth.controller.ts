@@ -12,6 +12,7 @@ import { PasswordLoginDto } from "./dto/password-login.dto";
 import { UsernameRegistrationDto } from "./dto/username-registration.dto";
 import { UsernameLoginDto } from "./dto/username-login.dto";
 import { PasswordSetupDto } from "./dto/password-setup.dto";
+import { ChangePasswordDto } from "./dto/change-password.dto";
 import { RefreshSessionDto } from "./dto/refresh-session.dto";
 import { AccessTokenGuard, AuthenticatedRequest } from "./access-token.guard";
 import { DeviceChallengeDto } from "./dto/device-challenge.dto";
@@ -194,6 +195,51 @@ export class AuthController {
       }, HttpStatus.LOCKED);
     }
     throw new UnauthorizedException({ code: "INVALID_DEVICE_PROOF", message: "The device proof is invalid, expired, already used, or unavailable." });
+  }
+
+
+  @Post("password/change")
+  @UseGuards(AccessTokenGuard, AccountRateLimitGuard)
+  @AccountThrottle({ limit: 3, ttl: 15 * 60_000 })
+  @Throttle({ default: { limit: 3, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 }, installation: { limit: 3, ttl: 15 * 60_000 } })
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Change password after verifying the current password; revoke all sessions and device credentials" })
+  async changePassword(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: ChangePasswordDto })) body: ChangePasswordDto,
+  ) {
+    if (body.newPassword !== body.passwordConfirmation) {
+      throw new BadRequestException({ code: "PASSWORD_CONFIRMATION_MISMATCH", message: "New password confirmation does not match." });
+    }
+    const result = await this.authService.changePassword(
+      request.auth!.userId,
+      body.currentPassword,
+      body.newPassword,
+    );
+    if (result.status === "password_changed") {
+      return { status: "password_changed" as const, requiresReauthentication: true };
+    }
+    if (result.status === "locked") {
+      throw new HttpException({
+        code: "ACCOUNT_TEMPORARILY_LOCKED",
+        message: "Too many incorrect current-password attempts. Try again after the lock expires.",
+        lockedUntil: result.lockedUntil,
+      }, HttpStatus.LOCKED);
+    }
+    if (result.status === "invalid_current_password") {
+      throw new UnauthorizedException({
+        code: "INVALID_CURRENT_PASSWORD",
+        message: "The current password is incorrect.",
+        attemptsRemaining: result.attemptsRemaining,
+      });
+    }
+    if (result.status === "password_unchanged") {
+      throw new BadRequestException({ code: "PASSWORD_UNCHANGED", message: "Choose a password different from the current password." });
+    }
+    if (result.status === "password_not_set") {
+      throw new ConflictException({ code: "PASSWORD_NOT_CONFIGURED", message: "This account does not have a password configured." });
+    }
+    throw new UnauthorizedException({ code: "UNAUTHENTICATED", message: "The account is no longer eligible for password changes." });
   }
 
   @Post("session/refresh")

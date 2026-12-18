@@ -145,7 +145,7 @@ test("daily withdrawal cap includes pending and paid requests and blocks amounts
       monthly_limit_irr: "10000000000",
     }] };
     if (sql.includes("daily_used_irr")) {
-      assert.match(sql, /Asia\\/Tehran/);
+      assert.match(sql, /Asia\/Tehran/);
       return { rows: [{ daily_used_irr: "2000000000", monthly_used_irr: "2000000000" }] };
     }
     if (sql.includes("INSERT INTO acquisition_withdrawals")) inserted = true;
@@ -163,7 +163,7 @@ test("finance cannot approve a withdrawal until its Sheba has been verified", as
   const reviewer = "00000000-0000-4000-8000-000000000004";
   let updated = false;
   const database = fakeDatabase(async (sql) => {
-    if (sql.includes("SELECT id, manager_user_id, payout_destination_id, status")) {
+    if (sql.includes("SELECT id, manager_user_id, payout_destination_id, status FROM acquisition_withdrawals")) {
       return { rows: [{
         id: withdrawal,
         manager_user_id: manager,
