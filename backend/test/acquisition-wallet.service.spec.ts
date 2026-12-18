@@ -243,7 +243,8 @@ test("withdrawal cancellation writes an immutable audit record", async () => {
   assert.equal(result.status, "cancelled");
   const audit = statements.find((entry) => entry.sql.includes("INSERT INTO audit_logs"));
   assert.ok(audit);
-  assert.equal(audit?.values?.[1], "acquisition.wallet.withdrawal.cancelled");
+  assert.match(audit?.sql ?? "", /acquisition\.wallet\.withdrawal\.cancelled/);
+  assert.equal(audit?.values?.[1], withdrawal);
 });
 
 test("withdrawal review writes an audit record for the decision", async () => {
