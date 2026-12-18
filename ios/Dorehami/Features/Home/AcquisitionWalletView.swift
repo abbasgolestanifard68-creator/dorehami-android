@@ -174,7 +174,7 @@ struct AcquisitionWalletView: View {
                                     }
                                 }
                             }
-                            .disabled(!destination.verified)
+                            .disabled(!destination.verified || pendingWithdrawal != nil)
                         }
 
                         TextField("نام صاحب حساب", text: $holderName)
