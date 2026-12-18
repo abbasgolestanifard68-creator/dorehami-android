@@ -74,6 +74,30 @@ test("wallet summary exposes commission recovery debt after a refund follows an 
   assert.equal(wallet.recoveryDueIrr, 800);
 });
 
+test("future-dated commission reversals remain pending and are not reported as collectible debt", async () => {
+  const database = fakeDatabase(async (sql) => {
+    assert.match(sql, /available_at/);
+    return { rows: [{
+      available_ledger_irr: "0",
+      pending_ledger_irr: "-500",
+      gross_commission_irr: "500000",
+      withholding_irr: "50000",
+      reserved_irr: "0",
+      paid_irr: "0",
+      withdrawals_enabled: false,
+      min_withdrawal_irr: null,
+      max_withdrawal_irr: null,
+      settlement_hold_days: null,
+      daily_limit_irr: "2000000000",
+    }] };
+  });
+  const service = new AcquisitionWalletService(database);
+  const wallet = await service.getWallet(manager);
+  assert.equal(wallet.availableIrr, 0);
+  assert.equal(wallet.recoveryDueIrr, 0);
+  assert.equal(wallet.pendingIrr, -500);
+});
+
 test("withdrawal creation serializes on manager row and records a pending request atomically", async () => {
   const statements: string[] = [];
   const database = fakeDatabase(async (sql) => {
