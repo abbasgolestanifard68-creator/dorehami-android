@@ -84,8 +84,19 @@ fun AcquisitionWalletScreen(store: SessionStore) {
     var sheba by rememberSaveable { mutableStateOf("") }
     var holderName by rememberSaveable { mutableStateOf("") }
     var amountToman by rememberSaveable { mutableStateOf("") }
-    var selectedDestinationId by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingIdempotencyKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val accountUsername = store.accountUsername.orEmpty()
+    val restoredPendingWithdrawal = remember(store) {
+        store.loadPendingWalletWithdrawal(accountUsername)
+    }
+    var selectedDestinationId by rememberSaveable {
+        mutableStateOf<String?>(restoredPendingWithdrawal?.destinationId)
+    }
+    var pendingWithdrawal by remember(store) {
+        mutableStateOf(restoredPendingWithdrawal)
+    }
+    if (restoredPendingWithdrawal != null && amountToman.isEmpty()) {
+        amountToman = (restoredPendingWithdrawal.amountIrr / 10L).toString()
+    }
 
     suspend fun refresh() {
         loading = true
@@ -231,7 +242,7 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                     color = if (selectedDestinationId == destination.id) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(14.dp),
                     tonalElevation = 1.dp,
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = destination.verified) { selectedDestinationId = destination.id },
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = destination.verified && pendingWithdrawal == null) { selectedDestinationId = destination.id },
                 ) {
                     Column(Modifier.padding(13.dp)) {
                         Text(destination.holderName, fontWeight = FontWeight.SemiBold)
@@ -267,8 +278,8 @@ fun AcquisitionWalletScreen(store: SessionStore) {
             Text("درخواست برداشت", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             OutlinedTextField(
                 value = amountToman,
-                onValueChange = { amountToman = it.filter(Char::isDigit).take(12); pendingIdempotencyKey = null },
-                enabled = pendingIdempotencyKey == null,
+                onValueChange = { amountToman = it.filter(Char::isDigit).take(12) },
+                enabled = pendingWithdrawal == null,
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("مبلغ برداشت به تومان") },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -286,18 +297,29 @@ fun AcquisitionWalletScreen(store: SessionStore) {
                     val destinationId = selectedDestinationId
                     scope.launch {
                         busy = true
-                        val key = pendingIdempotencyKey ?: UUID.randomUUID().toString().also { pendingIdempotencyKey = it }
+                        val pending = pendingWithdrawal ?: PendingWalletWithdrawalRequest(
+                            idempotencyKey = UUID.randomUUID().toString().replace("-", ""),
+                            amountIrr = amountIrr,
+                            destinationId = destinationId ?: return@launch,
+                        ).also {
+                            if (!store.savePendingWalletWithdrawal(it, accountUsername)) {
+                                error = "ذخیره امن درخواست ناموفق بود؛ دوباره تلاش کنید."
+                                busy = false
+                                return@launch
+                            }
+                            pendingWithdrawal = it
+                        }
                         val result = Api.postAuthedWithHeaders(
                             "/acquisition-wallet/withdrawals",
-                            JSONObject().put("amountIrr", amountIrr).put("payoutDestinationId", destinationId),
+                            JSONObject().put("amountIrr", pending.amountIrr).put("payoutDestinationId", pending.destinationId),
                             store,
-                            mapOf("Idempotency-Key" to key),
+                            mapOf("Idempotency-Key" to pending.idempotencyKey),
                         )
                         if (result is ApiResult.Fail) {
                             error = result.message
-                            if (result.status in 400..499) pendingIdempotencyKey = null
+                            if (result.status in 400..499) {\n                                store.clearPendingWalletWithdrawal(accountUsername)\n                                pendingWithdrawal = null\n                            }
                         } else {
-                            pendingIdempotencyKey = null
+                            store.clearPendingWalletWithdrawal(accountUsername)\n                            pendingWithdrawal = null
                             amountToman = ""
                             refresh()
                         }
