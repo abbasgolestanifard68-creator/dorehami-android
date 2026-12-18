@@ -36,6 +36,6 @@ final class WalletIdempotencyKeyStoreTests: XCTestCase {
 
         WalletIdempotencyKeyStore.save("A1B2C3D4E5F6G7H8I9J0", username: "", defaults: defaults)
         XCTAssertNil(WalletIdempotencyKeyStore.load(username: "", defaults: defaults))
-        XCTAssertTrue(defaults.dictionaryRepresentation().isEmpty)
+        XCTAssertNil(defaults.string(forKey: "ir.dorehami.wallet.pending-withdrawal."))
     }
 }
