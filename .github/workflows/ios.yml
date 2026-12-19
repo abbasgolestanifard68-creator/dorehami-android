@@ -26,7 +26,7 @@ concurrency:
 jobs:
   build-and-test:
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -42,6 +42,7 @@ jobs:
         working-directory: ios
         run: |
           xcodebuild test \
+            -test-iterations 3 \
             -project Dorehami.xcodeproj \
             -scheme Dorehami \
             -destination 'platform=iOS Simulator,name=iPhone 17' \
