@@ -33,7 +33,7 @@ export class MapService {
     const availability = await this.subscriptions.getAvailability(userId);
     await this.purgeExpiredLocations();
     const result = await this.database.transaction((client) =>
-      client.query<{ sharing_enabled: boolean; location_fresh: boolean }>(
+      client.query<{ sharing_enabled: boolean; location_fresh: boolean; online_users_count: number }>(
         `SELECT
            EXISTS (
              SELECT 1 FROM user_map_location_consents
@@ -45,7 +45,19 @@ export class MapService {
              JOIN user_map_location_consents consent
                ON consent.user_id = location.user_id AND consent.revoked_at IS NULL
              WHERE location.user_id = $1 AND location.expires_at > now()
-           ) AS location_fresh`,
+           ) AS location_fresh,
+           (
+             SELECT COUNT(*)::int
+             FROM user_locations online_location
+             JOIN user_map_location_consents online_consent
+               ON online_consent.user_id = online_location.user_id
+              AND online_consent.revoked_at IS NULL
+             JOIN users online_user ON online_user.id = online_location.user_id
+             WHERE online_location.expires_at > now()
+               AND online_user.status = 'active'
+               AND online_user.age_verified_at IS NOT NULL
+               AND online_user.username IS NOT NULL
+           ) AS online_users_count`,
         [userId],
       ),
     );
@@ -54,6 +66,7 @@ export class MapService {
       mapAccessAllowed: !availability.purchaseAvailable || availability.hasActiveSubscription,
       locationSharingEnabled: result.rows[0]?.sharing_enabled === true,
       locationFresh: result.rows[0]?.location_fresh === true,
+      onlineUsersCount: Number(result.rows[0]?.online_users_count ?? 0),
       radiusMeters: MAX_NEARBY_RADIUS_METERS,
       locationPrecisionMeters: 250,
     };
@@ -221,6 +234,7 @@ export class MapService {
         approximate_latitude: number;
         approximate_longitude: number;
         distance_band: "under_1km" | "1_3km" | "3_10km" | "10_25km";
+        is_online: boolean;
       }>(
         `WITH me AS (
            SELECT location.location
@@ -234,6 +248,7 @@ export class MapService {
            other.username,
            other.first_name,
            other.last_name,
+           (other_location.expires_at > now() AND other_consent.revoked_at IS NULL) AS is_online,
            ST_Y(ST_Transform(ST_SnapToGrid(ST_Transform(other_location.location::geometry, 3857), 250.0), 4326)) AS approximate_latitude,
            ST_X(ST_Transform(ST_SnapToGrid(ST_Transform(other_location.location::geometry, 3857), 250.0), 4326)) AS approximate_longitude,
            CASE
@@ -272,6 +287,7 @@ export class MapService {
         username: row.username,
         firstName: row.first_name ?? "",
         lastName: row.last_name ?? "",
+        isOnline: row.is_online === true,
         latitude: Number(row.approximate_latitude),
         longitude: Number(row.approximate_longitude),
         distanceBand: row.distance_band,
