@@ -88,11 +88,13 @@ struct AcquisitionWalletView: View {
     @State private var holderName = ""
     @State private var sheba = ""
     @State private var amountToman = ""
-    // Persist an in-flight withdrawal key per account so an app restart or
-    // lost network response cannot accidentally create a second request.
-    private var pendingWithdrawal: PendingWalletWithdrawal? {
-        get { WalletIdempotencyKeyStore.load(username: session.username) }
-        set { WalletIdempotencyKeyStore.save(newValue, username: session.username) }
+    // Keep the in-flight key in SwiftUI state and persist it per account so
+    // a restart or lost network response cannot create a duplicate request.
+    @State private var pendingWithdrawal: PendingWalletWithdrawal?
+
+    private func setPendingWithdrawal(_ value: PendingWalletWithdrawal?) {
+        pendingWithdrawal = value
+        WalletIdempotencyKeyStore.save(value, username: session.username)
     }
 
     var body: some View {
@@ -311,6 +313,7 @@ struct AcquisitionWalletView: View {
     private func load() async {
         loading = true
         error = nil
+        pendingWithdrawal = WalletIdempotencyKeyStore.load(username: session.username)
         if let pending = pendingWithdrawal {
             amountToman = String(pending.amountIrr / 10)
             selectedDestinationID = pending.destinationID
@@ -404,7 +407,7 @@ struct AcquisitionWalletView: View {
             amountIrr: toman * 10,
             destinationID: destinationID
         )
-        pendingWithdrawal = pending
+        setPendingWithdrawal(pending)
         Task {
             let result = await Api.postAuthed(
                 "/acquisition-wallet/withdrawals",
@@ -415,13 +418,13 @@ struct AcquisitionWalletView: View {
             await MainActor.run {
                 switch result {
                 case .ok:
-                    pendingWithdrawal = nil
+                    setPendingWithdrawal(nil)
                     amountToman = ""
                     error = nil
                     Task { await load() }
                 case .fail(_, let message, let status):
                     error = message
-                    if (400...499).contains(status) { pendingWithdrawal = nil }
+                    if (400...499).contains(status) { setPendingWithdrawal(nil) }
                 }
                 busy = false
             }

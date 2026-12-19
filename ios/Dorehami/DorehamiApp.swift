@@ -55,6 +55,9 @@ struct RootView: View {
                                 }
                             }
                         }
+                    },
+                    onPasswordChanged: {
+                        registrationNotice = "رمز عبور تغییر کرد؛ با رمز جدید دوباره وارد شوید."
                     }
                 )
             } else if showRegister {

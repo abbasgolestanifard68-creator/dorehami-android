@@ -6,6 +6,7 @@ struct HomeView: View {
     let name: String
     let repo: any ChatRepository
     let onLogout: () -> Void
+    let onPasswordChanged: () -> Void
 
     @State private var walletAvailable = false
     @State private var financeAvailable = false
@@ -22,7 +23,7 @@ struct HomeView: View {
                 AdminAcquisitionFinanceView()
                     .tabItem { Label("مدیریت مالی", systemImage: "chart.bar.xaxis") }
             }
-            ProfileView(name: name, onLogout: onLogout)
+            ProfileView(name: name, onLogout: onLogout, onPasswordChanged: onPasswordChanged)
                 .tabItem { Label("پروفایل", systemImage: "person") }
         }
         .task { await loadAuthorizedTabs() }
@@ -44,6 +45,9 @@ struct ProfileView: View {
     let name: String
     let onLogout: () -> Void
 
+    let onPasswordChanged: () -> Void
+
+    @State private var showPasswordChange = false
     @State private var biometricBusy = false
     @State private var biometricMessage: String?
 
@@ -55,6 +59,12 @@ struct ProfileView: View {
     var body: some View {
         VStack(spacing: 16) {
             Text(name.isEmpty ? "کاربر دورهمی" : name).font(.title2.bold())
+            if session.isLoggedIn {
+                Button { showPasswordChange = true } label: {
+                    Label("تغییر رمز عبور", systemImage: "key.horizontal")
+                }
+                .buttonStyle(.bordered)
+            }
             if let manager = credentialManager, manager.isMarkedEnrolled {
                 Divider().padding(.horizontal, 32)
                 Text("امنیت حساب").font(.headline)
@@ -78,6 +88,10 @@ struct ProfileView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sheet(isPresented: $showPasswordChange) {
+            PasswordChangeView(onSuccess: onPasswordChanged)
+                .environmentObject(session)
+        }
     }
 
     private func revokeBiometrics() {
