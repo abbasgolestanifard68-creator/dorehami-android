@@ -38,6 +38,12 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
+      - name: Install iOS Simulator runtime
+        run: |
+          xcrun simctl list > /dev/null
+          xcodebuild -downloadPlatform iOS
+          xcrun simctl list devices available
+
       - name: Build and test without code signing
         working-directory: ios
         run: |
