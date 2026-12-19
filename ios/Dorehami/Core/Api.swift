@@ -33,7 +33,7 @@ actor RefreshGate {
 
         let waiterID = UUID()
         let result = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
+            await withCheckedContinuation { (continuation: CheckedContinuation<Bool?, Never>) in
                 if Task.isCancelled {
                     continuation.resume(returning: false)
                 } else {
