@@ -8,10 +8,17 @@ import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** ذخیرهٔ نشست در حافظهٔ خصوصی اپ؛ توکن‌ها با کلید Keystore رمزنگاری می‌شوند. */
+data class PendingWalletWithdrawalRequest(
+    val idempotencyKey: String,
+    val amountIrr: Long,
+    val destinationId: String,
+)
+
 class SessionStore(context: Context) {
     private val p = context.getSharedPreferences("session", Context.MODE_PRIVATE)
     private val crypto = TokenCrypto()
     private val refreshReplayLock = Any()
+    private val walletWithdrawalReplayLock = Any()
     val sessionExpired = MutableStateFlow(false)
 
     init {
@@ -126,6 +133,56 @@ class SessionStore(context: Context) {
     } catch (_: Exception) {
         null
     }
+
+    /** Store the exact pending wallet withdrawal encrypted and scoped to the account. */
+    fun loadPendingWalletWithdrawal(username: String = accountUsername.orEmpty()): PendingWalletWithdrawalRequest? =
+        synchronized(walletWithdrawalReplayLock) {
+            val normalized = username.trim().lowercase()
+            if (normalized.isEmpty()) return@synchronized null
+            val raw = p.getString(walletWithdrawalPreferenceKey(normalized), null) ?: return@synchronized null
+            val plaintext = crypto.decrypt(raw) ?: return@synchronized null
+            val request = try {
+                val json = JSONObject(plaintext)
+                PendingWalletWithdrawalRequest(
+                    idempotencyKey = json.getString("idempotencyKey"),
+                    amountIrr = json.getLong("amountIrr"),
+                    destinationId = json.getString("destinationId"),
+                )
+            } catch (_: Exception) {
+                return@synchronized null
+            }
+            if (!request.idempotencyKey.matches(Regex("^[A-Za-z0-9_-]{20,128}$")) ||
+                request.amountIrr <= 0 || request.destinationId.isBlank()) return@synchronized null
+            request
+        }
+
+    fun savePendingWalletWithdrawal(
+        request: PendingWalletWithdrawalRequest,
+        username: String = accountUsername.orEmpty(),
+    ): Boolean = synchronized(walletWithdrawalReplayLock) {
+        val normalized = username.trim().lowercase()
+        if (normalized.isEmpty() ||
+            !request.idempotencyKey.matches(Regex("^[A-Za-z0-9_-]{20,128}$")) ||
+            request.amountIrr <= 0 || request.destinationId.isBlank()) return@synchronized false
+        val encoded = JSONObject()
+            .put("idempotencyKey", request.idempotencyKey)
+            .put("amountIrr", request.amountIrr)
+            .put("destinationId", request.destinationId)
+            .toString()
+        val encrypted = crypto.encrypt(encoded) ?: return@synchronized false
+        if (!p.edit().putString(walletWithdrawalPreferenceKey(normalized), encrypted).commit()) return@synchronized false
+        loadPendingWalletWithdrawal(normalized) == request
+    }
+
+    fun clearPendingWalletWithdrawal(username: String = accountUsername.orEmpty()) {
+        synchronized(walletWithdrawalReplayLock) {
+            val normalized = username.trim().lowercase()
+            if (normalized.isNotEmpty()) p.edit().remove(walletWithdrawalPreferenceKey(normalized)).commit()
+        }
+    }
+
+    private fun walletWithdrawalPreferenceKey(username: String): String =
+        "wallet_withdrawal_pending_$username"
 
     /** Clear only the session that produced this refresh response; never erase a newer login. */
     fun clearIfRefreshTokenMatches(expectedRefreshToken: String): Boolean = synchronized(refreshReplayLock) {

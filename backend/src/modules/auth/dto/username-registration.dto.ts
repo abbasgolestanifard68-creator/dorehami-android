@@ -70,6 +70,13 @@ export class UsernameRegistrationDto {
   @Equals("1.0")
   termsVersion!: string;
 
+  @ApiPropertyOptional({ minLength: 6, maxLength: 32, description: "Optional one-time acquisition referral code captured during registration." })
+  @IsOptional()
+  @IsString()
+  @Length(6, 32)
+  @Matches(/^[A-Za-z0-9_-]{6,32}$/)
+  referralCode?: string;
+
   @ApiProperty({ example: "2f0f8b25-2c7d-4c7f-9f2d-2f7e4c9f8c1a" })
   @IsString()
   @Matches(/^[a-zA-Z0-9_-]{8,64}$/)

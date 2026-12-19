@@ -55,6 +55,31 @@ export class AuthService {
           [username, input.firstName.trim(), input.lastName.trim(), input.gender ?? null, input.instagramId?.trim().replace(/^@/, "").toLowerCase() || null, input.bio?.trim() || null, input.dateOfBirth, passwordHash],
         );
         const userId = created.rows[0].id;
+        const referralCode = input.referralCode?.trim();
+        if (referralCode) {
+          const linkResult = await client.query(
+            `SELECT id, manager_user_id
+             FROM acquisition_links
+             WHERE code = $1 AND status = 'active'
+             FOR SHARE`,
+            [referralCode],
+          );
+          const link = linkResult.rows[0] as { id: string; manager_user_id: string } | undefined;
+          if (!link || link.manager_user_id === userId) {
+            throw new ConflictException({ code: "REFERRAL_CODE_INVALID", message: "This acquisition referral code is invalid or unavailable." });
+          }
+          await client.query(
+            `INSERT INTO referral_attributions
+               (referred_user_id, acquisition_link_id, manager_user_id, attribution_source)
+             VALUES ($1, $2, $3, 'signup')`,
+            [userId, link.id, link.manager_user_id],
+          );
+          await client.query(
+            `INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
+             VALUES ($1, 'acquisition.referral.attributed', 'user', $1, $2::jsonb)`,
+            [userId, JSON.stringify({ acquisitionLinkId: link.id, managerUserId: link.manager_user_id, attributionSource: "signup" })],
+          );
+        }
         const interestCodes = input.interests ?? [];
         if (interestCodes.length > 0) {
           const savedInterests = await client.query(
