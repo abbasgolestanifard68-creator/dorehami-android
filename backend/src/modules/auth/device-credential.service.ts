@@ -51,6 +51,14 @@ export class DeviceCredentialService {
     const id = randomUUID();
     const challenge = randomBytes(32).toString("base64url");
     const result = await this.database.transaction(async (client) => {
+      // Keep the global auth lock order consistent with logout, registration,
+      // login and credential revocation: user first, then the session.
+      const user = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
+        [userId],
+      );
+      if (!user.rowCount) return false;
+
       const session = await client.query<{ installation_id: string }>(
         "SELECT installation_id FROM sessions WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND access_expires_at > now() AND expires_at > now() FOR UPDATE",
         [sessionId, userId],
