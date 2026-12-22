@@ -277,6 +277,43 @@ test("withdrawal request fails when available balance is insufficient", async ()
   assert.equal(inserted, false);
 });
 
+test("withdrawal cancellation writes an immutable audit record", async () => {
+  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const database = fakeDatabase(async (sql, values) => {
+    statements.push({ sql, values });
+    if (sql.includes("SELECT id, status FROM acquisition_withdrawals")) {
+      return { rows: [{ id: withdrawal, status: "submitted" }] };
+    }
+    return { rows: [] };
+  });
+  const service = new AcquisitionWalletService(database);
+  const result = await service.cancelWithdrawal(manager, withdrawal);
+  assert.equal(result.status, "cancelled");
+  const audit = statements.find((entry) => entry.sql.includes("INSERT INTO audit_logs"));
+  assert.ok(audit);
+  assert.match(audit?.sql ?? "", /acquisition\.wallet\.withdrawal\.cancelled/);
+  assert.equal(audit?.values?.[1], withdrawal);
+});
+
+test("withdrawal review writes an audit record for the decision", async () => {
+  const reviewer = "00000000-0000-4000-8000-000000000004";
+  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const database = fakeDatabase(async (sql, values) => {
+    statements.push({ sql, values });
+    if (sql.includes("SELECT id, manager_user_id, payout_destination_id")) {
+      return { rows: [{ id: withdrawal, manager_user_id: manager, payout_destination_id: destination, status: "submitted" }] };
+    }
+    if (sql.includes("SELECT id FROM acquisition_payout_destinations")) return { rows: [{ id: destination }] };
+    return { rows: [] };
+  });
+  const service = new AcquisitionWalletService(database);
+  const result = await service.reviewWithdrawal(reviewer, withdrawal, "approved");
+  assert.equal(result.status, "approved");
+  const audit = statements.find((entry) => entry.sql.includes("INSERT INTO audit_logs"));
+  assert.ok(audit);
+  assert.equal(audit?.values?.[1], "acquisition.wallet.withdrawal.approved");
+});
+
 test("a manager cannot approve their own withdrawal", async () => {
   const database = fakeDatabase(async (sql) => {
     assert.match(sql, /FOR UPDATE/);
