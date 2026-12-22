@@ -26,7 +26,10 @@ class DeviceKeyManager(accountKey: String = "") {
 
     private fun keyStore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
-    fun hasKey(): Boolean = keyStore().containsAlias(keyAlias)
+    /** Biometric/Keystore availability is optional; vendor Keystore failures must never crash app startup. */
+    fun hasKey(): Boolean = runCatching {
+        keyStore().containsAlias(keyAlias)
+    }.getOrDefault(false)
 
     fun getOrCreateKeyPair(): KeyPair {
         val store = keyStore()
