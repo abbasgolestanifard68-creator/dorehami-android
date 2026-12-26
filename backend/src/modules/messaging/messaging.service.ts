@@ -14,7 +14,8 @@ type MessageRow = {
   sequence: string | number;
   senderUserId: string;
   clientMessageId: string;
-  body: string;
+  text: string;
+  mine: boolean;
   createdAt: Date;
 };
 
@@ -287,14 +288,14 @@ export class MessagingService {
       const existing = await client.query<MessageRow>(
         `SELECT id, conversation_id AS "conversationId", sequence,
                 sender_user_id AS "senderUserId", client_message_id AS "clientMessageId",
-                body, created_at AS "createdAt"
+                body AS text, true AS mine, created_at AS "createdAt"
          FROM conversation_messages
          WHERE conversation_id = $1 AND sender_user_id = $2 AND client_message_id = $3`,
         [conversationId, userId, clientMessageId],
       );
       if (existing.rowCount) {
         const prior = existing.rows[0];
-        if (prior.body !== body) throw new ConflictException({ code: "IDEMPOTENCY_KEY_REUSED" });
+        if (prior.text !== body) throw new ConflictException({ code: "IDEMPOTENCY_KEY_REUSED" });
         return { message: prior, duplicate: true };
       }
 
@@ -314,7 +315,7 @@ export class MessagingService {
          VALUES ($1, $2, $3, $4, 'text', $5)
          RETURNING id, conversation_id AS "conversationId", sequence,
                    sender_user_id AS "senderUserId", client_message_id AS "clientMessageId",
-                   body, created_at AS "createdAt"`,
+                   body AS text, true AS mine, created_at AS "createdAt"`,
         [conversationId, sequence, userId, clientMessageId, body],
       );
       return { message: inserted.rows[0], duplicate: false };
