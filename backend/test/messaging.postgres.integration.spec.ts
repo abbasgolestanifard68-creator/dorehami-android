@@ -583,3 +583,80 @@ test("concurrent friendship acceptance and cancellation resolve one pending requ
     await pool.end();
   }
 });
+
+
+test("concurrent friendship acceptance and block cannot leave an accepted friendship behind a block", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  const friends = new FriendsService(database);
+  try {
+    const inserted = await pool.query<{ id: string; username: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'friend-block-race-test'),
+              ($2, now(), 'friend-block-race-test')
+       RETURNING id, username`,
+      [`fba_sender_${suffix}`, `fba_recipient_${suffix}`],
+    );
+    assert.equal(inserted.rows.length, 2);
+    const senderId = inserted.rows.find((row) => row.username.startsWith("fba_sender_"))!.id;
+    const recipientId = inserted.rows.find((row) => row.username.startsWith("fba_recipient_"))!.id;
+    const request = await pool.query<{ id: string }>(
+      `INSERT INTO friendship_requests (requester_user_id, addressee_user_id, status)
+       VALUES ($1, $2, 'pending')
+       RETURNING id`,
+      [senderId, recipientId],
+    );
+    const requestId = request.rows[0].id;
+
+    const race = await Promise.allSettled([
+      friends.acceptRequest(recipientId, requestId),
+      friends.blockUser(senderId, recipientId),
+    ]);
+    assert.equal(race[1].status, "fulfilled");
+    assert.ok(
+      race[0].status === "fulfilled" ||
+      (race[0].status === "rejected" && race[0].reason instanceof NotFoundException),
+    );
+
+    const block = await pool.query(
+      "SELECT 1 FROM user_blocks WHERE blocker_user_id = $1 AND blocked_user_id = $2",
+      [senderId, recipientId],
+    );
+    assert.equal(block.rowCount, 1);
+    const finalState = await pool.query<{ status: string }>(
+      "SELECT status FROM friendship_requests WHERE id = $1",
+      [requestId],
+    );
+    assert.equal(finalState.rowCount, 1);
+    assert.ok(["canceled", "removed"].includes(finalState.rows[0].status));
+    if (race[0].status === "fulfilled") {
+      assert.equal(finalState.rows[0].status, "removed");
+    } else {
+      assert.equal(finalState.rows[0].status, "canceled");
+    }
+  } finally {
+    // CI database is ephemeral; job teardown removes these uniquely named fixtures.
+    await pool.end();
+  }
+});
