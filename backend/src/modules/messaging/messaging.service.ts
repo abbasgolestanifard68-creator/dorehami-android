@@ -152,6 +152,30 @@ export class MessagingService {
     }
 
     return this.db.transaction(async (client) => {
+      const snapshot = await client.query<{
+        id: string; conversation_type: "direct" | "group" | "channel";
+        direct_user_low: string | null; direct_user_high: string | null;
+      }>(
+        "SELECT id, conversation_type, direct_user_low, direct_user_high FROM conversations WHERE id = $1",
+        [conversationId],
+      );
+      const initial = snapshot.rows[0];
+      if (!initial || initial.conversation_type !== "direct") throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      const recipientId = initial.direct_user_low === userId ? initial.direct_user_high : initial.direct_user_low;
+      if (!recipientId) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+      // Use the same pair lock as block/unblock and direct-conversation creation.
+      // Then lock both accounts before the conversation row to serialize privacy changes.
+      await this.lockPair(client, userId, recipientId);
+      const participants = await client.query<{ id: string }>(
+        `SELECT id FROM users
+         WHERE id = ANY($1::uuid[]) AND status = 'active' AND age_verified_at IS NOT NULL
+         ORDER BY id FOR UPDATE`,
+        [[userId, recipientId]],
+      );
+      const activeIds = new Set(participants.rows.map((participant) => participant.id));
+      if (!activeIds.has(userId) || !activeIds.has(recipientId)) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
       const conversation = await client.query<{
         id: string; conversation_type: "direct" | "group" | "channel";
         direct_user_low: string | null; direct_user_high: string | null;
@@ -160,7 +184,11 @@ export class MessagingService {
         [conversationId],
       );
       const row = conversation.rows[0];
-      if (!row || row.conversation_type !== "direct") throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      if (!row || row.conversation_type !== "direct" ||
+          !((row.direct_user_low === userId && row.direct_user_high === recipientId) ||
+            (row.direct_user_high === userId && row.direct_user_low === recipientId))) {
+        throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      }
 
       const members = await client.query<{ user_id: string }>(
         `SELECT cm.user_id FROM conversation_members cm
@@ -174,9 +202,8 @@ export class MessagingService {
       const memberIds = new Set(members.rows.map((member) => member.user_id));
       if (!memberIds.has(userId)) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
 
-      if (row.conversation_type === "direct") {
-        const recipientId = row.direct_user_low === userId ? row.direct_user_high : row.direct_user_low;
-        if (!recipientId || !memberIds.has(recipientId)) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      {
+        if (!memberIds.has(recipientId)) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
         const blocked = await client.query(
           `SELECT 1 FROM user_blocks
            WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
