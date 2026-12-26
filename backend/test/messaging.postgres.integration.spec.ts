@@ -221,7 +221,7 @@ test("read receipt and block serialize on the participant pair; blocked read rec
 });
 
 
-test("history read and age-eligibility revocation serialize on the reader account row", {
+test("history read and account suspension serialize on the reader account row", {
   skip: !databaseUrl,
 }, async () => {
   if (!databaseUrl) return;
@@ -263,7 +263,7 @@ test("history read and age-eligibility revocation serialize on the reader accoun
 
     const race = await Promise.allSettled([
       messaging.getMessages(readerId, conversationId, 0, 20),
-      pool.query("UPDATE users SET age_verified_at = NULL WHERE id = $1", [readerId]),
+      pool.query("UPDATE users SET status = 'suspended', updated_at = now() WHERE id = $1", [readerId]),
     ]);
     assert.equal(race[1].status, "fulfilled");
     assert.equal(race[1].status === "fulfilled" ? race[1].value.rowCount : 0, 1);
