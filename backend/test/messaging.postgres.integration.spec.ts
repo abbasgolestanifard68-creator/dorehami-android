@@ -736,3 +736,81 @@ test("concurrent friend-request creation and block never leave a pending request
     await pool.end();
   }
 });
+
+
+test("concurrent friendship acceptance and rejection resolve one pending request exactly once", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  const friends = new FriendsService(database);
+  try {
+    const requesterUsername = `far_requester_${suffix}`;
+    const addresseeUsername = `far_addressee_${suffix}`;
+    const inserted = await pool.query<{ id: string; username: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'friend-accept-reject-race-test'),
+              ($2, now(), 'friend-accept-reject-race-test')
+       RETURNING id, username`,
+      [requesterUsername, addresseeUsername],
+    );
+    assert.equal(inserted.rows.length, 2);
+    const requesterId = inserted.rows.find((row) => row.username === requesterUsername)!.id;
+    const addresseeId = inserted.rows.find((row) => row.username === addresseeUsername)!.id;
+    const request = await pool.query<{ id: string }>(
+      `INSERT INTO friendship_requests (requester_user_id, addressee_user_id, status)
+       VALUES ($1, $2, 'pending')
+       RETURNING id`,
+      [requesterId, addresseeId],
+    );
+    const requestId = request.rows[0].id;
+
+    const race = await Promise.allSettled([
+      friends.acceptRequest(addresseeId, requestId),
+      friends.rejectRequest(addresseeId, requestId),
+    ]);
+    const fulfilled = race.filter((result) => result.status === "fulfilled");
+    const rejected = race.filter((result) => result.status === "rejected");
+    assert.equal(fulfilled.length, 1);
+    assert.equal(rejected.length, 1);
+    assert.ok(
+      rejected[0].status === "rejected" &&
+      rejected[0].reason instanceof NotFoundException,
+    );
+
+    const finalState = await pool.query<{ status: string; accepted_at: Date | null }>(
+      "SELECT status, accepted_at FROM friendship_requests WHERE id = $1",
+      [requestId],
+    );
+    assert.equal(finalState.rowCount, 1);
+    if (fulfilled[0].status === "fulfilled" && fulfilled[0].value.status === "friends") {
+      assert.equal(finalState.rows[0].status, "accepted");
+      assert.ok(finalState.rows[0].accepted_at instanceof Date);
+    } else {
+      assert.equal(finalState.rows[0].status, "rejected");
+      assert.equal(finalState.rows[0].accepted_at, null);
+    }
+  } finally {
+    // CI database is ephemeral; job teardown removes these uniquely named fixtures.
+    await pool.end();
+  }
+});
