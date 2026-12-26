@@ -1053,3 +1053,70 @@ test("concurrent reciprocal friend requests create exactly one pending canonical
     await pool.end();
   }
 });
+
+
+test("concurrent friend-request privacy change and send serialize on the recipient account", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  const friends = new FriendsService(database);
+  try {
+    const senderUsername = `pvs_${suffix}`;
+    const recipientUsername = `pvr_${suffix}`;
+    const inserted = await pool.query<{ id: string; username: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'privacy-send-race-test'),
+              ($2, now(), 'privacy-send-race-test')
+       RETURNING id, username`,
+      [senderUsername, recipientUsername],
+    );
+    assert.equal(inserted.rows.length, 2);
+    const senderId = inserted.rows.find((row) => row.username === senderUsername)!.id;
+    const recipientId = inserted.rows.find((row) => row.username === recipientUsername)!.id;
+
+    const race = await Promise.allSettled([
+      friends.setFriendRequestVisibility(recipientId, "nobody"),
+      friends.sendRequest(senderId, recipientUsername),
+    ]);
+    assert.equal(race[0].status, "fulfilled");
+    assert.deepEqual(await friends.getFriendRequestVisibility(recipientId), {
+      friendRequestVisibility: "nobody",
+    });
+
+    const finalRequests = await pool.query<{ status: string }>(
+      `SELECT status FROM friendship_requests
+       WHERE requester_user_id = $1 AND addressee_user_id = $2`,
+      [senderId, recipientId],
+    );
+    if (race[1].status === "fulfilled") {
+      assert.equal(race[1].value.status, "request_sent");
+      assert.equal(finalRequests.rowCount, 1);
+      assert.equal(finalRequests.rows[0].status, "pending");
+    } else {
+      assert.ok(race[1].reason instanceof NotFoundException);
+      assert.equal(finalRequests.rowCount, 0);
+    }
+  } finally {
+    await pool.end();
+  }
+});
