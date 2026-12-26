@@ -104,3 +104,48 @@ test("read cursor cannot move beyond latest sequence and cannot move backwards",
   assert.deepEqual(await service.markRead("user-1", "c1", 5), { lastReadSequence: 8 });
   assert.equal(saved, 8);
 });
+
+
+test("recipient privacy set to nobody prevents creating a direct conversation", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
+    if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) return { rows: [{ id: "sender" }, { id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT private_message_visibility")) return { rows: [{ private_message_visibility: "nobody" }], rowCount: 1 };
+    throw new Error("Conversation must not be inserted when privacy is nobody");
+  });
+  await assert.rejects(() => service.createDirectConversation("sender", "recipient"), (error: unknown) => error instanceof NotFoundException);
+});
+
+test("direct send acquires pair lock before participant and conversation row locks", async () => {
+  const seen: string[] = [];
+  const service = serviceWithQuery(async (sql) => {
+    seen.push(sql);
+    if (sql.includes("FROM conversations") && !sql.includes("FOR UPDATE")) return { rows: [{ id: "c1", conversation_type: "direct", direct_user_low: "sender", direct_user_high: "recipient" }], rowCount: 1 };
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) return { rows: [{ id: "sender" }, { id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM conversations") && sql.includes("FOR UPDATE")) return { rows: [{ id: "c1", conversation_type: "direct", direct_user_low: "sender", direct_user_high: "recipient" }], rowCount: 1 };
+    if (sql.includes("FROM conversation_members")) return { rows: [{ user_id: "sender" }, { user_id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT private_message_visibility")) return { rows: [], rowCount: 0 };
+    if (sql.includes("FROM conversation_messages")) return { rows: [], rowCount: 0 };
+    if (sql.includes("UPDATE conversations")) return { rows: [{ sequence: 1 }], rowCount: 1 };
+    if (sql.includes("INSERT INTO conversation_messages")) return { rows: [{ id: "m2", body: "hello" }], rowCount: 1 };
+    throw new Error("Unexpected query: " + sql);
+  });
+  await service.sendMessage("sender", "c1", "client-message-id-0002", "hello");
+  const pairLock = seen.findIndex((sql) => sql.includes("pg_advisory_xact_lock"));
+  const userLock = seen.findIndex((sql) => sql.includes("FROM users") && sql.includes("FOR UPDATE"));
+  const conversationLock = seen.findIndex((sql) => sql.includes("FROM conversations") && sql.includes("FOR UPDATE"));
+  assert.ok(pairLock >= 0 && pairLock < userLock && userLock < conversationLock);
+});
+
+test("non-members cannot read direct message history", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("FROM conversations WHERE id = $1")) return { rows: [{ conversation_type: "direct", direct_user_low: "owner", direct_user_high: "other" }], rowCount: 1 };
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("FROM conversation_members cm")) return { rows: [], rowCount: 0 };
+    throw new Error("Message history query must not run for a non-member");
+  });
+  await assert.rejects(() => service.getMessages("outsider", "c1", 0, 20), (error: unknown) => error instanceof NotFoundException);
+});
