@@ -501,7 +501,7 @@ test("a concurrent friendship removal and friends-only send serialize safely", {
       (error: unknown) => error instanceof NotFoundException,
     );
     await assert.rejects(
-      () => messaging.getMessages(senderId, created.conversationId),
+      () => messaging.getMessages(senderId, created.conversationId, 0, 100),
       (error: unknown) => error instanceof NotFoundException,
     );
   } finally {
