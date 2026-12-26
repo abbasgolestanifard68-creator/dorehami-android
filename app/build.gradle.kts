@@ -7,7 +7,14 @@ plugins {
 }
 
 dependencyLocking {
-    lockAllConfigurations()
+    lockConfigurations.addAll(
+        listOf(
+            "debugRuntimeClasspath",
+            "releaseRuntimeClasspath",
+            "debugUnitTestRuntimeClasspath",
+            "releaseUnitTestRuntimeClasspath"
+        )
+    )
 }
 
 // کلید debug ثابت (محرمانه نیست و فقط برای debug است): بدون آن، هر ساخت در CI کلید تازه‌ای می‌سازد
