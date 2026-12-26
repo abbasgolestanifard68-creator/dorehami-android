@@ -361,3 +361,75 @@ test("a concurrent privacy change and send serialize so nobody prevents later me
     await pool.end();
   }
 });
+
+
+test("a concurrent read cursor and send cannot advance beyond committed history", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  const messaging = new MessagingService(database);
+  try {
+    const inserted = await pool.query<{ id: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'messaging-read-race-test'),
+              ($2, now(), 'messaging-read-race-test')
+       RETURNING id`,
+      [`mrr_sender_${suffix}`, `mrr_recipient_${suffix}`],
+    );
+    assert.equal(inserted.rows.length, 2);
+    const [senderId, recipientId] = inserted.rows.map((row) => row.id);
+    const created = await messaging.createDirectConversation(senderId, recipientId);
+    await messaging.sendMessage(senderId, created.conversationId, randomUUID(), "first committed message");
+
+    const race = await Promise.allSettled([
+      messaging.markRead(recipientId, created.conversationId, 2),
+      messaging.sendMessage(senderId, created.conversationId, randomUUID(), "second concurrent message"),
+    ]);
+    assert.equal(race[1].status, "fulfilled");
+    if (race[0].status === "rejected") {
+      assert.ok(race[0].reason instanceof BadRequestException);
+    }
+
+    const state = await pool.query<{ last_read_sequence: string; latest_sequence: string }>(
+      `SELECT cm.last_read_sequence::text AS last_read_sequence,
+              (c.next_message_sequence - 1)::text AS latest_sequence
+       FROM conversation_members cm
+       JOIN conversations c ON c.id = cm.conversation_id
+       WHERE cm.conversation_id = $1 AND cm.user_id = $2`,
+      [created.conversationId, recipientId],
+    );
+    assert.equal(state.rowCount, 1);
+    assert.equal(state.rows[0].latest_sequence, "2");
+    assert.ok(Number(state.rows[0].last_read_sequence) <= Number(state.rows[0].latest_sequence));
+    if (race[0].status === "fulfilled") {
+      assert.equal(race[0].value.lastReadSequence, 2);
+      assert.equal(state.rows[0].last_read_sequence, "2");
+    } else {
+      assert.equal(state.rows[0].last_read_sequence, "0");
+    }
+  } finally {
+    // CI uses an ephemeral PostgreSQL service database; committed fixtures are
+    // intentionally left to the job teardown because message history is append-only.
+    await pool.end();
+  }
+});
