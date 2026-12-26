@@ -423,6 +423,14 @@ export class MessagingService {
       );
       if (blocked.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
 
+      // Lock the reader account before the conversation row so account
+      // deactivation/age-eligibility changes cannot race a read-cursor update.
+      const account = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
+        [userId],
+      );
+      if (!account.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
       const conversation = await client.query<{
         conversation_type: "direct" | "group" | "channel";
         direct_user_low: string | null;
