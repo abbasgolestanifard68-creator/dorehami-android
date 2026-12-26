@@ -14,7 +14,9 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
+  security-events: write
 
 concurrency:
   group: nestjs-backend-${{ github.workflow }}-${{ github.ref }}
@@ -22,6 +24,8 @@ concurrency:
 
 jobs:
   verify:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
@@ -86,3 +90,16 @@ jobs:
       - name: Build
         working-directory: backend
         run: npm run build
+
+  osv-scan:
+    name: Scan backend lockfile against OSV
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.8.1
+    with:
+      scan-args: |-
+        --lockfile=./backend/package-lock.json
+      upload-sarif: true
+      fail-on-vuln: true
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
