@@ -23,7 +23,12 @@ function assertAllowedMessageBody(raw: string): string {
   if (!body || body.length > 4000) {
     throw new BadRequestException({ code: "INVALID_MESSAGE_BODY" });
   }
-  if (/\b(?:https?:\/\/|www\.)/i.test(body)) {
+  if (
+    /\b(?:https?:\/\/|www\.)/i.test(body) ||
+    /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s]*)?/i.test(body) ||
+    /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:\/[^\s]*)?/i.test(body) ||
+    /\[[0-9a-f:]{3,}\](?::\d+)?/i.test(body)
+  ) {
     throw new BadRequestException({ code: "EXTERNAL_LINKS_NOT_ALLOWED" });
   }
 
