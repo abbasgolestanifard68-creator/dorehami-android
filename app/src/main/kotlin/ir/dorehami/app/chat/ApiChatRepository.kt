@@ -20,8 +20,14 @@ class ApiChatRepository(private val store: SessionStore) : ChatRepository {
         val arr = response.optJSONArray("conversations") ?: JSONArray()
         return (0 until arr.length()).map { index ->
             val json = arr.getJSONObject(index)
-            val conversation = ChatApiMapper.conversation(json)
-            lastSequenceByConversation[conversation.id] = ChatApiMapper.lastMessageSequence(json)
+            val conversation = ChatApiMapper.conversation(
+                id = json.getString("id"),
+                title = json.optString("title"),
+                lastMessage = json.optString("lastMessage"),
+                lastMessageAt = json.optString("lastMessageAt"),
+                unread = json.optInt("unread"),
+            )
+            lastSequenceByConversation[conversation.id] = json.optLong("lastMessageSequence")
             conversation
         }
     }
@@ -38,7 +44,17 @@ class ApiChatRepository(private val store: SessionStore) : ChatRepository {
         val response = ok(Api.getAuthed(path, store))
         val arr = response.optJSONArray("messages") ?: JSONArray()
         val messages = (0 until arr.length()).map { index ->
-            ChatApiMapper.message(arr.getJSONObject(index), conversationId)
+            arr.getJSONObject(index).let { json ->
+                ChatApiMapper.message(
+                    id = json.getString("id"),
+                    conversationId = json.optString("conversationId", conversationId).ifBlank { conversationId },
+                    text = json.optString("text"),
+                    mine = json.optBoolean("mine"),
+                    sequence = json.optLong("sequence"),
+                    createdAt = json.optString("createdAt"),
+                    status = json.optString("status"),
+                )
+            }
         }
 
         val readThrough = messages.maxOfOrNull { it.sequence } ?: 0L
@@ -62,7 +78,15 @@ class ApiChatRepository(private val store: SessionStore) : ChatRepository {
             .put("body", text)
         val response = ok(Api.postAuthed("/messaging/conversations/$conversationId/messages", body, store))
         val json = response.optJSONObject("message") ?: throw ChatException("پاسخ سرور نامعتبر بود.")
-        val message = ChatApiMapper.message(json, conversationId)
+        val message = ChatApiMapper.message(
+            id = json.getString("id"),
+            conversationId = json.optString("conversationId", conversationId).ifBlank { conversationId },
+            text = json.optString("text"),
+            mine = json.optBoolean("mine"),
+            sequence = json.optLong("sequence"),
+            createdAt = json.optString("createdAt"),
+            status = json.optString("status"),
+        )
         pendingClientIds.remove(pendingKey)
         if (message.sequence > 0L) {
             lastSequenceByConversation[conversationId] = maxOf(
