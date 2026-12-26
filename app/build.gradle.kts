@@ -6,6 +6,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+dependencyLocking {
+    lockAllConfigurations()
+}
+
 // کلید debug ثابت (محرمانه نیست و فقط برای debug است): بدون آن، هر ساخت در CI کلید تازه‌ای می‌سازد
 // و اثر انگشت SHA1 عوض می‌شود (مجوز نقشه به آن وابسته است). هرگز برای release استفاده نشود.
 val debugKeystoreB64 = file("debug-keystore.b64")
