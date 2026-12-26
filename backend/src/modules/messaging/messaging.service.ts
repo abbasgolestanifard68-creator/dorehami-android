@@ -266,6 +266,25 @@ export class MessagingService {
 
   async getMessages(userId: string, conversationId: string, after: number, limit: number) {
     return this.db.transaction(async (client) => {
+      const snapshot = await client.query<{
+        conversation_type: "direct" | "group" | "channel";
+        direct_user_low: string | null;
+        direct_user_high: string | null;
+      }>(
+        "SELECT conversation_type, direct_user_low, direct_user_high FROM conversations WHERE id = $1",
+        [conversationId],
+      );
+      const conversation = snapshot.rows[0];
+      if (!conversation || conversation.conversation_type !== "direct") {
+        throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      }
+      const recipientId = conversation.direct_user_low === userId
+        ? conversation.direct_user_high
+        : conversation.direct_user_low;
+      if (!recipientId) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      // Serialize history reads with block/unblock operations for this pair.
+      await this.lockPair(client, userId, recipientId);
+
       const membership = await client.query(
         `SELECT 1 FROM conversation_members cm
          JOIN users u ON u.id = cm.user_id
