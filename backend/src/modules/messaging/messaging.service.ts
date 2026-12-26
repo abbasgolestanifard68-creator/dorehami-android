@@ -340,6 +340,9 @@ export class MessagingService {
       if (!conversation || conversation.conversation_type !== "direct") {
         throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
       }
+      if (conversation.direct_user_low !== userId && conversation.direct_user_high !== userId) {
+        throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      }
       const recipientId = conversation.direct_user_low === userId
         ? conversation.direct_user_high
         : conversation.direct_user_low;
