@@ -5,6 +5,7 @@ import { Pool, PoolClient } from "pg";
 import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
 import { DatabaseService } from "../src/modules/database/database.service";
 import { MessagingService } from "../src/modules/messaging/messaging.service";
+import { FriendsService } from "../src/modules/friends/friends.service";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -131,6 +132,90 @@ test("direct messaging enforces PostgreSQL privacy, membership, block, cursor, a
   } finally {
     await client.query("ROLLBACK").catch(() => undefined);
     client.release();
+    await pool.end();
+  }
+});
+
+
+test("read receipt and block serialize on the participant pair; blocked read receipts are denied", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  const messaging = new MessagingService(database);
+  const friends = new FriendsService(database);
+  try {
+    const senderUsername = `mrb_s_${suffix}`;
+    const recipientUsername = `mrb_r_${suffix}`;
+    const inserted = await pool.query<{ id: string; username: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'mark-read-block-race'),
+              ($2, now(), 'mark-read-block-race')
+       RETURNING id, username`,
+      [senderUsername, recipientUsername],
+    );
+    assert.equal(inserted.rows.length, 2);
+    const senderId = inserted.rows.find((row) => row.username === senderUsername)!.id;
+    const recipientId = inserted.rows.find((row) => row.username === recipientUsername)!.id;
+
+    const { conversationId } = await messaging.createDirectConversation(senderId, recipientId);
+    const sent = await messaging.sendMessage(senderId, conversationId, randomUUID(), "read receipt race");
+
+    const race = await Promise.allSettled([
+      friends.blockUser(recipientId, senderId),
+      messaging.markRead(recipientId, conversationId, Number(sent.message.sequence)),
+    ]);
+    assert.equal(race[0].status, "fulfilled");
+    assert.equal(race[0].status === "fulfilled" ? race[0].value.status : "", "user_blocked");
+
+    const block = await pool.query(
+      "SELECT 1 FROM user_blocks WHERE blocker_user_id = $1 AND blocked_user_id = $2",
+      [recipientId, senderId],
+    );
+    assert.equal(block.rowCount, 1);
+
+    const cursor = await pool.query<{ last_read_sequence: string | number }>(
+      "SELECT last_read_sequence FROM conversation_members WHERE conversation_id = $1 AND user_id = $2",
+      [conversationId, recipientId],
+    );
+    assert.equal(cursor.rowCount, 1);
+    if (race[1].status === "fulfilled") {
+      assert.equal(race[1].value.lastReadSequence, Number(sent.message.sequence));
+      assert.equal(Number(cursor.rows[0].last_read_sequence), Number(sent.message.sequence));
+    } else {
+      assert.ok(race[1].reason instanceof NotFoundException);
+      assert.equal(Number(cursor.rows[0].last_read_sequence), 0);
+    }
+
+    await assert.rejects(
+      () => messaging.markRead(recipientId, conversationId, Number(sent.message.sequence)),
+      (error: unknown) => error instanceof NotFoundException,
+    );
+    const afterBlockedRetry = await pool.query<{ last_read_sequence: string | number }>(
+      "SELECT last_read_sequence FROM conversation_members WHERE conversation_id = $1 AND user_id = $2",
+      [conversationId, recipientId],
+    );
+    assert.equal(Number(afterBlockedRetry.rows[0].last_read_sequence), Number(cursor.rows[0].last_read_sequence));
+  } finally {
     await pool.end();
   }
 });

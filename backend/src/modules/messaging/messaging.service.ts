@@ -392,15 +392,70 @@ export class MessagingService {
 
   async markRead(userId: string, conversationId: string, sequence: number) {
     return this.db.transaction(async (client) => {
-      await client.query("SELECT id FROM conversations WHERE id = $1 FOR UPDATE", [conversationId]);
+      // Read the direct pair without locking first, then acquire the same pair
+      // lock used by block/unblock/send before locking the conversation row.
+      // This preserves the global pair -> conversation lock order.
+      const snapshot = await client.query<{
+        conversation_type: "direct" | "group" | "channel";
+        direct_user_low: string | null;
+        direct_user_high: string | null;
+      }>(
+        "SELECT conversation_type, direct_user_low, direct_user_high FROM conversations WHERE id = $1",
+        [conversationId],
+      );
+      const initial = snapshot.rows[0];
+      if (!initial || initial.conversation_type !== "direct" ||
+          (initial.direct_user_low !== userId && initial.direct_user_high !== userId)) {
+        throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      }
+      const recipientId = initial.direct_user_low === userId
+        ? initial.direct_user_high
+        : initial.direct_user_low;
+      if (!recipientId) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+      await this.lockPair(client, userId, recipientId);
+      const blocked = await client.query(
+        `SELECT 1 FROM user_blocks
+         WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
+            OR (blocker_user_id = $2 AND blocked_user_id = $1)
+         LIMIT 1`,
+        [userId, recipientId],
+      );
+      if (blocked.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+      // Lock the reader account before the conversation row so account
+      // deactivation/age-eligibility changes cannot race a read-cursor update.
+      const account = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
+        [userId],
+      );
+      if (!account.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+      const conversation = await client.query<{
+        conversation_type: "direct" | "group" | "channel";
+        direct_user_low: string | null;
+        direct_user_high: string | null;
+      }>(
+        "SELECT conversation_type, direct_user_low, direct_user_high FROM conversations WHERE id = $1 FOR UPDATE",
+        [conversationId],
+      );
+      const rowConversation = conversation.rows[0];
+      if (!rowConversation || rowConversation.conversation_type !== "direct" ||
+          !((rowConversation.direct_user_low === userId && rowConversation.direct_user_high === recipientId) ||
+            (rowConversation.direct_user_high === userId && rowConversation.direct_user_low === recipientId))) {
+        throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      }
+
       const member = await client.query<{ last_read_sequence: number; latest_sequence: string | number }>(
         `SELECT cm.last_read_sequence,
                 COALESCE(c.next_message_sequence - 1, 0) AS latest_sequence
          FROM conversation_members cm
          JOIN conversations c ON c.id = cm.conversation_id
+         JOIN users u ON u.id = cm.user_id
          WHERE cm.conversation_id = $1 AND cm.user_id = $2 AND cm.left_at IS NULL
            AND c.conversation_type = 'direct'
            AND (cm.user_id = c.direct_user_low OR cm.user_id = c.direct_user_high)
+           AND u.status = 'active' AND u.age_verified_at IS NOT NULL
          FOR UPDATE OF cm`,
         [conversationId, userId],
       );

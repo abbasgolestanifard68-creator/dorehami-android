@@ -94,15 +94,34 @@ test("same idempotency key with different content returns conflict", async () =>
 
 test("read cursor cannot move beyond latest sequence and cannot move backwards", async () => {
   let saved = 8;
+  const seen: string[] = [];
   const service = serviceWithQuery(async (sql, values) => {
-    if (sql.includes("FROM conversations WHERE id = $1 FOR UPDATE")) return { rows: [{ id: "c1" }], rowCount: 1 };
-    if (sql.includes("FROM conversation_members cm")) return { rows: [{ last_read_sequence: saved, latest_sequence: 12 }], rowCount: 1 };
+    seen.push(sql);
+    if (sql.includes("SELECT conversation_type, direct_user_low, direct_user_high FROM conversations WHERE id = $1")) {
+      return { rows: [{ conversation_type: "direct", direct_user_low: "user-1", direct_user_high: "user-2" }], rowCount: 1 };
+    }
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE")) {
+      return { rows: [{ id: "user-1" }], rowCount: 1 };
+    }
+    if (sql.includes("FROM conversations") && sql.includes("FOR UPDATE")) {
+      return { rows: [{ conversation_type: "direct", direct_user_low: "user-1", direct_user_high: "user-2" }], rowCount: 1 };
+    }
+    if (sql.includes("FROM conversation_members cm")) {
+      return { rows: [{ last_read_sequence: saved, latest_sequence: 12 }], rowCount: 1 };
+    }
     if (sql.includes("UPDATE conversation_members")) { saved = Number(values?.[2]); return { rows: [], rowCount: 1 }; }
     throw new Error("Unexpected query: " + sql);
   });
   await assert.rejects(() => service.markRead("user-1", "c1", 13), (error: unknown) => error instanceof BadRequestException);
   assert.deepEqual(await service.markRead("user-1", "c1", 5), { lastReadSequence: 8 });
   assert.equal(saved, 8);
+  const pairLock = seen.findIndex((sql) => sql.includes("pg_advisory_xact_lock"));
+  const accountLock = seen.findIndex((sql) => sql.includes("SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE"));
+  const conversationLock = seen.findIndex((sql) => sql.includes("FROM conversations") && sql.includes("FOR UPDATE"));
+  const membershipLock = seen.findIndex((sql) => sql.includes("FROM conversation_members cm"));
+  assert.ok(pairLock >= 0 && pairLock < accountLock && accountLock < conversationLock && conversationLock < membershipLock);
 });
 
 
