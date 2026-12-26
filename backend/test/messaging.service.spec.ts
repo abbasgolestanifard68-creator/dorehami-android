@@ -202,3 +202,22 @@ test("private message privacy cannot be changed for an unavailable account", asy
     (error: unknown) => error instanceof NotFoundException,
   );
 });
+
+
+test("dotted profile usernames remain valid internal links", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("FROM conversations") && !sql.includes("FOR UPDATE")) return { rows: [{ id: "c1", conversation_type: "direct", direct_user_low: "sender", direct_user_high: "recipient" }], rowCount: 1 };
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) return { rows: [{ id: "sender" }, { id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM conversations") && sql.includes("FOR UPDATE")) return { rows: [{ id: "c1", conversation_type: "direct", direct_user_low: "sender", direct_user_high: "recipient" }], rowCount: 1 };
+    if (sql.includes("FROM conversation_members")) return { rows: [{ user_id: "sender" }, { user_id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT private_message_visibility")) return { rows: [], rowCount: 0 };
+    if (sql.includes("FROM conversation_messages")) return { rows: [], rowCount: 0 };
+    if (sql.includes("UPDATE conversations")) return { rows: [{ sequence: 2 }], rowCount: 1 };
+    if (sql.includes("INSERT INTO conversation_messages")) return { rows: [{ id: "m3", body: "dorehami://profile/ali.com" }], rowCount: 1 };
+    throw new Error("Unexpected query: " + sql);
+  });
+  const result = await service.sendMessage("sender", "c1", "client-message-id-0004", "dorehami://profile/ali.com");
+  assert.equal((result as any).duplicate, false);
+});
