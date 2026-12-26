@@ -45,7 +45,11 @@ jobs:
           gradle-version: "8.10.2"
 
       - name: Generate Gradle dependency lockfile
-        run: gradle :app:dependencies --write-locks --no-daemon
+        run: |
+          gradle :app:dependencies --configuration debugRuntimeClasspath --write-locks --no-daemon
+          gradle :app:dependencies --configuration releaseRuntimeClasspath --write-locks --no-daemon
+          gradle :app:dependencies --configuration debugUnitTestRuntimeClasspath --write-locks --no-daemon
+          gradle :app:dependencies --configuration releaseUnitTestRuntimeClasspath --write-locks --no-daemon
 
       - name: Upload generated Gradle dependency lockfile
         uses: actions/upload-artifact@v4
