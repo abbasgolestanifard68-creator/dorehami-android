@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req, UseGuards, ValidationPipe,
+  Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards, ValidationPipe,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
@@ -9,6 +9,7 @@ import { CreateDirectConversationDto } from "./dto/create-direct-conversation.dt
 import { MarkReadDto } from "./dto/mark-read.dto";
 import { MessageCursorDto } from "./dto/message-cursor.dto";
 import { SendMessageDto } from "./dto/send-message.dto";
+import { UpdateMessagePrivacyDto } from "./dto/update-message-privacy.dto";
 import { MessagingService } from "./messaging.service";
 
 @ApiTags("Messaging")
@@ -17,6 +18,20 @@ import { MessagingService } from "./messaging.service";
 @Controller("messaging")
 export class MessagingController {
   constructor(private readonly messaging: MessagingService) {}
+
+  @Get("privacy")
+  getPrivacy(@Req() request: AuthenticatedRequest) {
+    return this.messaging.getPrivateMessageVisibility(request.auth!.userId);
+  }
+
+  @Patch("privacy")
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  updatePrivacy(
+    @Req() request: AuthenticatedRequest,
+    @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })) body: UpdateMessagePrivacyDto,
+  ) {
+    return this.messaging.setPrivateMessageVisibility(request.auth!.userId, body.privateMessageVisibility);
+  }
 
   @Post("direct")
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
