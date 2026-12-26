@@ -15,6 +15,10 @@ Two Gitleaks scans are configured:
 - PR comments are disabled on the official action.
 - The workflow uses read-only repository contents permission.
 
+## Narrow false-positive exception
+
+The first full-history run identified one historical match in `auth-service/.env.example` at commit `3ad285c6d93f2bbd0303b3bb1a5eac03a84155a0`. Manual inspection confirmed it is an empty secret placeholder followed by a numeric OTP setting; the database URL in that example also uses a non-secret development placeholder. The file is absent from current `main`. A single fingerprint is allowlisted in `.gitleaksignore`; no rule-wide suppression was added. If the fingerprint does not match the scanner's generated fingerprint, the finding will remain visible and must be reviewed again.
+
 ## Licensing
 
 This repository is owned by a personal GitHub account. The official Gitleaks Action states that a license key is not required for personal-account repositories; organization-owned repositories require a free license key.
@@ -28,7 +32,7 @@ This repository is owned by a personal GitHub account. The official Gitleaks Act
 
 ## Validation status
 
-The initial PR Action run scanned two commits in the PR range and reported no leaks in that range. That is not a full-history result. The separate full-history job is the authoritative historical scan; do not call the repository history clean until that job completes successfully.
+The initial PR Action run scanned two commits in the PR range and reported no leaks in that range. The first full-history run scanned 2,093 commits and found one historical false positive, which is narrowly allowlisted. The next full-history run must pass before the repository history can be described as clean.
 
 ## Limitations
 
