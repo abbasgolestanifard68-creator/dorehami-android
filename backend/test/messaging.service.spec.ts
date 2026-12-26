@@ -1,0 +1,100 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { BadRequestException, ConflictException, NotFoundException } from "@nestjs/common";
+import { MessagingService } from "../src/modules/messaging/messaging.service";
+import type { DatabaseService } from "../src/modules/database/database.service";
+
+function serviceWithQuery(handler: (sql: string, values?: unknown[]) => Promise<{ rows: any[]; rowCount: number }>) {
+  const database = {
+    transaction: async (work: (client: { query: typeof handler }) => Promise<unknown>) =>
+      work({ query: handler }),
+  } as unknown as DatabaseService;
+  return new MessagingService(database);
+}
+
+test("direct conversation is rejected when either participant is blocked", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
+    if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) return { rows: [{ id: "sender" }, { id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM user_blocks")) return { rows: [{ "?column?": 1 }], rowCount: 1 };
+    throw new Error("Unexpected query: " + sql);
+  });
+  await assert.rejects(() => service.createDirectConversation("sender", "recipient"), (error: unknown) => error instanceof NotFoundException);
+});
+
+test("friends-only privacy requires accepted friendship before direct conversation creation", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
+    if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) return { rows: [{ id: "sender" }, { id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT private_message_visibility")) return { rows: [{ private_message_visibility: "friends_only" }], rowCount: 1 };
+    if (sql.includes("FROM friendship_requests")) return { rows: [], rowCount: 0 };
+    throw new Error("Unexpected query: " + sql);
+  });
+  await assert.rejects(() => service.createDirectConversation("sender", "recipient"), (error: unknown) => error instanceof NotFoundException);
+});
+
+test("direct conversation creates a canonical participant pair and both memberships", async () => {
+  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const service = serviceWithQuery(async (sql, values) => {
+    statements.push({ sql, values });
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 0 };
+    if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) return { rows: [{ id: "a-user" }, { id: "z-user" }], rowCount: 2 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT private_message_visibility")) return { rows: [], rowCount: 0 };
+    if (sql.includes("INSERT INTO conversations")) return { rows: [{ id: "conversation-1" }], rowCount: 1 };
+    if (sql.includes("INSERT INTO conversation_members")) return { rows: [], rowCount: 2 };
+    throw new Error("Unexpected query: " + sql);
+  });
+  assert.deepEqual(await service.createDirectConversation("z-user", "a-user"), { conversationId: "conversation-1", type: "direct" });
+  const insert = statements.find((entry) => entry.sql.includes("INSERT INTO conversations"))!;
+  assert.deepEqual(insert.values, ["z-user", "a-user", "z-user"]);
+});
+
+test("external URLs are rejected before database access", async () => {
+  const service = serviceWithQuery(async () => { throw new Error("Database must not be queried"); });
+  await assert.rejects(
+    () => service.sendMessage("sender", "conversation", "client-message-id-0001", "visit https://example.com"),
+    (error: unknown) => error instanceof BadRequestException,
+  );
+});
+
+test("valid internal profile links pass message validation", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("FROM conversations") && sql.includes("FOR UPDATE")) return { rows: [{ id: "c1", conversation_type: "direct", direct_user_low: "sender", direct_user_high: "recipient" }], rowCount: 1 };
+    if (sql.includes("FROM conversation_members")) return { rows: [{ user_id: "sender" }, { user_id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT private_message_visibility")) return { rows: [], rowCount: 0 };
+    if (sql.includes("FROM conversation_messages")) return { rows: [], rowCount: 0 };
+    if (sql.includes("UPDATE conversations")) return { rows: [{ sequence: 1 }], rowCount: 1 };
+    if (sql.includes("INSERT INTO conversation_messages")) return { rows: [{ id: "m1", body: "see dorehami://profile/ali" }], rowCount: 1 };
+    throw new Error("Unexpected query: " + sql);
+  });
+  const result = await service.sendMessage("sender", "c1", "client-message-id-0001", "see dorehami://profile/ali");
+  assert.equal((result as any).duplicate, false);
+});
+
+test("same idempotency key with different content returns conflict", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("FROM conversations") && sql.includes("FOR UPDATE")) return { rows: [{ id: "c1", conversation_type: "direct", direct_user_low: "sender", direct_user_high: "recipient" }], rowCount: 1 };
+    if (sql.includes("FROM conversation_members")) return { rows: [{ user_id: "sender" }, { user_id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT private_message_visibility")) return { rows: [], rowCount: 0 };
+    if (sql.includes("FROM conversation_messages")) return { rows: [{ id: "m1", body: "original" }], rowCount: 1 };
+    throw new Error("Unexpected query: " + sql);
+  });
+  await assert.rejects(() => service.sendMessage("sender", "c1", "client-message-id-0001", "different"), (error: unknown) => error instanceof ConflictException);
+});
+
+test("read cursor cannot move beyond latest sequence and cannot move backwards", async () => {
+  let saved = 8;
+  const service = serviceWithQuery(async (sql, values) => {
+    if (sql.includes("FROM conversations WHERE id = $1 FOR UPDATE")) return { rows: [{ id: "c1" }], rowCount: 1 };
+    if (sql.includes("FROM conversation_members cm")) return { rows: [{ last_read_sequence: saved, latest_sequence: 12 }], rowCount: 1 };
+    if (sql.includes("UPDATE conversation_members")) { saved = Number(values?.[2]); return { rows: [], rowCount: 1 }; }
+    throw new Error("Unexpected query: " + sql);
+  });
+  await assert.rejects(() => service.markRead("user-1", "c1", 13), (error: unknown) => error instanceof BadRequestException);
+  assert.deepEqual(await service.markRead("user-1", "c1", 5), { lastReadSequence: 8 });
+  assert.equal(saved, 8);
+});
