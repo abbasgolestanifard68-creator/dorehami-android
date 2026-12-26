@@ -15,10 +15,10 @@ import ir.dorehami.app.data.SessionStore
 import ir.dorehami.app.friends.*
 import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
-import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
+import org.json.JSONObject
 import org.json.JSONObject
 
 private enum class FriendsTab(val title: String) {
@@ -60,15 +60,7 @@ fun FriendsScreen(store: SessionStore, canStartDirectChat: Boolean = false, onSt
                 when (result) {
                 is ApiResult.Ok -> {
                     val json = result.json
-                    if (selectedTab == FriendsTab.FRIENDS && !canStartDirectChat) {
-            Text(
-                "شروع گفت‌وگوی واقعی پس از تأیید اتصال API در محیط آزمایشی فعال می‌شود.",
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        when (selectedTab) {
+                    when (selectedTab) {
                         FriendsTab.FRIENDS -> friends = buildList {
                             val rows = array(json, "friends")
                             for (i in 0 until rows.length()) rows.optJSONObject(i)?.let {
@@ -192,6 +184,14 @@ fun FriendsScreen(store: SessionStore, canStartDirectChat: Boolean = false, onSt
         notice?.let {
             Text(it, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         }
+        if (selectedTab == FriendsTab.FRIENDS && !canStartDirectChat) {
+            Text(
+                "شروع گفت‌وگوی واقعی پس از تأیید اتصال API در محیط آزمایشی فعال می‌شود.",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         when (selectedTab) {
             FriendsTab.FRIENDS -> {
                 if (friends.isEmpty() && !loading && error == null) EmptyFriendsState("هنوز دوستی ثبت نشده است.", "با نام کاربری، درخواست دوستی بفرستید.")
@@ -240,7 +240,6 @@ fun FriendsScreen(store: SessionStore, canStartDirectChat: Boolean = false, onSt
                     }
                 }
             }
-            FriendsTab.MESSAGE_PRIVACY -> { /* handled by dedicated privacy controls below */ }
             FriendsTab.MESSAGE_PRIVACY -> {
                 val options = listOf(
                     Triple("everyone", "همه", "هر کاربر واجد شرایط می‌تواند گفت‌وگو را آغاز کند."),
