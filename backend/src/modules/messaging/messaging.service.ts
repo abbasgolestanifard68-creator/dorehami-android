@@ -128,6 +128,7 @@ export class MessagingService {
          WHERE conversation_id = c.id ORDER BY sequence DESC LIMIT 1
        ) lm ON true
        WHERE cm.user_id = $1 AND cm.left_at IS NULL
+         AND c.conversation_type = 'direct'
          AND NOT EXISTS (
            SELECT 1 FROM user_blocks b
            WHERE c.conversation_type = 'direct'
@@ -164,6 +165,7 @@ export class MessagingService {
       const members = await client.query<{ user_id: string }>(
         `SELECT cm.user_id FROM conversation_members cm
          JOIN users u ON u.id = cm.user_id
+         JOIN conversations c ON c.id = cm.conversation_id AND c.conversation_type = 'direct'
          WHERE cm.conversation_id = $1 AND cm.left_at IS NULL
            AND u.status = 'active' AND u.age_verified_at IS NOT NULL
          ORDER BY cm.user_id FOR UPDATE OF cm`,
