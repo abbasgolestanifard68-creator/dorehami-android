@@ -168,6 +168,8 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
     BackHandler(onBack=onBack)
     var messages by remember { mutableStateOf<List<Message>>(emptyList()) }
     var text by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var sendError by remember { mutableStateOf<String?>(null) }
     val scope=rememberCoroutineScope()
     val listState=rememberLazyListState()
 
@@ -212,6 +214,14 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                 }
             } else items(messages,key={it.id}) { MessageBubble(it) }
         }
+        if (sendError != null) {
+            Text(
+                sendError!!,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
         Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=3.dp) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp),
@@ -226,15 +236,28 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    enabled=text.isNotBlank(),
+                    enabled=text.isNotBlank() && !sending,
                     onClick={
                         val value=text.trim()
-                        text=""
-                        scope.launch { messages=messages+repo.send(conversation.id,value) }
+                        if (value.isNotEmpty() && !sending) {
+                            sending = true
+                            sendError = null
+                            scope.launch {
+                                try {
+                                    val sent = repo.send(conversation.id, value)
+                                    messages = messages + sent
+                                    text = ""
+                                } catch (error: Exception) {
+                                    sendError = error.message ?: "ارسال پیام ناموفق بود؛ متن پیام حفظ شد."
+                                } finally {
+                                    sending = false
+                                }
+                            }
+                        }
                     },
                     shape=RoundedCornerShape(16.dp),
                     contentPadding=PaddingValues(horizontal=16.dp,vertical=14.dp),
-                ) { Text("ارسال") }
+                ) { Text(if (sending) "…" else "ارسال") }
             }
         }
     }
