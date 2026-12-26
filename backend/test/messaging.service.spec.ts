@@ -159,6 +159,30 @@ test("direct send acquires pair lock before participant and conversation row loc
   assert.ok(pairLock >= 0 && pairLock < userLock && userLock < conversationLock);
 });
 
+test("history read locks the active reader account after pair lock and before membership access", async () => {
+  const seen: string[] = [];
+  const service = serviceWithQuery(async (sql) => {
+    seen.push(sql);
+    if (sql.includes("SELECT conversation_type, direct_user_low, direct_user_high FROM conversations WHERE id = $1")) {
+      return { rows: [{ conversation_type: "direct", direct_user_low: "reader", direct_user_high: "other" }], rowCount: 1 };
+    }
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE")) {
+      return { rows: [{ id: "reader" }], rowCount: 1 };
+    }
+    if (sql.includes("FROM conversation_members cm")) return { rows: [{ "?column?": 1 }], rowCount: 1 };
+    if (sql.includes("FROM conversations c") && sql.includes("NOT EXISTS")) return { rows: [{ "?column?": 1 }], rowCount: 1 };
+    if (sql.includes("FROM conversation_messages")) return { rows: [], rowCount: 0 };
+    throw new Error("Unexpected query: " + sql);
+  });
+  assert.deepEqual(await service.getMessages("reader", "c1", 0, 20), { messages: [], nextAfter: 0 });
+  const pairLock = seen.findIndex((sql) => sql.includes("pg_advisory_xact_lock"));
+  const accountLock = seen.findIndex((sql) => sql.includes("SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE"));
+  const membershipCheck = seen.findIndex((sql) => sql.includes("FROM conversation_members cm"));
+  const historyQuery = seen.findIndex((sql) => sql.includes("FROM conversation_messages"));
+  assert.ok(pairLock >= 0 && pairLock < accountLock && accountLock < membershipCheck && membershipCheck < historyQuery);
+});
+
 test("non-members cannot read direct message history", async () => {
   const service = serviceWithQuery(async (sql) => {
     if (sql.includes("FROM conversations WHERE id = $1")) return { rows: [{ conversation_type: "direct", direct_user_low: "owner", direct_user_high: "other" }], rowCount: 1 };

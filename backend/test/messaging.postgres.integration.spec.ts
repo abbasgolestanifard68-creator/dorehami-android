@@ -219,3 +219,67 @@ test("read receipt and block serialize on the participant pair; blocked read rec
     await pool.end();
   }
 });
+
+
+test("history read and account suspension serialize on the reader account row", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  const messaging = new MessagingService(database);
+  try {
+    const readerUsername = `mhr_reader_${suffix}`;
+    const otherUsername = `mhr_other_${suffix}`;
+    const inserted = await pool.query<{ id: string; username: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'history-read-account-race'),
+              ($2, now(), 'history-read-account-race')
+       RETURNING id, username`,
+      [readerUsername, otherUsername],
+    );
+    const readerId = inserted.rows.find((row) => row.username === readerUsername)!.id;
+    const otherId = inserted.rows.find((row) => row.username === otherUsername)!.id;
+    const { conversationId } = await messaging.createDirectConversation(readerId, otherId);
+    await messaging.sendMessage(otherId, conversationId, randomUUID(), "history read account race");
+
+    const race = await Promise.allSettled([
+      messaging.getMessages(readerId, conversationId, 0, 20),
+      pool.query("UPDATE users SET status = 'suspended', updated_at = now() WHERE id = $1", [readerId]),
+    ]);
+    assert.equal(race[1].status, "fulfilled");
+    assert.equal(race[1].status === "fulfilled" ? race[1].value.rowCount : 0, 1);
+
+    if (race[0].status === "fulfilled") {
+      assert.equal(race[0].value.messages.length, 1);
+      assert.equal(race[0].value.messages[0].text, "history read account race");
+    } else {
+      assert.ok(race[0].reason instanceof NotFoundException);
+    }
+
+    await assert.rejects(
+      () => messaging.getMessages(readerId, conversationId, 0, 20),
+      (error: unknown) => error instanceof NotFoundException,
+    );
+  } finally {
+    await pool.end();
+  }
+});
