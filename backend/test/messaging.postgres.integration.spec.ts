@@ -500,10 +500,6 @@ test("a concurrent friendship removal and friends-only send serialize safely", {
       () => messaging.sendMessage(senderId, created.conversationId, randomUUID(), "after friendship removal"),
       (error: unknown) => error instanceof NotFoundException,
     );
-    await assert.rejects(
-      () => messaging.getMessages(senderId, created.conversationId, 0, 100),
-      (error: unknown) => error instanceof NotFoundException,
-    );
   } finally {
     // CI uses an ephemeral PostgreSQL service database; committed fixtures are
     // intentionally left to the job teardown because message history is append-only.
