@@ -6,13 +6,14 @@ Status: schema proposal implemented as an additive migration; API and Android in
 - Introduces separate persistence for direct conversations, groups, and channels.
 - Keeps customer-support tickets and support-chat tables independent.
 - Supports active membership, owner/admin/member roles, read cursors, and mute-until metadata.
+- Adds a server-side private-message visibility setting (`everyone`, `friends_only`, `nobody`) with the approved `everyone` default for existing and new users.
 - Stores text messages only in this phase; attachment/media delivery is out of scope.
 - Uses per-sender client message IDs for idempotent retries and monotonically increasing conversation sequence numbers.
 - Makes message history append-only at the database layer.
 
 ## Required API invariants before activation
 1. Authenticate every endpoint with the existing access-token guard; derive sender identity only from the authenticated session.
-2. In a single transaction, lock the conversation row, verify active membership, verify the sender account is active and age-eligible, and re-check blocks/privacy rules before reading or writing.
+2. In a single transaction, lock the conversation row, verify active membership, verify the sender account is active and age-eligible, and re-check blocks/privacy rules before reading or writing. For direct messages, enforce the recipient's current `private_message_visibility` on every incoming send: `everyone` permits any unblocked sender, `friends_only` requires an accepted friendship, and `nobody` rejects incoming messages. Either-direction blocks always reject.
 3. For direct conversations, canonicalize the participant pair and create exactly one conversation for that pair. Do not silently create a new direct conversation when either party has blocked the other.
 4. For group/channel sends, require active membership; restrict role changes, member removal, title changes, and channel posting to authorized owner/admin roles. Channel read access and channel posting permission must be distinct.
 5. Apply `parseInternalDorehamiLink` to any URI-like token in message text. Reject external URLs and malformed internal links. Parsing does not grant resource access: resolve each internal target and authorize preview/navigation separately.
