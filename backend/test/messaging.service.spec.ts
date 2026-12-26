@@ -160,3 +160,45 @@ test("bare external domains, IP addresses, and email domains are rejected", asyn
     );
   }
 });
+
+
+test("private message visibility defaults to everyone", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("SELECT private_message_visibility")) return { rows: [], rowCount: 0 };
+    throw new Error("Unexpected query: " + sql);
+  });
+  assert.deepEqual(await service.getPrivateMessageVisibility("user-1"), { privateMessageVisibility: "everyone" });
+});
+
+test("private message privacy update locks the account before upsert", async () => {
+  const seen: string[] = [];
+  const service = serviceWithQuery(async (sql, values) => {
+    seen.push(sql);
+    if (sql.includes("SELECT id FROM users WHERE id = $1 AND status = 'active' FOR UPDATE")) {
+      assert.deepEqual(values, ["owner"]);
+      return { rows: [{ id: "owner" }], rowCount: 1 };
+    }
+    if (sql.includes("INSERT INTO user_privacy_settings")) {
+      assert.deepEqual(values, ["owner", "friends_only"]);
+      return { rows: [], rowCount: 1 };
+    }
+    throw new Error("Unexpected query: " + sql);
+  });
+  assert.deepEqual(await service.setPrivateMessageVisibility("owner", "friends_only"), {
+    privateMessageVisibility: "friends_only",
+  });
+  assert.equal(seen.length, 2);
+  assert.ok(seen[0].includes("FOR UPDATE"));
+  assert.ok(seen[1].includes("INSERT INTO user_privacy_settings"));
+});
+
+test("private message privacy cannot be changed for an unavailable account", async () => {
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("SELECT id FROM users WHERE id = $1 AND status = 'active' FOR UPDATE")) return { rows: [], rowCount: 0 };
+    throw new Error("Privacy upsert must not run");
+  });
+  await assert.rejects(
+    () => service.setPrivateMessageVisibility("missing-user", "nobody"),
+    (error: unknown) => error instanceof NotFoundException,
+  );
+});
