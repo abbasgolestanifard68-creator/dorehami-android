@@ -53,6 +53,40 @@ export class MessagingService {
     );
   }
 
+  async getPrivateMessageVisibility(userId: string) {
+    const result = await this.db.transaction((client) => client.query<{
+      private_message_visibility: "everyone" | "friends_only" | "nobody";
+    }>(
+      "SELECT private_message_visibility FROM user_privacy_settings WHERE user_id = $1",
+      [userId],
+    ));
+    return { privateMessageVisibility: result.rows[0]?.private_message_visibility ?? "everyone" };
+  }
+
+  async setPrivateMessageVisibility(
+    userId: string,
+    visibility: "everyone" | "friends_only" | "nobody",
+  ) {
+    await this.db.transaction(async (client) => {
+      // Sends and direct-conversation creation lock both participant account rows.
+      // Locking this account row serializes privacy changes with those operations.
+      const account = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' FOR UPDATE",
+        [userId],
+      );
+      if (!account.rowCount) throw new NotFoundException({ code: "ACCOUNT_NOT_FOUND" });
+
+      await client.query(
+        `INSERT INTO user_privacy_settings (user_id, private_message_visibility, updated_at)
+         VALUES ($1, $2, now())
+         ON CONFLICT (user_id) DO UPDATE
+         SET private_message_visibility = EXCLUDED.private_message_visibility, updated_at = now()`,
+        [userId, visibility],
+      );
+    });
+    return { privateMessageVisibility: visibility };
+  }
+
   async createDirectConversation(userId: string, recipientUserId: string) {
     if (userId === recipientUserId) throw new BadRequestException({ code: "INVALID_RECIPIENT" });
 
