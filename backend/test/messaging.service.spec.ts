@@ -86,7 +86,7 @@ test("same idempotency key with different content returns conflict", async () =>
     if (sql.includes("FROM conversation_members")) return { rows: [{ user_id: "sender" }, { user_id: "recipient" }], rowCount: 2 };
     if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
     if (sql.includes("SELECT private_message_visibility")) return { rows: [], rowCount: 0 };
-    if (sql.includes("FROM conversation_messages")) return { rows: [{ id: "m1", body: "original" }], rowCount: 1 };
+    if (sql.includes("FROM conversation_messages")) return { rows: [{ id: "m1", text: "original" }], rowCount: 1 };
     throw new Error("Unexpected query: " + sql);
   });
   await assert.rejects(() => service.sendMessage("sender", "c1", "client-message-id-0001", "different"), (error: unknown) => error instanceof ConflictException);
@@ -220,4 +220,24 @@ test("dotted profile usernames remain valid internal links", async () => {
   });
   const result = await service.sendMessage("sender", "c1", "client-message-id-0004", "dorehami://profile/ali.com");
   assert.equal((result as any).duplicate, false);
+});
+
+
+test("identical idempotent retry returns the original message without allocating a new sequence", async () => {
+  let sequenceAllocated = false;
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("FROM conversations") && !sql.includes("FOR UPDATE")) return { rows: [{ id: "c1", conversation_type: "direct", direct_user_low: "sender", direct_user_high: "recipient" }], rowCount: 1 };
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) return { rows: [{ id: "sender" }, { id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM conversations") && sql.includes("FOR UPDATE")) return { rows: [{ id: "c1", conversation_type: "direct", direct_user_low: "sender", direct_user_high: "recipient" }], rowCount: 1 };
+    if (sql.includes("FROM conversation_members")) return { rows: [{ user_id: "sender" }, { user_id: "recipient" }], rowCount: 2 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
+    if (sql.includes("SELECT private_message_visibility")) return { rows: [], rowCount: 0 };
+    if (sql.includes("FROM conversation_messages")) return { rows: [{ id: "existing", text: "same text", mine: true }], rowCount: 1 };
+    if (sql.includes("UPDATE conversations")) { sequenceAllocated = true; return { rows: [{ sequence: 99 }], rowCount: 1 }; }
+    throw new Error("Unexpected query: " + sql);
+  });
+  const result = await service.sendMessage("sender", "c1", "client-message-id-0005", "same text");
+  assert.equal((result as any).duplicate, true);
+  assert.equal(sequenceAllocated, false);
 });
