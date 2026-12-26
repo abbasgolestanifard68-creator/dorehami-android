@@ -8,6 +8,8 @@ All routes are under `/v1` and require a valid `Authorization: Bearer <access-to
 
 | Method and path | Behavior |
 |---|---|
+| `GET /messaging/privacy` | Read the caller's private-message visibility setting; default is `everyone`. |
+| `PATCH /messaging/privacy` | Update `privateMessageVisibility` to `everyone`, `friends_only`, or `nobody`. |
 | `POST /messaging/direct` | Create or return the unique direct conversation. Body: `recipientUserId` (UUID). |
 | `GET /messaging/conversations` | List the caller's active direct conversations, excluding blocked pairs. |
 | `GET /messaging/conversations/{conversationId}/messages?after=0&limit=50` | Read a bounded ascending page after a sequence cursor. Limit is 1–100. |
