@@ -19,7 +19,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
-import org.json.JSONObject
 
 private enum class FriendsTab(val title: String) {
     FRIENDS("دوستان"), INCOMING("دریافتی"), OUTGOING("ارسالی"), BLOCKED("مسدودها"), PRIVACY("حریم خصوصی"), MESSAGE_PRIVACY("پیام خصوصی")
