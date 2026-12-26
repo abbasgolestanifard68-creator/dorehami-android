@@ -8,7 +8,7 @@ Enable dependency locking for the Android app's primary runtime and unit-test co
 - `debugUnitTestRuntimeClasspath`
 - `releaseUnitTestRuntimeClasspath`
 
-These configurations capture the app's resolved compile/runtime dependency graph and unit-test dependencies without locking every internal Android Gradle Plugin configuration.
+The project activates locking on these configurations through Gradle's `ResolutionStrategy.activateDependencyLocking()` API. This captures the app's resolved compile/runtime dependency graph and unit-test dependencies without locking every internal Android Gradle Plugin configuration.
 
 ## Initial lockfile generation
 
