@@ -2,14 +2,17 @@
 
 ## Scope
 
-Gitleaks scans the checked-out repository and full Git history for high-entropy credentials, API tokens, passwords, private keys, and other supported secret patterns.
+Two Gitleaks scans are configured:
+- The official Gitleaks Action scans the pull-request commit range and reports newly introduced exposures.
+- A pinned Gitleaks CLI container scans all commits reachable from all fetched refs using Gitleaks' default full-history Git mode (`git log --full-history --all`). This catches secrets that may have been committed and later removed.
 
 ## Triggers and controls
 
 - Pull requests to `main`, pushes to `main`, weekly schedule, and manual dispatch.
-- Full history is fetched with `fetch-depth: 0`; scanning only the latest commit would miss historical exposures.
-- PR comments are disabled to avoid automatically echoing sensitive context into conversations.
-- Gitleaks summary and its redacted report artifact are enabled.
+- Both jobs fetch full Git history with `fetch-depth: 0`.
+- Full-history scan pins the official Gitleaks v8.30.1 container by the verified linux/amd64 image digest.
+- Full-history scan uses `--redact=100` and uploads a SARIF artifact; do not expose unredacted scanner output.
+- PR comments are disabled on the official action.
 - The workflow uses read-only repository contents permission.
 
 ## Licensing
@@ -22,6 +25,10 @@ This repository is owned by a personal GitHub account. The official Gitleaks Act
 - Remove the secret from current files and prevent recurrence, but do not assume deleting a line removes it from Git history.
 - Review whether history rewriting is warranted only after assessing collaborators and downstream clones; rewriting history is disruptive and must be approved separately.
 - Never paste unredacted scanner output or credentials into PR comments, chat, logs, or issue descriptions.
+
+## Validation status
+
+The initial PR Action run scanned two commits in the PR range and reported no leaks in that range. That is not a full-history result. The separate full-history job is the authoritative historical scan; do not call the repository history clean until that job completes successfully.
 
 ## Limitations
 
