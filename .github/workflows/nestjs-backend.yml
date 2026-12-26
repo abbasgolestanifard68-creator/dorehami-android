@@ -62,6 +62,12 @@ jobs:
       - name: Install locked dependencies
         working-directory: backend
         run: npm ci --no-audit --no-fund
+      - name: Verify security override resolution
+        working-directory: backend
+        run: npm ls minimatch
+      - name: Audit locked dependencies
+        working-directory: backend
+        run: npm audit --audit-level=moderate
       - name: Apply migrations twice (idempotency)
         working-directory: backend
         run: |
