@@ -74,6 +74,7 @@
   - `GET /messaging/conversations/{conversationId}/messages?after=0&limit=50` برای صفحه‌بندی صعودی با cursor؛ limit بین ۱ تا ۱۰۰.
   - `POST /messaging/conversations/{conversationId}/messages` با `clientMessageId` و `body` برای ارسال متن.
   - `POST /messaging/conversations/{conversationId}/read` با `sequence` برای جلو بردن نشانگر خواندن خود کاربر.
+- پاسخ فهرست گفتگوها شامل `id`، نام طرف مقابل در `title`، `lastMessage`، `lastMessageAt`، `lastMessageSequence`، `lastReadSequence` و `unread` است. پاسخ تاریخچه و ارسال پیام شامل `conversationId`، `sequence`، `senderUserId`، `text`، `mine` و `createdAt` است.
 - هویت فرستنده فقط از نشست احراز هویت‌شده استخراج می‌شود. حساب هر دو طرف باید فعال و واجد شرط سنی باشد.
 - هرگونه مسدودسازی در هر یک از دو جهت، ایجاد، ارسال و مشاهده تاریخچه گفت‌وگوی خصوصی را مسدود می‌کند.
 - حریم خصوصی گیرنده در زمان ایجاد گفتگو و هر ارسال مجدداً بررسی می‌شود: `everyone`، `friends_only` و `nobody`. حالت دوستان فقط با رابطه پذیرفته‌شده مجاز است.
