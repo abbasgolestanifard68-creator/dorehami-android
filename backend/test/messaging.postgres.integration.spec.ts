@@ -134,3 +134,118 @@ test("direct messaging enforces PostgreSQL privacy, membership, block, cursor, a
     await pool.end();
   }
 });
+
+
+test("concurrent direct creation and identical sends remain unique across PostgreSQL connections", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  // Unlike the rollback-only test above, this test deliberately uses independent
+  // committed transactions so PostgreSQL advisory/row locks are exercised across
+  // separate connections. Fixtures are uniquely named and explicitly cleaned up.
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  let userIds: string[] = [];
+
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  try {
+    const inserted = await pool.query<{ id: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'messaging-concurrency-test'),
+              ($2, now(), 'messaging-concurrency-test')
+       RETURNING id`,
+      [`mc_sender_${suffix}`, `mc_recipient_${suffix}`],
+    );
+    userIds = inserted.rows.map((row) => row.id);
+    assert.equal(userIds.length, 2);
+
+    const [senderId, recipientId] = userIds;
+    const messaging = new MessagingService(database);
+
+    const [createdA, createdB] = await Promise.all([
+      messaging.createDirectConversation(senderId, recipientId),
+      messaging.createDirectConversation(recipientId, senderId),
+    ]);
+    assert.equal(createdA.conversationId, createdB.conversationId);
+
+    const pairCount = await pool.query<{ total: number }>(
+      `SELECT COUNT(*)::int AS total
+       FROM conversations
+       WHERE conversation_type = 'direct'
+         AND direct_user_low = LEAST($1::uuid, $2::uuid)
+         AND direct_user_high = GREATEST($1::uuid, $2::uuid)`,
+      [senderId, recipientId],
+    );
+    assert.equal(pairCount.rows[0].total, 1);
+
+    const clientMessageId = randomUUID();
+    const [sendA, sendB] = await Promise.all([
+      messaging.sendMessage(senderId, createdA.conversationId, clientMessageId, "concurrent hello"),
+      messaging.sendMessage(senderId, createdA.conversationId, clientMessageId, "concurrent hello"),
+    ]);
+
+    assert.equal(sendA.message.id, sendB.message.id);
+    assert.deepEqual(
+      [sendA.duplicate, sendB.duplicate].sort(),
+      [false, true],
+    );
+
+    const persisted = await pool.query<{ total: number; sequence: string }>(
+      `SELECT COUNT(*)::int AS total, MIN(sequence)::text AS sequence
+       FROM conversation_messages
+       WHERE conversation_id = $1 AND sender_user_id = $2 AND client_message_id = $3`,
+      [createdA.conversationId, senderId, clientMessageId],
+    );
+    assert.equal(persisted.rows[0].total, 1);
+    assert.equal(persisted.rows[0].sequence, "1");
+  } finally {
+    if (userIds.length) {
+      await pool.query(
+        `DELETE FROM conversation_messages
+         WHERE conversation_id IN (
+           SELECT id FROM conversations
+           WHERE direct_user_low = ANY($1::uuid[]) OR direct_user_high = ANY($1::uuid[])
+         )`,
+        [userIds],
+      ).catch(() => undefined);
+      await pool.query(
+        `DELETE FROM conversation_members
+         WHERE user_id = ANY($1::uuid[])`,
+        [userIds],
+      ).catch(() => undefined);
+      await pool.query(
+        `DELETE FROM conversations
+         WHERE direct_user_low = ANY($1::uuid[]) OR direct_user_high = ANY($1::uuid[])`,
+        [userIds],
+      ).catch(() => undefined);
+      await pool.query(
+        "DELETE FROM friendship_requests WHERE requester_user_id = ANY($1::uuid[]) OR addressee_user_id = ANY($1::uuid[])",
+        [userIds],
+      ).catch(() => undefined);
+      await pool.query(
+        "DELETE FROM user_blocks WHERE blocker_user_id = ANY($1::uuid[]) OR blocked_user_id = ANY($1::uuid[])",
+        [userIds],
+      ).catch(() => undefined);
+      await pool.query("DELETE FROM user_privacy_settings WHERE user_id = ANY($1::uuid[])", [userIds]).catch(() => undefined);
+      await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [userIds]).catch(() => undefined);
+    }
+    await pool.end();
+  }
+});
