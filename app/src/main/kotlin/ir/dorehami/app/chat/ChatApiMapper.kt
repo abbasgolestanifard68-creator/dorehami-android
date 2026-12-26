@@ -1,37 +1,48 @@
 package ir.dorehami.app.chat
 
-import org.json.JSONObject
 import java.time.Instant
 
 internal object ChatApiMapper {
-    fun conversation(json: JSONObject): Conversation = Conversation(
-        id = json.getString("id"),
-        title = json.optString("title").ifBlank { "گفتگوی خصوصی" },
-        lastMessage = json.optString("lastMessage"),
-        timeMillis = timestampMillis(json.optString("lastMessageAt")),
-        unread = json.optInt("unread"),
+    fun conversation(
+        id: String,
+        title: String,
+        lastMessage: String,
+        lastMessageAt: String,
+        unread: Int,
+    ): Conversation = Conversation(
+        id = id,
+        title = title.ifBlank { "گفتگوی خصوصی" },
+        lastMessage = lastMessage,
+        timeMillis = timestampMillis(lastMessageAt),
+        unread = unread,
         kind = ConversationKind.DIRECT,
     )
 
-    fun lastMessageSequence(json: JSONObject): Long = json.optLong("lastMessageSequence")
-
-    fun message(json: JSONObject, conversationId: String): Message = Message(
-        id = json.getString("id"),
-        conversationId = json.optString("conversationId", conversationId).ifBlank { conversationId },
-        text = json.optString("text"),
-        mine = json.optBoolean("mine"),
-        timeMillis = timestampMillis(json.optString("createdAt")),
-        status = when (json.optString("status").lowercase()) {
+    fun message(
+        id: String,
+        conversationId: String,
+        text: String,
+        mine: Boolean,
+        sequence: Long,
+        createdAt: String,
+        status: String,
+    ): Message = Message(
+        id = id,
+        conversationId = conversationId,
+        text = text,
+        mine = mine,
+        timeMillis = timestampMillis(createdAt),
+        status = when (status.lowercase()) {
             "sending" -> MessageStatus.SENDING
             "delivered" -> MessageStatus.DELIVERED
             "read" -> MessageStatus.READ
             "failed" -> MessageStatus.FAILED
             else -> MessageStatus.SENT
         },
-        sequence = json.optLong("sequence"),
+        sequence = sequence,
     )
 
-    private fun timestampMillis(value: String): Long {
+    fun timestampMillis(value: String): Long {
         if (value.isBlank() || value == "null") return 0L
         return runCatching { Instant.parse(value).toEpochMilli() }
             .getOrElse { value.toLongOrNull() ?: 0L }
