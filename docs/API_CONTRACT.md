@@ -83,9 +83,7 @@
 
 اتصال کلاینت و خاموش‌کردن Fake Chat فقط پس از تکمیل آزمون‌های یکپارچه PostgreSQL، بررسی مجوزها و تست دستگاه در Staging انجام می‌شود.
 
-## شکل پاسخ‌های چت (قرارداد فعلی)
-- `GET /conversations` ⇒ `{ "conversations": [ { "id", "title", "lastMessage", "lastMessageAt", "unread" } ] }`
-- `GET /conversations/{id}/messages?before=` ⇒ `{ "messages": [ { "id", "text", "mine", "createdAt", "status" } ] }`
-- `POST /conversations/{id}/messages` با `{ "text" }` ⇒ `{ "message": { ... } }`
+## قرارداد قدیمی چت (غیرفعال)
 
-اتصال واقعی چت و دوستان فقط پس از HTTPS Staging، دیتابیس ایزوله و موفقیت آزمون‌های E2E فعال می‌شود.
+مسیرهای قدیمی `/conversations` و `/conversations/{id}/messages` و شکل پاسخ نمونه زیر، قرارداد پیشنهادی قبلی‌اند و در این شاخه API اجرایی محسوب نمی‌شوند. مسیرهای فعلی همین مرحله فقط `/messaging/...` هستند و در بخش قبل فهرست شده‌اند.
+
