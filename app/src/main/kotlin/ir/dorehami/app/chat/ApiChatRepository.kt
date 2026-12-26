@@ -13,6 +13,7 @@ import java.util.UUID
  */
 class ApiChatRepository(private val store: SessionStore) : ChatRepository {
     private val lastSequenceByConversation = mutableMapOf<String, Long>()
+    private val pendingClientIds = mutableMapOf<Pair<String, String>, String>()
 
     override suspend fun conversations(): List<Conversation> {
         val response = ok(Api.getAuthed("/messaging/conversations", store))
@@ -54,12 +55,15 @@ class ApiChatRepository(private val store: SessionStore) : ChatRepository {
     }
 
     override suspend fun send(conversationId: String, text: String): Message {
+        val pendingKey = conversationId to text
+        val clientMessageId = pendingClientIds.getOrPut(pendingKey) { UUID.randomUUID().toString() }
         val body = JSONObject()
-            .put("clientMessageId", UUID.randomUUID().toString())
+            .put("clientMessageId", clientMessageId)
             .put("body", text)
         val response = ok(Api.postAuthed("/messaging/conversations/$conversationId/messages", body, store))
         val json = response.optJSONObject("message") ?: throw ChatException("پاسخ سرور نامعتبر بود.")
         val message = ChatApiMapper.message(json, conversationId)
+        pendingClientIds.remove(pendingKey)
         if (message.sequence > 0L) {
             lastSequenceByConversation[conversationId] = maxOf(
                 lastSequenceByConversation[conversationId] ?: 0L,
