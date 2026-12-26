@@ -976,3 +976,80 @@ test("concurrent block and unblock serialize without leaving stale friendship st
     await pool.end();
   }
 });
+
+
+test("concurrent reciprocal friend requests create exactly one pending canonical request", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  const friends = new FriendsService(database);
+  try {
+    const firstUsername = `rqa_${suffix}`;
+    const secondUsername = `rqb_${suffix}`;
+    const inserted = await pool.query<{ id: string; username: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'reciprocal-request-race-test'),
+              ($2, now(), 'reciprocal-request-race-test')
+       RETURNING id, username`,
+      [firstUsername, secondUsername],
+    );
+    assert.equal(inserted.rows.length, 2);
+    const firstId = inserted.rows.find((row) => row.username === firstUsername)!.id;
+    const secondId = inserted.rows.find((row) => row.username === secondUsername)!.id;
+
+    const race = await Promise.all([
+      friends.sendRequest(firstId, secondUsername),
+      friends.sendRequest(secondId, firstUsername),
+    ]);
+
+    assert.equal(
+      race.filter((result) => result.status === "request_sent").length,
+      1,
+    );
+    assert.equal(
+      race.filter((result) => result.status === "incoming_request_already_pending").length,
+      1,
+    );
+    const requestIds = new Set(race.map((result) => result.requestId));
+    assert.equal(requestIds.size, 1);
+
+    const rows = await pool.query<{
+      id: string;
+      requester_user_id: string;
+      addressee_user_id: string;
+      status: string;
+    }>(
+      `SELECT id, requester_user_id, addressee_user_id, status
+       FROM friendship_requests
+       WHERE LEAST(requester_user_id, addressee_user_id) = LEAST($1::uuid, $2::uuid)
+         AND GREATEST(requester_user_id, addressee_user_id) = GREATEST($1::uuid, $2::uuid)
+         AND status IN ('pending', 'accepted')`,
+      [firstId, secondId],
+    );
+    assert.equal(rows.rowCount, 1);
+    assert.equal(rows.rows[0].id, [...requestIds][0]);
+    assert.equal(rows.rows[0].status, "pending");
+  } finally {
+    await pool.end();
+  }
+});
