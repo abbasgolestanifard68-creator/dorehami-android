@@ -212,6 +212,30 @@ paths:
           content: { application/json: { schema: { type: object, properties: { message: { $ref: '#/components/schemas/Message' } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /messaging/privacy:
+    get:
+      security: [{ bearer: [] }]
+      summary: Read the caller's private-message visibility setting
+      responses:
+        '200': { description: Current visibility; default is everyone }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      security: [{ bearer: [] }]
+      summary: Update the caller's private-message visibility
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [privateMessageVisibility]
+              properties:
+                privateMessageVisibility: { type: string, enum: [everyone, friends_only, nobody] }
+      responses:
+        '200': { description: Updated visibility }
+        '400': { description: Invalid visibility value }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /messaging/direct:
     post:
       security: [{ bearer: [] }]
