@@ -149,3 +149,14 @@ test("non-members cannot read direct message history", async () => {
   });
   await assert.rejects(() => service.getMessages("outsider", "c1", 0, 20), (error: unknown) => error instanceof NotFoundException);
 });
+
+
+test("bare external domains, IP addresses, and email domains are rejected", async () => {
+  const service = serviceWithQuery(async () => { throw new Error("Database must not be queried"); });
+  for (const body of ["visit example.com", "connect to 192.0.2.10:8080", "mail user@example.org"]) {
+    await assert.rejects(
+      () => service.sendMessage("sender", "conversation", "client-message-id-0003", body),
+      (error: unknown) => error instanceof BadRequestException,
+    );
+  }
+});
