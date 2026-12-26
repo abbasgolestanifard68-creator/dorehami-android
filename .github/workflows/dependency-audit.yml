@@ -46,6 +46,6 @@ jobs:
         working-directory: backend
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Report high and critical known vulnerabilities
+      - name: Report moderate, high and critical known vulnerabilities
         working-directory: backend
-        run: npm audit --audit-level=high
+        run: npm audit --audit-level=moderate
