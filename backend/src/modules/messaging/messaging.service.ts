@@ -1,0 +1,300 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import type { PoolClient } from "pg";
+import { parseInternalDorehamiLink } from "../../common/security/internal-dorehami-link";
+import { DatabaseService } from "../database/database.service";
+
+type MessageRow = {
+  id: string;
+  conversation_id: string;
+  sequence: string | number;
+  sender_user_id: string;
+  client_message_id: string;
+  body: string;
+  created_at: Date;
+};
+
+function assertAllowedMessageBody(raw: string): string {
+  const body = raw.trim();
+  if (!body || body.length > 4000) {
+    throw new BadRequestException({ code: "INVALID_MESSAGE_BODY" });
+  }
+  if (/\b(?:https?:\/\/|www\.)/i.test(body)) {
+    throw new BadRequestException({ code: "EXTERNAL_LINKS_NOT_ALLOWED" });
+  }
+
+  const uriTokens = body.match(/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s]+/g) ?? [];
+  for (const token of uriTokens) {
+    const normalized = token.replace(/[),.!?]+$/, "");
+    if (!normalized.startsWith("dorehami://") || !parseInternalDorehamiLink(normalized)) {
+      throw new BadRequestException({ code: "INVALID_OR_EXTERNAL_LINK" });
+    }
+  }
+  return body;
+}
+
+@Injectable()
+export class MessagingService {
+  constructor(private readonly db: DatabaseService) {}
+
+  private async lockPair(client: PoolClient, firstId: string, secondId: string) {
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended(LEAST($1::text, $2::text) || ':' || GREATEST($1::text, $2::text), 0))",
+      [firstId, secondId],
+    );
+  }
+
+  async createDirectConversation(userId: string, recipientUserId: string) {
+    if (userId === recipientUserId) throw new BadRequestException({ code: "INVALID_RECIPIENT" });
+
+    return this.db.transaction(async (client) => {
+      await this.lockPair(client, userId, recipientUserId);
+      const participants = await client.query<{ id: string }>(
+        `SELECT id FROM users
+         WHERE id = ANY($1::uuid[]) AND status = 'active' AND age_verified_at IS NOT NULL
+         ORDER BY id FOR UPDATE`,
+        [[userId, recipientUserId]],
+      );
+      const activeIds = new Set(participants.rows.map((row) => row.id));
+      if (!activeIds.has(userId)) throw new NotFoundException({ code: "ACCOUNT_NOT_FOUND" });
+      if (!activeIds.has(recipientUserId)) throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
+
+      const blocked = await client.query(
+        `SELECT 1 FROM user_blocks
+         WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
+            OR (blocker_user_id = $2 AND blocked_user_id = $1)
+         LIMIT 1`,
+        [userId, recipientUserId],
+      );
+      if (blocked.rowCount) throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
+
+      const privacy = await client.query<{ private_message_visibility: string }>(
+        "SELECT private_message_visibility FROM user_privacy_settings WHERE user_id = $1",
+        [recipientUserId],
+      );
+      const visibility = privacy.rows[0]?.private_message_visibility ?? "everyone";
+      if (visibility === "nobody") throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
+      if (visibility === "friends_only") {
+        const friendship = await client.query(
+          `SELECT 1 FROM friendship_requests
+           WHERE status = 'accepted'
+             AND ((requester_user_id = $1 AND addressee_user_id = $2)
+               OR (requester_user_id = $2 AND addressee_user_id = $1))
+           LIMIT 1`,
+          [userId, recipientUserId],
+        );
+        if (!friendship.rowCount) throw new NotFoundException({ code: "USER_NOT_AVAILABLE" });
+      }
+
+      const low = userId < recipientUserId ? userId : recipientUserId;
+      const high = userId < recipientUserId ? recipientUserId : userId;
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO conversations (conversation_type, created_by_user_id, direct_user_low, direct_user_high)
+         VALUES ('direct', $1, $2, $3)
+         ON CONFLICT (direct_user_low, direct_user_high) WHERE conversation_type = 'direct'
+         DO NOTHING RETURNING id`,
+        [userId, low, high],
+      );
+      const conversationId = inserted.rows[0]?.id ?? (await client.query<{ id: string }>(
+        "SELECT id FROM conversations WHERE conversation_type = 'direct' AND direct_user_low = $1 AND direct_user_high = $2",
+        [low, high],
+      )).rows[0]?.id;
+      if (!conversationId) throw new ConflictException({ code: "CONVERSATION_CREATE_CONFLICT" });
+
+      await client.query(
+        `INSERT INTO conversation_members (conversation_id, user_id, member_role)
+         VALUES ($1, $2, 'member'), ($1, $3, 'member')
+         ON CONFLICT (conversation_id, user_id) DO UPDATE SET left_at = NULL`,
+        [conversationId, low, high],
+      );
+      return { conversationId, type: "direct" as const };
+    });
+  }
+
+  async listConversations(userId: string) {
+    const result = await this.db.transaction((client) => client.query(
+      `SELECT c.id AS "conversationId", c.conversation_type AS type, c.title,
+              c.last_message_at AS "lastMessageAt", cm.member_role AS "memberRole",
+              cm.last_read_sequence AS "lastReadSequence",
+              lm.body AS "lastMessage", lm.sequence AS "lastMessageSequence"
+       FROM conversation_members cm
+       JOIN conversations c ON c.id = cm.conversation_id
+       LEFT JOIN LATERAL (
+         SELECT body, sequence FROM conversation_messages
+         WHERE conversation_id = c.id ORDER BY sequence DESC LIMIT 1
+       ) lm ON true
+       WHERE cm.user_id = $1 AND cm.left_at IS NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE c.conversation_type = 'direct'
+             AND ((b.blocker_user_id = $1 AND b.blocked_user_id =
+                    CASE WHEN c.direct_user_low = $1 THEN c.direct_user_high ELSE c.direct_user_low END)
+               OR (b.blocker_user_id =
+                    CASE WHEN c.direct_user_low = $1 THEN c.direct_user_high ELSE c.direct_user_low END
+                   AND b.blocked_user_id = $1))
+         )
+       ORDER BY c.last_message_at DESC NULLS LAST, c.id DESC
+       LIMIT 200`,
+      [userId],
+    ));
+    return { conversations: result.rows };
+  }
+
+  async sendMessage(userId: string, conversationId: string, clientMessageId: string, rawBody: string) {
+    const body = assertAllowedMessageBody(rawBody);
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(clientMessageId)) {
+      throw new BadRequestException({ code: "INVALID_CLIENT_MESSAGE_ID" });
+    }
+
+    return this.db.transaction(async (client) => {
+      const conversation = await client.query<{
+        id: string; conversation_type: "direct" | "group" | "channel";
+        direct_user_low: string | null; direct_user_high: string | null;
+      }>(
+        "SELECT id, conversation_type, direct_user_low, direct_user_high FROM conversations WHERE id = $1 FOR UPDATE",
+        [conversationId],
+      );
+      const row = conversation.rows[0];
+      if (!row) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+      const members = await client.query<{ user_id: string }>(
+        `SELECT cm.user_id FROM conversation_members cm
+         JOIN users u ON u.id = cm.user_id
+         WHERE cm.conversation_id = $1 AND cm.left_at IS NULL
+           AND u.status = 'active' AND u.age_verified_at IS NOT NULL
+         ORDER BY cm.user_id FOR UPDATE OF cm`,
+        [conversationId],
+      );
+      const memberIds = new Set(members.rows.map((member) => member.user_id));
+      if (!memberIds.has(userId)) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+      if (row.conversation_type === "direct") {
+        const recipientId = row.direct_user_low === userId ? row.direct_user_high : row.direct_user_low;
+        if (!recipientId || !memberIds.has(recipientId)) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+        const blocked = await client.query(
+          `SELECT 1 FROM user_blocks
+           WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
+              OR (blocker_user_id = $2 AND blocked_user_id = $1) LIMIT 1`,
+          [userId, recipientId],
+        );
+        if (blocked.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+        const privacy = await client.query<{ private_message_visibility: string }>(
+          "SELECT private_message_visibility FROM user_privacy_settings WHERE user_id = $1",
+          [recipientId],
+        );
+        const visibility = privacy.rows[0]?.private_message_visibility ?? "everyone";
+        if (visibility === "nobody") throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+        if (visibility === "friends_only") {
+          const friendship = await client.query(
+            `SELECT 1 FROM friendship_requests
+             WHERE status = 'accepted'
+               AND ((requester_user_id = $1 AND addressee_user_id = $2)
+                 OR (requester_user_id = $2 AND addressee_user_id = $1))
+             LIMIT 1`,
+            [userId, recipientId],
+          );
+          if (!friendship.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+        }
+      }
+
+      const existing = await client.query<MessageRow>(
+        `SELECT id, conversation_id, sequence, sender_user_id, client_message_id, body, created_at
+         FROM conversation_messages
+         WHERE conversation_id = $1 AND sender_user_id = $2 AND client_message_id = $3`,
+        [conversationId, userId, clientMessageId],
+      );
+      if (existing.rowCount) {
+        const prior = existing.rows[0];
+        if (prior.body !== body) throw new ConflictException({ code: "IDEMPOTENCY_KEY_REUSED" });
+        return { message: prior, duplicate: true };
+      }
+
+      const sequenceResult = await client.query<{ sequence: string | number }>(
+        `UPDATE conversations
+         SET next_message_sequence = next_message_sequence + 1,
+             last_message_at = now(), updated_at = now()
+         WHERE id = $1 RETURNING next_message_sequence - 1 AS sequence`,
+        [conversationId],
+      );
+      const sequence = sequenceResult.rows[0]?.sequence;
+      if (sequence === undefined) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+      const inserted = await client.query<MessageRow>(
+        `INSERT INTO conversation_messages
+           (conversation_id, sequence, sender_user_id, client_message_id, message_type, body)
+         VALUES ($1, $2, $3, $4, 'text', $5)
+         RETURNING id, conversation_id, sequence, sender_user_id, client_message_id, body, created_at`,
+        [conversationId, sequence, userId, clientMessageId, body],
+      );
+      return { message: inserted.rows[0], duplicate: false };
+    });
+  }
+
+  async getMessages(userId: string, conversationId: string, after: number, limit: number) {
+    return this.db.transaction(async (client) => {
+      const membership = await client.query(
+        `SELECT 1 FROM conversation_members cm
+         JOIN users u ON u.id = cm.user_id
+         WHERE cm.conversation_id = $1 AND cm.user_id = $2 AND cm.left_at IS NULL
+           AND u.status = 'active' AND u.age_verified_at IS NOT NULL`,
+        [conversationId, userId],
+      );
+      if (!membership.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+      const access = await client.query(
+        `SELECT 1 FROM conversations c
+         WHERE c.id = $1 AND (
+           c.conversation_type <> 'direct' OR NOT EXISTS (
+             SELECT 1 FROM user_blocks b
+             WHERE (b.blocker_user_id = $2 AND b.blocked_user_id =
+                      CASE WHEN c.direct_user_low = $2 THEN c.direct_user_high ELSE c.direct_user_low END)
+                OR (b.blocker_user_id =
+                      CASE WHEN c.direct_user_low = $2 THEN c.direct_user_high ELSE c.direct_user_low END
+                    AND b.blocked_user_id = $2)
+           )
+         )`,
+        [conversationId, userId],
+      );
+      if (!access.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+      const result = await client.query(
+        `SELECT id, conversation_id AS "conversationId", sequence,
+                sender_user_id AS "senderUserId", body, created_at AS "createdAt"
+         FROM conversation_messages
+         WHERE conversation_id = $1 AND sequence > $2
+         ORDER BY sequence ASC LIMIT $3`,
+        [conversationId, after, limit],
+      );
+      return { messages: result.rows, nextAfter: result.rows.length ? Number(result.rows[result.rows.length - 1].sequence) : after };
+    });
+  }
+
+  async markRead(userId: string, conversationId: string, sequence: number) {
+    return this.db.transaction(async (client) => {
+      await client.query("SELECT id FROM conversations WHERE id = $1 FOR UPDATE", [conversationId]);
+      const member = await client.query<{ last_read_sequence: number; latest_sequence: string | number }>(
+        `SELECT cm.last_read_sequence,
+                COALESCE(c.next_message_sequence - 1, 0) AS latest_sequence
+         FROM conversation_members cm
+         JOIN conversations c ON c.id = cm.conversation_id
+         WHERE cm.conversation_id = $1 AND cm.user_id = $2 AND cm.left_at IS NULL
+         FOR UPDATE OF cm`,
+        [conversationId, userId],
+      );
+      const row = member.rows[0];
+      if (!row) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      if (sequence > Number(row.latest_sequence)) throw new BadRequestException({ code: "READ_CURSOR_AHEAD_OF_HISTORY" });
+      const updated = Math.max(Number(row.last_read_sequence), sequence);
+      await client.query(
+        "UPDATE conversation_members SET last_read_sequence = $3 WHERE conversation_id = $1 AND user_id = $2",
+        [conversationId, userId, updated],
+      );
+      return { lastReadSequence: updated };
+    });
+  }
+}
