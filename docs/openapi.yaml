@@ -72,13 +72,15 @@ components:
         sequence: { type: integer, minimum: 0 }
     DirectMessage:
       type: object
-      required: [id, conversationId, sequence, senderUserId, body, createdAt]
+      required: [id, conversationId, sequence, senderUserId, text, mine, createdAt]
       properties:
         id: { type: string, format: uuid }
         conversationId: { type: string, format: uuid }
         sequence: { type: integer, format: int64 }
         senderUserId: { type: string, format: uuid }
-        body: { type: string }
+        clientMessageId: { type: string }
+        text: { type: string }
+        mine: { type: boolean }
         createdAt: { type: string, format: date-time }
   responses:
     Unauthorized:
