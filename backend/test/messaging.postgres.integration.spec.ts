@@ -506,3 +506,80 @@ test("a concurrent friendship removal and friends-only send serialize safely", {
     await pool.end();
   }
 });
+
+
+test("concurrent friendship acceptance and cancellation resolve one pending request exactly once", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  const friends = new FriendsService(database);
+  try {
+    const inserted = await pool.query<{ id: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'friend-request-race-test'),
+              ($2, now(), 'friend-request-race-test')
+       RETURNING id`,
+      [`frr_sender_${suffix}`, `frr_recipient_${suffix}`],
+    );
+    assert.equal(inserted.rows.length, 2);
+    const [senderId, recipientId] = inserted.rows.map((row) => row.id);
+    const request = await pool.query<{ id: string }>(
+      `INSERT INTO friendship_requests (requester_user_id, addressee_user_id, status)
+       VALUES ($1, $2, 'pending')
+       RETURNING id`,
+      [senderId, recipientId],
+    );
+    const requestId = request.rows[0].id;
+
+    const race = await Promise.allSettled([
+      friends.acceptRequest(recipientId, requestId),
+      friends.cancelRequest(senderId, requestId),
+    ]);
+    const fulfilled = race.filter((result) => result.status === "fulfilled");
+    const rejected = race.filter((result) => result.status === "rejected");
+    assert.equal(fulfilled.length, 1);
+    assert.equal(rejected.length, 1);
+    assert.ok(
+      rejected[0].status === "rejected" &&
+      rejected[0].reason instanceof NotFoundException,
+    );
+
+    const finalState = await pool.query<{ status: string; accepted_at: Date | null }>(
+      "SELECT status, accepted_at FROM friendship_requests WHERE id = $1",
+      [requestId],
+    );
+    assert.equal(finalState.rowCount, 1);
+    assert.ok(["accepted", "canceled"].includes(finalState.rows[0].status));
+    if (finalState.rows[0].status === "accepted") {
+      assert.ok(finalState.rows[0].accepted_at instanceof Date);
+      assert.equal(fulfilled[0].status, "fulfilled");
+      assert.deepEqual(fulfilled[0].value, { status: "friends" });
+    } else {
+      assert.equal(finalState.rows[0].accepted_at, null);
+      assert.deepEqual(fulfilled[0].value, { status: "request_canceled" });
+    }
+  } finally {
+    // CI database is ephemeral; job teardown removes these uniquely named fixtures.
+    await pool.end();
+  }
+});
