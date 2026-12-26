@@ -13,6 +13,7 @@ data class Message(
     val mine: Boolean,
     val timeMillis: Long,
     val status: MessageStatus = MessageStatus.SENT,
+    val sequence: Long = 0L,
 )
 
 /** خطای قابل نمایش به کاربر هنگام کار با چت (مثلاً قطع اتصال). */
