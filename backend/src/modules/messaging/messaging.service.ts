@@ -10,12 +10,12 @@ import { DatabaseService } from "../database/database.service";
 
 type MessageRow = {
   id: string;
-  conversation_id: string;
+  conversationId: string;
   sequence: string | number;
-  sender_user_id: string;
-  client_message_id: string;
+  senderUserId: string;
+  clientMessageId: string;
   body: string;
-  created_at: Date;
+  createdAt: Date;
 };
 
 function assertAllowedMessageBody(raw: string): string {
@@ -237,7 +237,9 @@ export class MessagingService {
       }
 
       const existing = await client.query<MessageRow>(
-        `SELECT id, conversation_id, sequence, sender_user_id, client_message_id, body, created_at
+        `SELECT id, conversation_id AS "conversationId", sequence,
+                sender_user_id AS "senderUserId", client_message_id AS "clientMessageId",
+                body, created_at AS "createdAt"
          FROM conversation_messages
          WHERE conversation_id = $1 AND sender_user_id = $2 AND client_message_id = $3`,
         [conversationId, userId, clientMessageId],
@@ -262,7 +264,9 @@ export class MessagingService {
         `INSERT INTO conversation_messages
            (conversation_id, sequence, sender_user_id, client_message_id, message_type, body)
          VALUES ($1, $2, $3, $4, 'text', $5)
-         RETURNING id, conversation_id, sequence, sender_user_id, client_message_id, body, created_at`,
+         RETURNING id, conversation_id AS "conversationId", sequence,
+                   sender_user_id AS "senderUserId", client_message_id AS "clientMessageId",
+                   body, created_at AS "createdAt"`,
         [conversationId, sequence, userId, clientMessageId, body],
       );
       return { message: inserted.rows[0], duplicate: false };
