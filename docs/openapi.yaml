@@ -54,6 +54,34 @@ components:
         mine: { type: boolean }
         createdAt: { type: integer, format: int64, description: epoch milliseconds }
         status: { type: string, enum: [sending, sent, delivered, read, failed] }
+    DirectConversationCreate:
+      type: object
+      required: [recipientUserId]
+      properties:
+        recipientUserId: { type: string, format: uuid }
+    SendTextMessage:
+      type: object
+      required: [clientMessageId, body]
+      properties:
+        clientMessageId: { type: string, minLength: 16, maxLength: 128, description: 'Letters, digits, underscore, and hyphen only; validated by the server.' }
+        body: { type: string, minLength: 1, maxLength: 4000 }
+    ReadCursor:
+      type: object
+      required: [sequence]
+      properties:
+        sequence: { type: integer, minimum: 0 }
+    DirectMessage:
+      type: object
+      required: [id, conversationId, sequence, senderUserId, text, mine, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        sequence: { type: integer, format: int64 }
+        senderUserId: { type: string, format: uuid }
+        clientMessageId: { type: string }
+        text: { type: string }
+        mine: { type: boolean }
+        createdAt: { type: string, format: date-time }
   responses:
     Unauthorized:
       description: Missing or expired access token (client should call /auth/refresh once)
@@ -150,6 +178,7 @@ paths:
       responses: { '204': { description: Deletion scheduled } }
   /conversations:
     get:
+      x-status: proposed-legacy-contract
       security: [{ bearer: [] }]
       summary: List conversations
       responses:
@@ -160,6 +189,7 @@ paths:
               schema: { type: object, properties: { conversations: { type: array, items: { $ref: '#/components/schemas/Conversation' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /conversations/{id}/messages:
+    x-status: proposed-legacy-contract
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get:
       security: [{ bearer: [] }]
@@ -184,6 +214,105 @@ paths:
           content: { application/json: { schema: { type: object, properties: { message: { $ref: '#/components/schemas/Message' } } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /messaging/privacy:
+    get:
+      security: [{ bearer: [] }]
+      summary: Read the caller's private-message visibility setting
+      responses:
+        '200': { description: Current visibility; default is everyone }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      security: [{ bearer: [] }]
+      summary: Update the caller's private-message visibility
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [privateMessageVisibility]
+              properties:
+                privateMessageVisibility: { type: string, enum: [everyone, friends_only, nobody] }
+      responses:
+        '200': { description: Updated visibility }
+        '400': { description: Invalid visibility value }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /messaging/direct:
+    post:
+      security: [{ bearer: [] }]
+      summary: Create or return the unique direct conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DirectConversationCreate' }
+      responses:
+        '200': { description: Direct conversation ID and type }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Recipient unavailable due to account, block, or privacy rules }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /messaging/conversations:
+    get:
+      security: [{ bearer: [] }]
+      summary: List the caller's active direct conversations
+      responses:
+        '200': { description: Active direct conversation list }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /messaging/conversations/{conversationId}/messages:
+    parameters:
+      - name: conversationId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      security: [{ bearer: [] }]
+      summary: Read a bounded ascending page of direct messages
+      parameters:
+        - name: after
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200': { description: Message page and nextAfter cursor }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Conversation unavailable to caller }
+    post:
+      security: [{ bearer: [] }]
+      summary: Send a text message to a direct conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SendTextMessage' }
+      responses:
+        '200': { description: Persisted message; identical retries return the original message }
+        '400': { description: Invalid body or disallowed URL/URI }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Conversation unavailable to caller }
+        '409': { description: Idempotency key reused with different content }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /messaging/conversations/{conversationId}/read:
+    post:
+      security: [{ bearer: [] }]
+      summary: Advance the caller's own read cursor
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReadCursor' }
+      responses:
+        '200': { description: Monotonic lastReadSequence }
+        '400': { description: Cursor cannot exceed latest message sequence }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: Conversation unavailable to caller }
   /devices:
     post:
       x-status: proposed
