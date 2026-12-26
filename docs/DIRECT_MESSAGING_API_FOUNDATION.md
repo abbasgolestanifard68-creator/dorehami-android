@@ -25,7 +25,7 @@ All routes are under `/v1` and require a valid `Authorization: Bearer <access-to
 - Conversation row locking allocates monotonically increasing message sequence numbers.
 - `clientMessageId` is unique per sender and conversation. Identical retries return the existing message; reusing the key with different content returns conflict.
 - Read cursors are monotonic and cannot advance beyond the latest allocated sequence.
-- Text is limited to 4,000 characters. Explicit external URL forms (`http://`, `https://`, `www.`) and non-allowlisted URI schemes are rejected. Only strict allowlisted Dorehami URI forms are accepted by the parser; parsing does not authorize resource preview or navigation.
+- Text is limited to 4,000 characters. External URL forms (`http://`, `https://`, `www.`), bare public domains, IPv4/IPv6 address links, email addresses containing domains, and non-allowlisted URI schemes are rejected. Only strict allowlisted Dorehami URI forms are accepted by the parser; parsing does not authorize resource preview or navigation.
 - Every conversation endpoint in this first slice is direct-only. Group/channel records may exist in the schema, but their APIs and write permissions are intentionally unavailable.
 
 ## Not implemented / not enabled
