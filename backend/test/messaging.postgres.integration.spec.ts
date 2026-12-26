@@ -433,3 +433,80 @@ test("a concurrent read cursor and send cannot advance beyond committed history"
     await pool.end();
   }
 });
+
+
+test("a concurrent friendship removal and friends-only send serialize safely", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  const messaging = new MessagingService(database);
+  const friends = new FriendsService(database);
+  try {
+    const inserted = await pool.query<{ id: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'messaging-friendship-race-test'),
+              ($2, now(), 'messaging-friendship-race-test')
+       RETURNING id`,
+      [`mfr_sender_${suffix}`, `mfr_recipient_${suffix}`],
+    );
+    assert.equal(inserted.rows.length, 2);
+    const [senderId, recipientId] = inserted.rows.map((row) => row.id);
+    const created = await messaging.createDirectConversation(senderId, recipientId);
+    await pool.query(
+      `INSERT INTO friendship_requests
+       (requester_user_id, addressee_user_id, status, accepted_at)
+       VALUES ($1, $2, 'accepted', now())`,
+      [senderId, recipientId],
+    );
+    await messaging.setPrivateMessageVisibility(recipientId, "friends_only");
+
+    const race = await Promise.allSettled([
+      messaging.sendMessage(senderId, created.conversationId, randomUUID(), "racing friends-only message"),
+      friends.removeFriend(senderId, recipientId),
+    ]);
+    assert.equal(race[1].status, "fulfilled");
+    if (race[0].status === "rejected") {
+      assert.ok(race[0].reason instanceof NotFoundException);
+    }
+
+    const relationship = await pool.query<{ status: string }>(
+      `SELECT status FROM friendship_requests
+       WHERE (requester_user_id = $1 AND addressee_user_id = $2)
+          OR (requester_user_id = $2 AND addressee_user_id = $1)`,
+      [senderId, recipientId],
+    );
+    assert.equal(relationship.rows[0]?.status, "removed");
+    await assert.rejects(
+      () => messaging.sendMessage(senderId, created.conversationId, randomUUID(), "after friendship removal"),
+      (error: unknown) => error instanceof NotFoundException,
+    );
+    await assert.rejects(
+      () => messaging.getMessages(senderId, created.conversationId),
+      (error: unknown) => error instanceof NotFoundException,
+    );
+  } finally {
+    // CI uses an ephemeral PostgreSQL service database; committed fixtures are
+    // intentionally left to the job teardown because message history is append-only.
+    await pool.end();
+  }
+});
