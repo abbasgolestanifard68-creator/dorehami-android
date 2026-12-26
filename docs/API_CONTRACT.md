@@ -68,6 +68,7 @@
 
 - API اولیه پیام‌رسانی خصوصی متنی در شاخه توسعه پیاده‌سازی شده است؛ هنوز ادغام یا Deploy نشده و کلاینت Android همچنان با `Config.USE_FAKE_CHAT = true` کار می‌کند.
 - مسیرهای واقعی این شاخه زیر `/v1/messaging` هستند و همگی Bearer access token می‌خواهند:
+  - `GET /messaging/privacy` و `PATCH /messaging/privacy` برای مشاهده/تغییر دسترسی پیام خصوصی: `everyone`، `friends_only`، `nobody`؛ پیش‌فرض `everyone`.
   - `POST /messaging/direct` با `recipientUserId` برای ایجاد/بازیابی گفت‌وگوی خصوصی یکتا.
   - `GET /messaging/conversations` برای فهرست گفت‌وگوهای خصوصی فعال.
   - `GET /messaging/conversations/{conversationId}/messages?after=0&limit=50` برای صفحه‌بندی صعودی با cursor؛ limit بین ۱ تا ۱۰۰.
