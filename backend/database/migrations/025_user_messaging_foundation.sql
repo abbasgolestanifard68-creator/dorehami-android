@@ -1,5 +1,8 @@
 -- User-to-user conversations are separate from support tickets and support chat.
 -- This migration only creates persistence primitives; no API or client feature is enabled.
+ALTER TABLE user_privacy_settings
+  ADD COLUMN IF NOT EXISTS private_message_visibility varchar(16) NOT NULL DEFAULT 'everyone'
+    CHECK (private_message_visibility IN ('everyone', 'friends_only', 'nobody'));
 CREATE TABLE IF NOT EXISTS conversations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   conversation_type varchar(16) NOT NULL
