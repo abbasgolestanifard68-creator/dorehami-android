@@ -160,16 +160,26 @@ export class MessagingService {
 
   async listConversations(userId: string) {
     const result = await this.db.transaction((client) => client.query(
-      `SELECT c.id AS "conversationId", c.conversation_type AS type, c.title,
+      `SELECT c.id AS id, c.conversation_type AS type,
+              COALESCE(c.title, NULLIF(btrim(concat_ws(' ', other.first_name, other.last_name)), ''), other.username) AS title,
               c.last_message_at AS "lastMessageAt", cm.member_role AS "memberRole",
               cm.last_read_sequence AS "lastReadSequence",
-              lm.body AS "lastMessage", lm.sequence AS "lastMessageSequence"
+              COALESCE(lm.body, '') AS "lastMessage", lm.sequence AS "lastMessageSequence",
+              COALESCE(unread_count.total, 0)::int AS unread
        FROM conversation_members cm
        JOIN conversations c ON c.id = cm.conversation_id
+       LEFT JOIN users other ON other.id =
+         CASE WHEN c.direct_user_low = $1 THEN c.direct_user_high ELSE c.direct_user_low END
        LEFT JOIN LATERAL (
          SELECT body, sequence FROM conversation_messages
          WHERE conversation_id = c.id ORDER BY sequence DESC LIMIT 1
        ) lm ON true
+       LEFT JOIN LATERAL (
+         SELECT COUNT(*) AS total FROM conversation_messages unread_message
+         WHERE unread_message.conversation_id = c.id
+           AND unread_message.sequence > cm.last_read_sequence
+           AND unread_message.sender_user_id <> $1
+       ) unread_count ON true
        WHERE cm.user_id = $1 AND cm.left_at IS NULL
          AND c.conversation_type = 'direct'
          AND NOT EXISTS (
@@ -360,11 +370,12 @@ export class MessagingService {
 
       const result = await client.query(
         `SELECT id, conversation_id AS "conversationId", sequence,
-                sender_user_id AS "senderUserId", body, created_at AS "createdAt"
+                sender_user_id AS "senderUserId", (sender_user_id = $2) AS mine,
+                body AS text, created_at AS "createdAt"
          FROM conversation_messages
-         WHERE conversation_id = $1 AND sequence > $2
-         ORDER BY sequence ASC LIMIT $3`,
-        [conversationId, after, limit],
+         WHERE conversation_id = $1 AND sequence > $3
+         ORDER BY sequence ASC LIMIT $4`,
+        [conversationId, userId, after, limit],
       );
       return { messages: result.rows, nextAfter: result.rows.length ? Number(result.rows[result.rows.length - 1].sequence) : after };
     });
