@@ -16,6 +16,12 @@ All routes are under `/v1` and require a valid `Authorization: Bearer <access-to
 | `POST /messaging/conversations/{conversationId}/messages` | Send a text message. Body: `clientMessageId`, `body`. |
 | `POST /messaging/conversations/{conversationId}/read` | Advance the caller's read cursor. Body: `sequence`. |
 
+## Response fields
+
+- Conversation list items expose `id`, `type`, `title` (the other participant's display name, falling back to username), `lastMessage`, `lastMessageAt`, `lastMessageSequence`, `lastReadSequence`, and `unread` (incoming messages after the caller's read cursor).
+- Message items expose `id`, `conversationId`, `sequence`, `senderUserId`, `text`, `mine`, and `createdAt`.
+- A successful send returns the same message shape with `mine: true`; `duplicate` indicates an identical idempotent retry.
+
 ## Security and consistency
 
 - The authenticated session supplies the sender ID; clients cannot choose it.
