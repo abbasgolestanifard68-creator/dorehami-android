@@ -23,14 +23,6 @@ function assertAllowedMessageBody(raw: string): string {
   if (!body || body.length > 4000) {
     throw new BadRequestException({ code: "INVALID_MESSAGE_BODY" });
   }
-  if (
-    /\b(?:https?:\/\/|www\.)/i.test(body) ||
-    /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s]*)?/i.test(body) ||
-    /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:\/[^\s]*)?/i.test(body) ||
-    /\[[0-9a-f:]{3,}\](?::\d+)?/i.test(body)
-  ) {
-    throw new BadRequestException({ code: "EXTERNAL_LINKS_NOT_ALLOWED" });
-  }
 
   const uriTokens = body.match(/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s]+/g) ?? [];
   for (const token of uriTokens) {
@@ -38,6 +30,18 @@ function assertAllowedMessageBody(raw: string): string {
     if (!normalized.startsWith("dorehami://") || !parseInternalDorehamiLink(normalized)) {
       throw new BadRequestException({ code: "INVALID_OR_EXTERNAL_LINK" });
     }
+  }
+
+  // Remove only successfully parsed internal links before detecting bare hosts.
+  // This avoids misclassifying a valid profile URI such as dorehami://profile/ali.com.
+  const plainText = body.replace(/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s]+/g, "");
+  if (
+    /\b(?:https?:\/\/|www\.)/i.test(plainText) ||
+    /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s]*)?/i.test(plainText) ||
+    /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?:\/[^\s]*)?/i.test(plainText) ||
+    /\[[0-9a-f:]{3,}\](?::\d+)?/i.test(plainText)
+  ) {
+    throw new BadRequestException({ code: "EXTERNAL_LINKS_NOT_ALLOWED" });
   }
   return body;
 }
