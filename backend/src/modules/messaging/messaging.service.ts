@@ -159,7 +159,7 @@ export class MessagingService {
         [conversationId],
       );
       const row = conversation.rows[0];
-      if (!row) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      if (!row || row.conversation_type !== "direct") throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
 
       const members = await client.query<{ user_id: string }>(
         `SELECT cm.user_id FROM conversation_members cm
@@ -240,6 +240,7 @@ export class MessagingService {
       const membership = await client.query(
         `SELECT 1 FROM conversation_members cm
          JOIN users u ON u.id = cm.user_id
+         JOIN conversations c ON c.id = cm.conversation_id AND c.conversation_type = 'direct'
          WHERE cm.conversation_id = $1 AND cm.user_id = $2 AND cm.left_at IS NULL
            AND u.status = 'active' AND u.age_verified_at IS NOT NULL`,
         [conversationId, userId],
@@ -283,6 +284,7 @@ export class MessagingService {
          FROM conversation_members cm
          JOIN conversations c ON c.id = cm.conversation_id
          WHERE cm.conversation_id = $1 AND cm.user_id = $2 AND cm.left_at IS NULL
+           AND c.conversation_type = 'direct'
          FOR UPDATE OF cm`,
         [conversationId, userId],
       );
