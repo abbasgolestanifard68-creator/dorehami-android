@@ -350,6 +350,14 @@ export class MessagingService {
       // Serialize history reads with block/unblock operations for this pair.
       await this.lockPair(client, userId, recipientId);
 
+      // Lock the reader account so deactivation or loss of age eligibility
+      // cannot race the authorization check and history read.
+      const account = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
+        [userId],
+      );
+      if (!account.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
       const membership = await client.query(
         `SELECT 1 FROM conversation_members cm
          JOIN users u ON u.id = cm.user_id
