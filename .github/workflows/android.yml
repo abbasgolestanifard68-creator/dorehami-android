@@ -44,6 +44,17 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      - name: Generate Gradle dependency lockfile
+        run: gradle :app:dependencies --write-locks --no-daemon
+
+      - name: Upload generated Gradle dependency lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: dorehami-gradle-lockfile
+          path: app/gradle.lockfile
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest --no-daemon
 
