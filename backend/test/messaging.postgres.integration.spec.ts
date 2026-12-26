@@ -842,8 +842,8 @@ test("concurrent friendship cancellation and rejection resolve one pending reque
 
   const friends = new FriendsService(database);
   try {
-    const requesterUsername = `far_cancel_requester_${suffix}`;
-    const addresseeUsername = `far_reject_addressee_${suffix}`;
+    const requesterUsername = `fc_${suffix}`;
+    const addresseeUsername = `fr_${suffix}`;
     const inserted = await pool.query<{ id: string; username: string }>(
       `INSERT INTO users (username, age_verified_at, age_policy_version)
        VALUES ($1, now(), 'friend-cancel-reject-race-test'),
