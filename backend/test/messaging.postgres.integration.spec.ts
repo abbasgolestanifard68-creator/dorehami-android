@@ -962,11 +962,16 @@ test("concurrent block and unblock serialize without leaving stale friendship st
     );
     assert.equal(relationship.rowCount, 1);
     assert.equal(relationship.rows[0].status, "canceled");
-    assert.ok(["fulfilled", "rejected"].includes(race[1].status));
-    await assert.rejects(
-      () => friends.sendRequest(blockerId, blockedUsername),
-      (error: unknown) => error instanceof NotFoundException || error instanceof Error,
-    );
+    if (race[1].status === "rejected") {
+      assert.ok(race[1].reason instanceof NotFoundException);
+      await assert.rejects(
+        () => friends.sendRequest(blockerId, blockedUsername),
+        (error: unknown) => error instanceof NotFoundException,
+      );
+    } else {
+      const afterUnblock = await friends.sendRequest(blockerId, blockedUsername);
+      assert.equal(afterUnblock.status, "request_sent");
+    }
   } finally {
     await pool.end();
   }
