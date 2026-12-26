@@ -893,3 +893,81 @@ test("concurrent friendship cancellation and rejection resolve one pending reque
     await pool.end();
   }
 });
+
+
+test("concurrent block and unblock serialize without leaving stale friendship state", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  const friends = new FriendsService(database);
+  try {
+    const blockerUsername = `bub_${suffix}`;
+    const blockedUsername = `bur_${suffix}`;
+    const inserted = await pool.query<{ id: string; username: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'friend-block-unblock-race-test'),
+              ($2, now(), 'friend-block-unblock-race-test')
+       RETURNING id, username`,
+      [blockerUsername, blockedUsername],
+    );
+    assert.equal(inserted.rows.length, 2);
+    const blockerId = inserted.rows.find((row) => row.username === blockerUsername)!.id;
+    const blockedId = inserted.rows.find((row) => row.username === blockedUsername)!.id;
+    const request = await pool.query<{ id: string }>(
+      `INSERT INTO friendship_requests (requester_user_id, addressee_user_id, status)
+       VALUES ($1, $2, 'pending')
+       RETURNING id`,
+      [blockerId, blockedId],
+    );
+    const requestId = request.rows[0].id;
+
+    const race = await Promise.allSettled([
+      friends.blockUser(blockerId, blockedId),
+      friends.unblockUser(blockerId, blockedId),
+    ]);
+    assert.equal(race[0].status, "fulfilled");
+    if (race[1].status === "rejected") {
+      assert.ok(race[1].reason instanceof NotFoundException);
+    }
+
+    const block = await pool.query(
+      "SELECT 1 FROM user_blocks WHERE blocker_user_id = $1 AND blocked_user_id = $2",
+      [blockerId, blockedId],
+    );
+    assert.equal(block.rowCount, race[1].status === "fulfilled" ? 0 : 1);
+
+    const relationship = await pool.query<{ status: string }>(
+      "SELECT status FROM friendship_requests WHERE id = $1",
+      [requestId],
+    );
+    assert.equal(relationship.rowCount, 1);
+    assert.equal(relationship.rows[0].status, "canceled");
+    assert.ok(["fulfilled", "rejected"].includes(race[1].status));
+    await assert.rejects(
+      () => friends.sendRequest(blockerId, blockedUsername),
+      (error: unknown) => error instanceof NotFoundException || error instanceof Error,
+    );
+  } finally {
+    await pool.end();
+  }
+});
