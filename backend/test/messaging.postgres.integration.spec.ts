@@ -217,36 +217,8 @@ test("concurrent direct creation and identical sends remain unique across Postgr
     assert.equal(persisted.rows[0].total, 1);
     assert.equal(persisted.rows[0].sequence, "1");
   } finally {
-    if (userIds.length) {
-      await pool.query(
-        `DELETE FROM conversation_messages
-         WHERE conversation_id IN (
-           SELECT id FROM conversations
-           WHERE direct_user_low = ANY($1::uuid[]) OR direct_user_high = ANY($1::uuid[])
-         )`,
-        [userIds],
-      ).catch(() => undefined);
-      await pool.query(
-        `DELETE FROM conversation_members
-         WHERE user_id = ANY($1::uuid[])`,
-        [userIds],
-      ).catch(() => undefined);
-      await pool.query(
-        `DELETE FROM conversations
-         WHERE direct_user_low = ANY($1::uuid[]) OR direct_user_high = ANY($1::uuid[])`,
-        [userIds],
-      ).catch(() => undefined);
-      await pool.query(
-        "DELETE FROM friendship_requests WHERE requester_user_id = ANY($1::uuid[]) OR addressee_user_id = ANY($1::uuid[])",
-        [userIds],
-      ).catch(() => undefined);
-      await pool.query(
-        "DELETE FROM user_blocks WHERE blocker_user_id = ANY($1::uuid[]) OR blocked_user_id = ANY($1::uuid[])",
-        [userIds],
-      ).catch(() => undefined);
-      await pool.query("DELETE FROM user_privacy_settings WHERE user_id = ANY($1::uuid[])", [userIds]).catch(() => undefined);
-      await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [userIds]).catch(() => undefined);
-    }
+    // CI uses an ephemeral PostgreSQL service database; committed fixtures are
+    // intentionally left to the job teardown because message history is append-only.
     await pool.end();
   }
 });
@@ -322,27 +294,70 @@ test("a concurrent block and send serialize so no message can be sent after the 
     );
     assert.equal((await messaging.listConversations(senderId)).conversations.length, 0);
   } finally {
-    if (userIds.length) {
-      await pool.query(
-        "DELETE FROM conversation_messages WHERE conversation_id IN (SELECT id FROM conversations WHERE direct_user_low = ANY($1::uuid[]) OR direct_user_high = ANY($1::uuid[]))",
-        [userIds],
-      ).catch(() => undefined);
-      await pool.query("DELETE FROM conversation_members WHERE user_id = ANY($1::uuid[])", [userIds]).catch(() => undefined);
-      await pool.query(
-        "DELETE FROM conversations WHERE direct_user_low = ANY($1::uuid[]) OR direct_user_high = ANY($1::uuid[])",
-        [userIds],
-      ).catch(() => undefined);
-      await pool.query(
-        "DELETE FROM friendship_requests WHERE requester_user_id = ANY($1::uuid[]) OR addressee_user_id = ANY($1::uuid[])",
-        [userIds],
-      ).catch(() => undefined);
-      await pool.query(
-        "DELETE FROM user_blocks WHERE blocker_user_id = ANY($1::uuid[]) OR blocked_user_id = ANY($1::uuid[])",
-        [userIds],
-      ).catch(() => undefined);
-      await pool.query("DELETE FROM user_privacy_settings WHERE user_id = ANY($1::uuid[])", [userIds]).catch(() => undefined);
-      await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [userIds]).catch(() => undefined);
+    // CI uses an ephemeral PostgreSQL service database; committed fixtures are
+    // intentionally left to the job teardown because message history is append-only.
+    await pool.end();
+  }
+});
+
+
+test("a concurrent privacy change and send serialize so nobody prevents later messages", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 16);
+  const database = {
+    transaction: async <T>(work: (txClient: PoolClient) => Promise<T>): Promise<T> => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+  } as unknown as DatabaseService;
+
+  const messaging = new MessagingService(database);
+  try {
+    const inserted = await pool.query<{ id: string }>(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'messaging-privacy-race-test'),
+              ($2, now(), 'messaging-privacy-race-test')
+       RETURNING id`,
+      [`mpr_sender_${suffix}`, `mpr_recipient_${suffix}`],
+    );
+    assert.equal(inserted.rows.length, 2);
+    const [senderId, recipientId] = inserted.rows.map((row) => row.id);
+    const created = await messaging.createDirectConversation(senderId, recipientId);
+
+    const race = await Promise.allSettled([
+      messaging.sendMessage(senderId, created.conversationId, randomUUID(), "racing privacy send"),
+      messaging.setPrivateMessageVisibility(recipientId, "nobody"),
+    ]);
+    assert.equal(race[1].status, "fulfilled");
+    assert.deepEqual(
+      await messaging.getPrivateMessageVisibility(recipientId),
+      { privateMessageVisibility: "nobody" },
+    );
+
+    if (race[0].status === "rejected") {
+      assert.ok(race[0].reason instanceof NotFoundException);
     }
+    await assert.rejects(
+      () => messaging.sendMessage(senderId, created.conversationId, randomUUID(), "after nobody privacy"),
+      (error: unknown) => error instanceof NotFoundException,
+    );
+  } finally {
+    // CI uses an ephemeral PostgreSQL service database; committed fixtures are
+    // intentionally left to the job teardown because message history is append-only.
     await pool.end();
   }
 });
