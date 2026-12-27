@@ -15,8 +15,6 @@ test("concurrent verified callbacks for distinct orders extend one user's entitl
   if (!databaseUrl) return;
   const pool = new Pool({ connectionString: databaseUrl, max: 8 });
   let database: DatabaseService | undefined;
-  let userId: string | null = null;
-  let orderIds: string[] = [];
   try {
     const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
     const insertedUser = await pool.query(
@@ -25,7 +23,6 @@ test("concurrent verified callbacks for distinct orders extend one user's entitl
       [`sub_${suffix}`],
     );
     const testUserId = insertedUser.rows[0].id as string;
-    userId = testUserId;
 
     const plan = await pool.query(
       "SELECT id FROM subscription_plans WHERE plan_key = 'map_3_months' LIMIT 1",
@@ -50,8 +47,7 @@ test("concurrent verified callbacks for distinct orders extend one user's entitl
         `provider-order-b-${suffix}`,
       ],
     );
-    orderIds = orders.rows.map((row) => row.id as string);
-    assert.equal(orderIds.length, 2);
+    assert.equal(orders.rows.length, 2);
 
     const config = { get: (key: string) => key === "DATABASE_URL" ? databaseUrl : undefined } as unknown as ConfigService;
     database = new DatabaseService(config);
