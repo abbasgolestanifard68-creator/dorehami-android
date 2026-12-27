@@ -489,7 +489,7 @@ export class SubscriptionService {
       const entitlement = await client.query<{ id: string }>(
         `INSERT INTO user_entitlements
            (user_id, entitlement_key, source_order_id, starts_at, expires_at)
-         VALUES ($1, 'map', $2, $3, $3 + make_interval(months => $4::int))
+         VALUES ($1, 'map', $2, $3::timestamptz, $3::timestamptz + make_interval(months => $4::int))
          RETURNING id`,
         [order.user_id, order.id, startsAt, order.duration_months_snapshot],
       );
