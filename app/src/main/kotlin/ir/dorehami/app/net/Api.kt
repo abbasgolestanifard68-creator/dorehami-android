@@ -13,7 +13,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import java.net.HttpURLConnection
-import java.net.URL
 
 sealed class ApiResult {
     data class Ok(val json: JSONObject) : ApiResult()
@@ -90,7 +89,7 @@ object Api {
     suspend fun put(path: String, body: JSONObject, token: String? = null): ApiResult = withContext(Dispatchers.IO) {
         try {
             val requestBody = body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-            val builder = Request.Builder().url(endpointUrl(path)?.toString() ?: return@withContext apiNotConfigured()).put(requestBody)
+            val builder = Request.Builder().url(ApiEndpointPolicy.resolve(Config.API_BASE, path)?.toString() ?: return@withContext apiNotConfigured()).put(requestBody)
                 .header("Accept", "application/json")
             if (token != null) builder.header("Authorization", "Bearer $token")
             httpClient.newCall(builder.build()).execute().use { response ->
@@ -104,7 +103,7 @@ object Api {
     suspend fun patch(path: String, body: JSONObject, token: String? = null): ApiResult = withContext(Dispatchers.IO) {
         try {
             val requestBody = body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-            val builder = Request.Builder().url(endpointUrl(path)?.toString() ?: return@withContext apiNotConfigured()).patch(requestBody)
+            val builder = Request.Builder().url(ApiEndpointPolicy.resolve(Config.API_BASE, path)?.toString() ?: return@withContext apiNotConfigured()).patch(requestBody)
                 .header("Accept", "application/json")
             if (token != null) builder.header("Authorization", "Bearer $token")
             httpClient.newCall(builder.build()).execute().use { response ->
@@ -117,7 +116,8 @@ object Api {
 
     suspend fun delete(path: String, token: String? = null): ApiResult = withContext(Dispatchers.IO) {
         try {
-            val c = URL(Config.API_BASE + "/v1" + path).openConnection() as HttpURLConnection
+            val endpoint = ApiEndpointPolicy.resolve(Config.API_BASE, path) ?: return@withContext apiNotConfigured()
+            val c = endpoint.openConnection() as HttpURLConnection
             c.requestMethod = "DELETE"
             c.connectTimeout = 15000
             c.readTimeout = 20000
