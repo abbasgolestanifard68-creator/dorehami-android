@@ -270,7 +270,7 @@ fun FriendsScreen(store: SessionStore) {
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = searchValue,
-                        onValueChange = { searchValue = it.take(64); searchResult = null; hasSearched = false },
+                        onValueChange = { searchValue = it.take(30); searchResult = null; searchError = null; hasSearched = false },
                         singleLine = true,
                         label = { Text("آیدی حساب") },
                         placeholder = { Text("مثلاً ali_123") },
