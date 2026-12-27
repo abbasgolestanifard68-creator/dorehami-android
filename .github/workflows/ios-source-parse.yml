@@ -33,6 +33,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Enforce iOS rollout and location safety gates
+        run: bash ios/scripts/check-rollout-safety.sh
+
       - name: Parse all Swift source and test files
         run: |
           set -euo pipefail
