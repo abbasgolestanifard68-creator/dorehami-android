@@ -161,3 +161,66 @@ test("verified payments serialize on the account row before locking the order an
   assert.ok(userLock < orderLock);
   assert.ok(orderLock < entitlementRead);
 });
+
+
+test("a distinct verified transaction for an already-paid order is recorded as an anomaly without a second entitlement", async () => {
+  const statements: string[] = [];
+  const database = fakeDatabase(async (sql) => {
+    statements.push(sql);
+    if (sql.includes("SELECT user_id FROM subscription_orders")) return { rows: [{ user_id: "user-1" }] };
+    if (sql.includes("SELECT id FROM users WHERE id = $1 FOR UPDATE")) return { rows: [{ id: "user-1" }] };
+    if (sql.includes("SELECT id, user_id, status, amount_irr_snapshot")) {
+      return { rows: [{
+        id: "order-1", user_id: "user-1", status: "paid",
+        amount_irr_snapshot: "150000", currency_snapshot: "IRR",
+        duration_months_snapshot: 3, referral_manager_user_id: "manager-1",
+      }] };
+    }
+    if (sql.includes("SELECT order_id, status, amount_irr, currency FROM payment_transactions")) return { rows: [] };
+    if (sql.includes("INSERT INTO payment_transactions")) return { rows: [{ id: "second-transaction" }] };
+    return { rows: [] };
+  });
+  const service = new SubscriptionService(database, {} as PaymentProviderRegistry);
+  const result = await (service as any).applyVerifiedPayment("provider", {
+    providerOrderId: "provider-order-1",
+    transactionId: "provider-transaction-2",
+    amountIrr: 150000,
+    currency: "IRR",
+    status: "paid",
+  });
+  assert.deepEqual(result, { status: "paid", duplicate: true, anomaly: "unexpected_second_charge" });
+  assert.equal(statements.some((sql) => sql.includes("subscription.payment.unexpected_second_charge")), true);
+  assert.equal(statements.some((sql) => sql.includes("INSERT INTO user_entitlements")), false);
+  assert.equal(statements.some((sql) => sql.includes("acquisition_commission_ledger")), false);
+});
+
+test("the same verified transaction for an already-paid order remains an ordinary idempotent duplicate", async () => {
+  const statements: string[] = [];
+  const database = fakeDatabase(async (sql) => {
+    statements.push(sql);
+    if (sql.includes("SELECT user_id FROM subscription_orders")) return { rows: [{ user_id: "user-1" }] };
+    if (sql.includes("SELECT id FROM users WHERE id = $1 FOR UPDATE")) return { rows: [{ id: "user-1" }] };
+    if (sql.includes("SELECT id, user_id, status, amount_irr_snapshot")) {
+      return { rows: [{
+        id: "order-1", user_id: "user-1", status: "paid",
+        amount_irr_snapshot: "150000", currency_snapshot: "IRR",
+        duration_months_snapshot: 3, referral_manager_user_id: null,
+      }] };
+    }
+    if (sql.includes("SELECT order_id, status, amount_irr, currency FROM payment_transactions")) {
+      return { rows: [{ order_id: "order-1", status: "verified", amount_irr: "150000", currency: "IRR" }] };
+    }
+    return { rows: [] };
+  });
+  const service = new SubscriptionService(database, {} as PaymentProviderRegistry);
+  const result = await (service as any).applyVerifiedPayment("provider", {
+    providerOrderId: "provider-order-1",
+    transactionId: "provider-transaction-1",
+    amountIrr: 150000,
+    currency: "IRR",
+    status: "paid",
+  });
+  assert.deepEqual(result, { status: "paid", duplicate: true });
+  assert.equal(statements.some((sql) => sql.includes("INSERT INTO payment_transactions")), false);
+  assert.equal(statements.some((sql) => sql.includes("subscription.payment.unexpected_second_charge")), false);
+});

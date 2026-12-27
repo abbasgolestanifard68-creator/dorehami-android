@@ -391,7 +391,51 @@ export class SubscriptionService {
         throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND", message: "The payment order was not found." });
       }
       if (!order) throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND", message: "The payment order was not found." });
-      if (order.status === "paid") return { status: "paid", duplicate: true };
+      if (order.status === "paid") {
+        if (payment.status !== "paid") return { status: "paid", duplicate: true };
+        const existingTransaction = await client.query<{
+          order_id: string;
+          status: string;
+          amount_irr: string | number;
+          currency: string;
+        }>(
+          "SELECT order_id, status, amount_irr, currency FROM payment_transactions WHERE provider = $1 AND provider_transaction_id = $2",
+          [providerKey, payment.transactionId],
+        );
+        const existing = existingTransaction.rows[0];
+        if (existing) {
+          if (existing.order_id !== order.id || existing.status !== "verified" ||
+              Number(existing.amount_irr) !== payment.amountIrr || existing.currency !== payment.currency) {
+            throw new ConflictException({ code: "PAYMENT_TRANSACTION_REPLAYED", message: "The payment transaction is already bound to another order or state." });
+          }
+          return { status: "paid", duplicate: true };
+        }
+
+        const recorded = await client.query<{ id: string }>(
+          `INSERT INTO payment_transactions
+             (order_id, provider, provider_transaction_id, amount_irr, currency, status, signature_verified, verified_at)
+           VALUES ($1, $2, $3, $4, $5, 'verified', true, now())
+           ON CONFLICT (provider, provider_transaction_id) DO NOTHING
+           RETURNING id`,
+          [order.id, providerKey, payment.transactionId, payment.amountIrr, payment.currency],
+        );
+        if (!recorded.rows[0]) {
+          throw new ConflictException({ code: "PAYMENT_TRANSACTION_REPLAYED", message: "The payment transaction was concurrently bound to another order." });
+        }
+        await client.query(
+          `INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata)
+           VALUES (NULL, 'subscription.payment.unexpected_second_charge', 'subscription_order', $1, $2::jsonb)`,
+          [order.id, JSON.stringify({
+            provider: providerKey,
+            transactionId: payment.transactionId,
+            amountIrr: payment.amountIrr,
+            currency: payment.currency,
+            expectedAmountIrr: Number(order.amount_irr_snapshot),
+            reason: "A distinct verified provider transaction arrived for an already-paid order; no second entitlement or commission was issued.",
+          })],
+        );
+        return { status: "paid", duplicate: true, anomaly: "unexpected_second_charge" as const };
+      }
       if (order.status === "payment_failed") return { status: "payment_failed", duplicate: true };
       if (order.status !== "pending") {
         throw new ConflictException({ code: "SUBSCRIPTION_ORDER_NOT_PENDING", message: "The order is no longer payable." });
