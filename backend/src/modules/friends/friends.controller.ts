@@ -1,11 +1,12 @@
 import {
-  Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards, ValidationPipe,
+  Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards, ValidationPipe,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import type { AuthenticatedRequest } from "../auth/access-token.guard";
 import { AccessTokenGuard } from "../auth/access-token.guard";
 import { SendFriendRequestDto } from "./dto/send-friend-request.dto";
+import { SearchUsersDto } from "./dto/search-users.dto";
 import { UpdateFriendPrivacyDto } from "./dto/update-friend-privacy.dto";
 import { FriendsService } from "./friends.service";
 
@@ -39,6 +40,14 @@ export class FriendsController {
     return this.friends.setFriendRequestVisibility(this.user(request), body.friendRequestVisibility);
   }
 
+  @Get("friends/search")
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  searchUsers(
+    @Req() request: AuthenticatedRequest,
+    @Query(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })) query: SearchUsersDto,
+  ) {
+    return this.friends.searchUser(this.user(request), query.type, query.value);
+  }
   @Get("friends")
   listFriends(@Req() request: AuthenticatedRequest) {
     return this.friends.listFriends(this.user(request));
