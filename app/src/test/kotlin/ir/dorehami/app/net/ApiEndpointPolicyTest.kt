@@ -21,6 +21,13 @@ class ApiEndpointPolicyTest {
         assertEquals("https://staging.example.test/v1/auth/login", ApiEndpointPolicy.resolve("https://staging.example.test/", "/auth/login")?.toString())
     }
 
+    @Test fun safeQueryParametersArePreserved() {
+        assertEquals(
+            "https://staging.example.test/v1/friends/search?value=friend_1",
+            ApiEndpointPolicy.resolve("https://staging.example.test", "/friends/search?value=friend_1")?.toString(),
+        )
+    }
+
     @Test fun plainHttpRejected() {
         assertNull(ApiEndpointPolicy.resolve("http://staging.example.test", "/auth/login"))
     }
@@ -38,5 +45,6 @@ class ApiEndpointPolicyTest {
     @Test fun unsafePathsRejected() {
         assertNull(ApiEndpointPolicy.resolve("https://staging.example.test", "auth/login"))
         assertNull(ApiEndpointPolicy.resolve("https://staging.example.test", "/../admin"))
+        assertNull(ApiEndpointPolicy.resolve("https://staging.example.test", "/%2e%2e/admin"))
     }
 }
