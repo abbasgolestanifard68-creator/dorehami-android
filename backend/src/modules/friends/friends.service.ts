@@ -132,12 +132,12 @@ export class FriendsService {
     let value = rawValue.trim();
     value = value.replace(/[۰-۹]/g, (digit) => String(persianDigits.indexOf(digit)));
     value = value.replace(/[٠-٩]/g, (digit) => String(arabicDigits.indexOf(digit)));
-    value = value.replace(/[\\s().-]/g, "");
+    value = value.replace(/[\s().-]/g, "");
     if (value.startsWith("0098")) value = "+98" + value.slice(4);
     else if (value.startsWith("98")) value = "+" + value;
     else if (/^09[0-9]{9}$/.test(value)) value = "+98" + value.slice(1);
     else if (/^9[0-9]{9}$/.test(value)) value = "+98" + value;
-    if (!/^\\+[1-9][0-9]{7,14}$/.test(value)) return null;
+    if (!/^\+[1-9][0-9]{7,14}$/.test(value)) return null;
     return value;
   }
 
