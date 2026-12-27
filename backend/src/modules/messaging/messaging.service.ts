@@ -25,10 +25,30 @@ function assertAllowedMessageBody(raw: string): string {
     throw new BadRequestException({ code: "INVALID_MESSAGE_BODY" });
   }
 
-  const uriTokens = body.match(/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s]+/g) ?? [];
+  // Only valid Dorehami deep links are allowed. Reject non-hierarchical URI
+  // schemes and common obfuscated forms before persisting a message.
+  const compact = body.replace(/\\s+/g, "");
+  if (/(?:javascript|vbscript|data|mailto|file|ftp|https?|intent|blob|content|tel|sms)(?::|%3a)/i.test(compact)) {
+    throw new BadRequestException({ code: "INVALID_OR_EXTERNAL_LINK" });
+  }
+  const schemeTokens = body.match(/\\b[A-Za-z][A-Za-z0-9+.-]*:(?=\\S)\\S*/g) ?? [];
+  for (const token of schemeTokens) {
+    if (!/^dorehami:\/\//i.test(token)) {
+      throw new BadRequestException({ code: "INVALID_OR_EXTERNAL_LINK" });
+    }
+  }
+
+  const uriTokens = body.match(/dorehami:\/\/[^\\s]+/gi) ?? [];
   for (const token of uriTokens) {
     const normalized = token.replace(/[),.!?]+$/, "");
-    if (!normalized.startsWith("dorehami://") || !parseInternalDorehamiLink(normalized)) {
+    if (!parseInternalDorehamiLink(normalized)) {
+      throw new BadRequestException({ code: "INVALID_OR_EXTERNAL_LINK" });
+    }
+  }
+
+  // Remove valid internal links before detecting bare hosts.
+  const plainText = body.replace(/dorehami:\/\/[^\\s]+/gi, "");
+  if (!normalized.startsWith("dorehami://") || !parseInternalDorehamiLink(normalized)) {
       throw new BadRequestException({ code: "INVALID_OR_EXTERNAL_LINK" });
     }
   }

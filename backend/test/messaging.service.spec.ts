@@ -95,7 +95,11 @@ test("same idempotency key with different content returns conflict", async () =>
 test("read cursor cannot move beyond latest sequence and cannot move backwards", async () => {
   let saved = 8;
   const service = serviceWithQuery(async (sql, values) => {
-    if (sql.includes("FROM conversations WHERE id = $1 FOR UPDATE")) return { rows: [{ id: "c1" }], rowCount: 1 };
+    if (sql.includes("SELECT conversation_type, direct_user_low")) return { rows: [{ conversation_type: "direct", direct_user_low: "user-1", direct_user_high: "other" }], rowCount: 1 };
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) return { rows: [{ id: "user-1" }, { id: "other" }], rowCount: 2 };
+    if (sql.includes("FROM conversations WHERE id = $1 AND conversation_type = 'direct' FOR UPDATE")) return { rows: [{ id: "c1" }], rowCount: 1 };
+    if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
     if (sql.includes("FROM conversation_members cm")) return { rows: [{ last_read_sequence: saved, latest_sequence: 12 }], rowCount: 1 };
     if (sql.includes("UPDATE conversation_members")) { saved = Number(values?.[2]); return { rows: [], rowCount: 1 }; }
     throw new Error("Unexpected query: " + sql);
@@ -240,4 +244,48 @@ test("identical idempotent retry returns the original message without allocating
   const result = await service.sendMessage("sender", "c1", "client-message-id-0005", "same text");
   assert.equal((result as any).duplicate, true);
   assert.equal(sequenceAllocated, false);
+});
+
+
+test("non-hierarchical and encoded external URI schemes are rejected before database access", async () => {
+  const service = serviceWithQuery(async () => { throw new Error("Database must not be queried"); });
+  for (const body of [
+    "mailto:person@example.com",
+    "javascript:alert(1)",
+    "data:text/html,payload",
+    "javascript%3Aalert(1)",
+    "java script:alert(1)",
+    "file:///etc/passwd",
+  ]) {
+    await assert.rejects(
+      () => service.sendMessage("sender", "conversation", "client-message-id-scheme", body),
+      (error: unknown) => error instanceof BadRequestException,
+      body,
+    );
+  }
+});
+
+test("markRead is denied after a participant blocks the other user", async () => {
+  const seen: string[] = [];
+  const service = serviceWithQuery(async (sql) => {
+    seen.push(sql);
+    if (sql.includes("SELECT conversation_type, direct_user_low")) {
+      return { rows: [{ conversation_type: "direct", direct_user_low: "reader", direct_user_high: "other" }], rowCount: 1 };
+    }
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) {
+      return { rows: [{ id: "reader" }, { id: "other" }], rowCount: 2 };
+    }
+    if (sql.includes("FROM conversations WHERE id = $1 AND conversation_type = 'direct' FOR UPDATE")) {
+      return { rows: [{ id: "conversation-1" }], rowCount: 1 };
+    }
+    if (sql.includes("FROM user_blocks")) return { rows: [{ blocked: 1 }], rowCount: 1 };
+    throw new Error("Read cursor must not be queried or updated after Block: " + sql);
+  });
+  await assert.rejects(
+    () => service.markRead("reader", "conversation-1", 4),
+    (error: unknown) => error instanceof NotFoundException,
+  );
+  assert.ok(seen.some((sql) => sql.includes("FROM user_blocks")));
+  assert.equal(seen.some((sql) => sql.includes("UPDATE conversation_members")), false);
 });
