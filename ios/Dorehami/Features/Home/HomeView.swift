@@ -27,6 +27,8 @@ struct HomeView: View {
                 .tabItem { Label("دوستان", systemImage: "person.2") }
             MapView()
                 .tabItem { Label("نقشه", systemImage: "map") }
+            SubscriptionsView()
+                .tabItem { Label("اشتراک", systemImage: "creditcard") }
             ProfileView(name: name, onLogout: onLogout)
                 .tabItem { Label("پروفایل", systemImage: "person") }
         }
