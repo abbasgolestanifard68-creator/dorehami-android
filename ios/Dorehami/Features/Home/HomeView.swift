@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// صفحهٔ اصلی بعد از ورود: تب گفتگوها و تب پروفایل.
 struct HomeView: View {
@@ -46,6 +47,7 @@ struct ProfileView: View {
 
     @State private var biometricBusy = false
     @State private var biometricMessage: String?
+    @State private var accountAddressCopied = false
 
     private var credentialManager: DeviceCredentialManager? {
         guard !session.username.isEmpty else { return nil }
@@ -55,6 +57,36 @@ struct ProfileView: View {
     var body: some View {
         VStack(spacing: 16) {
             Text(name.isEmpty ? "کاربر دورهمی" : name).font(.title2.bold())
+
+            if !session.username.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("آدرس اختصاصی حساب").font(.headline)
+                    Text("@\(session.username)")
+                        .font(.title3.weight(.semibold))
+                        .textSelection(.enabled)
+                    HStack(spacing: 12) {
+                        Button {
+                            UIPasteboard.general.string = "@\(session.username)"
+                            accountAddressCopied = true
+                        } label: {
+                            Label(accountAddressCopied ? "کپی شد" : "کپی آدرس", systemImage: "doc.on.doc")
+                        }
+                        .buttonStyle(.bordered)
+
+                        ShareLink(item: "آدرس حساب من در دورهمی: @\(session.username)") {
+                            Label("اشتراک‌گذاری", systemImage: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    Text("دیگران می‌توانند با این آیدی شما را در دورهمی پیدا کنند.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+            }
+
             if let manager = credentialManager, manager.isMarkedEnrolled {
                 Divider().padding(.horizontal, 32)
                 Text("امنیت حساب").font(.headline)
