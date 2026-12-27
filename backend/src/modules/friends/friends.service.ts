@@ -172,6 +172,7 @@ export class FriendsService {
        FROM users u
        WHERE u.phone_e164 = $1
          AND u.phone_verified_at IS NOT NULL
+         AND u.username IS NOT NULL
          AND u.id <> $2
          AND u.status = 'active'
          AND u.age_verified_at IS NOT NULL
