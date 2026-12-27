@@ -254,6 +254,8 @@ test("non-hierarchical and encoded external URI schemes are rejected before data
     "javascript:alert(1)",
     "data:text/html,payload",
     "javascript%3Aalert(1)",
+    "java%73cript:alert(1)",
+    "custom%3Ahandler",
     "java script:alert(1)",
     "file:///etc/passwd",
   ]) {

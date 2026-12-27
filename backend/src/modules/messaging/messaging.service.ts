@@ -28,7 +28,13 @@ function assertAllowedMessageBody(raw: string): string {
   // Only valid Dorehami deep links are allowed. Reject non-hierarchical URI
   // schemes and common whitespace/percent-encoded obfuscations.
   const compact = body.replace(/\s+/g, "");
-  if (/(?:javascript|vbscript|data|mailto|file|ftp|https?|intent|blob|content|tel|sms)(?::|%3a)/i.test(compact)) {
+  const decodedCompact = compact.replace(/%([0-9a-f]{2})/gi, (_match, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
+  if (
+    /(?:javascript|vbscript|data|mailto|file|ftp|https?|intent|blob|content|tel|sms):/i.test(decodedCompact) ||
+    /[A-Za-z][A-Za-z0-9+.-]*%3a/i.test(compact)
+  ) {
     throw new BadRequestException({ code: "INVALID_OR_EXTERNAL_LINK" });
   }
 
