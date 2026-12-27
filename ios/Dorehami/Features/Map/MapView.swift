@@ -1,6 +1,7 @@
 import SwiftUI
 import MapKit
 import CoreLocation
+import UIKit
 
 @MainActor
 private final class ForegroundLocationProvider: NSObject, ObservableObject, CLLocationManagerDelegate {
@@ -121,7 +122,7 @@ struct MapView: View {
                     } label: {
                         Label("تازه‌سازی", systemImage: "arrow.clockwise")
                     }
-                    .disabled(!sharingEnabled || busy || Config.apiBase.isEmpty)
+                    .disabled(!sharingEnabled || !mapAccessAllowed || busy || Config.apiBase.isEmpty)
                 }
                 .padding(.horizontal)
 
@@ -155,8 +156,10 @@ struct MapView: View {
                         Map(coordinateRegion: $region, annotationItems: users) { user in
                             MapAnnotation(coordinate: user.coordinate) {
                                 VStack(spacing: 4) {
-                                    Text(user.displayName)
-                                        .font(.caption2.weight(.semibold))
+                                    VStack(spacing: 1) {
+                                        Text(user.displayName).font(.caption2.weight(.semibold))
+                                        Text(mapDistanceLabel(user.distanceBand)).font(.system(size: 9)).foregroundColor(.secondary)
+                                    }
                                         .padding(.horizontal, 7)
                                         .padding(.vertical, 4)
                                         .background(.regularMaterial, in: Capsule())
@@ -220,7 +223,7 @@ struct MapView: View {
             .navigationTitle("نقشه")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    if sharingEnabled {
+                    if sharingEnabled && mapAccessAllowed {
                         Button {
                             locationProvider.requestOneShotLocation()
                         } label: {
@@ -238,7 +241,7 @@ struct MapView: View {
             .task {
                 if !Config.apiBase.isEmpty {
                     await loadStatus()
-                    if sharingEnabled && scenePhase == .active {
+                    if sharingEnabled && mapAccessAllowed && scenePhase == .active {
                         locationProvider.requestOneShotLocation()
                     }
                 }
@@ -266,7 +269,7 @@ struct MapView: View {
                 if phase == .active {
                     Task {
                         await loadStatus()
-                        if sharingEnabled { locationProvider.requestOneShotLocation() }
+                        if sharingEnabled && mapAccessAllowed { locationProvider.requestOneShotLocation() }
                     }
                 } else {
                     locationProvider.stop()
