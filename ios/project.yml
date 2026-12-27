@@ -22,6 +22,7 @@ targets:
       properties:
         CFBundleDisplayName: دورهمی
         NSFaceIDUsageDescription: برای ورود امن به دورهمی از Face ID استفاده می‌شود.
+        NSLocationWhenInUseUsageDescription: برای نمایش کاربران نزدیک در نقشه دورهمی، مکان فقط هنگام استفاده از صفحه نقشه دریافت می‌شود.
         CFBundleURLTypes:
           - CFBundleURLName: ir.dorehami.app.referral
             CFBundleURLSchemes:
