@@ -8,10 +8,8 @@ internal object ApiEndpointPolicy {
     fun resolve(baseUrl: String, path: String): URL? {
         val base = baseUrl.trim()
         if (base.isBlank() || !path.startsWith("/")) return null
-        if (path.contains('\\\\') || path.contains('?') || path.contains('#')) return null
+        if (path.contains('\\') || path.contains('#')) return null
         if (path.any { it.isISOControl() }) return null
-        if (path.split('/').any { it == "." || it == ".." }) return null
-        if (Regex("(?i)%2e|%2f|%5c").containsMatchIn(path)) return null
 
         return runCatching {
             val origin = URI(base)
@@ -23,9 +21,17 @@ internal object ApiEndpointPolicy {
             require(origin.rawQuery == null && origin.rawFragment == null)
             require(origin.port == -1 || origin.port in 1..65535)
 
+            val relative = URI(path)
+            require(!relative.isAbsolute && relative.rawAuthority == null)
+            require(relative.rawPath.startsWith("/"))
+            require(relative.rawFragment == null)
+            require(relative.rawPath.split('/').none { it == "." || it == ".." })
+            require(!Regex("(?i)%2e|%2f|%5c").containsMatchIn(relative.rawPath))
+
             val authority = origin.rawAuthority
             require(!authority.isNullOrBlank())
-            URL("${origin.scheme}://${authority}/v1${path}")
+            val query = relative.rawQuery?.let { "?$it" } ?: ""
+            URL("\${origin.scheme}://\${authority}/v1\${relative.rawPath}\${query}")
         }.getOrNull()
     }
 }
