@@ -8,7 +8,7 @@ internal object ApiEndpointPolicy {
     fun resolve(baseUrl: String, path: String): URL? {
         val base = baseUrl.trim()
         if (base.isBlank() || !path.startsWith("/")) return null
-        if (path.contains('\\') || path.contains('#')) return null
+        if (path.contains('\\\\') || path.contains('#')) return null
         if (path.any { it.isISOControl() }) return null
 
         return runCatching {
@@ -31,7 +31,7 @@ internal object ApiEndpointPolicy {
             val authority = origin.rawAuthority
             require(!authority.isNullOrBlank())
             val query = relative.rawQuery?.let { "?$it" } ?: ""
-            URL("\${origin.scheme}://\${authority}/v1\${relative.rawPath}\${query}")
+            URL("${origin.scheme}://${authority}/v1${relative.rawPath}${query}")
         }.getOrNull()
     }
 }
