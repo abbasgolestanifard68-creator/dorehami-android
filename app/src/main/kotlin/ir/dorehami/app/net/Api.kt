@@ -24,18 +24,6 @@ object Api {
     private val refreshLock = Mutex()
     private val httpClient = OkHttpClient()
 
-    private fun endpointUrl(path: String): URL? {
-        val base = Config.API_BASE.trim().trimEnd('/')
-        if (base.isBlank() || !path.startsWith("/") || path.contains("..")) return null
-        return runCatching {
-            URL(base + "/v1" + path).also { url ->
-                require(url.protocol.equals("https", ignoreCase = true))
-                require(url.host.isNotBlank())
-                require(url.userInfo == null)
-            }
-        }.getOrNull()
-    }
-
     private fun apiNotConfigured() = ApiResult.Fail(
         "api_not_configured",
         "اتصال امن سرور هنوز توسط مالک پروژه تأیید نشده است.",
@@ -56,7 +44,7 @@ object Api {
 
     private suspend fun request(method: String, path: String, body: JSONObject?, token: String?, headers: Map<String, String> = emptyMap()): ApiResult = withContext(Dispatchers.IO) {
         try {
-            val endpoint = endpointUrl(path) ?: return@withContext apiNotConfigured()
+            val endpoint = ApiEndpointPolicy.resolve(Config.API_BASE, path) ?: return@withContext apiNotConfigured()
             val c = endpoint.openConnection() as HttpURLConnection
             c.requestMethod = method
             c.connectTimeout = 15000
