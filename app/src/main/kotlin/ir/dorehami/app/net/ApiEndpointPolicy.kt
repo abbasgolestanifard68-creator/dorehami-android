@@ -1,21 +1,31 @@
 package ir.dorehami.app.net
 
+import java.net.URI
 import java.net.URL
 
-/** Resolves API URLs only for an explicitly configured HTTPS host. */
+/** Resolves API URLs only for an explicitly configured HTTPS origin. */
 internal object ApiEndpointPolicy {
     fun resolve(baseUrl: String, path: String): URL? {
-        val base = baseUrl.trim().trimEnd('/')
-        if (base.isBlank() || !path.startsWith("/") || path.contains("..")) return null
+        val base = baseUrl.trim()
+        if (base.isBlank() || !path.startsWith("/")) return null
+        if (path.contains('\\\\') || path.contains('?') || path.contains('#')) return null
+        if (path.any { it.isISOControl() }) return null
+        if (path.split('/').any { it == "." || it == ".." }) return null
+        if (Regex("(?i)%2e|%2f|%5c").containsMatchIn(path)) return null
+
         return runCatching {
-            URL(base + "/v1" + path).also { url ->
-                require(url.protocol.equals("https", ignoreCase = true))
-                require(url.host.isNotBlank())
-                require(url.userInfo == null)
-                require(url.path.isNullOrEmpty() || url.path == "/")
-                require(url.query == null && url.ref == null)
-                require(url.port == -1 || url.port in 1..65535)
-            }
+            val origin = URI(base)
+            require(origin.isAbsolute && origin.scheme.equals("https", ignoreCase = true))
+            require(!origin.isOpaque)
+            require(!origin.host.isNullOrBlank())
+            require(origin.rawUserInfo == null)
+            require(origin.rawPath.isNullOrEmpty() || origin.rawPath == "/")
+            require(origin.rawQuery == null && origin.rawFragment == null)
+            require(origin.port == -1 || origin.port in 1..65535)
+
+            val authority = origin.rawAuthority
+            require(!authority.isNullOrBlank())
+            URL("${origin.scheme}://${authority}/v1${path}")
         }.getOrNull()
     }
 }
