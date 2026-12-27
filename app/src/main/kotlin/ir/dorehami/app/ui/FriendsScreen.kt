@@ -38,7 +38,6 @@ fun FriendsScreen(store: SessionStore) {
     var notice by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
-    var searchType by remember { mutableStateOf("username") }
     var searchValue by remember { mutableStateOf("") }
     var searchResult by remember { mutableStateOf<JSONObject?>(null) }
     var searchError by remember { mutableStateOf<String?>(null) }
@@ -138,7 +137,7 @@ fun FriendsScreen(store: SessionStore) {
             searchError = null
             hasSearched = false
             try {
-                when (val result = repository.search(searchType, value)) {
+                when (val result = repository.search(value)) {
                     is ApiResult.Ok -> {
                         searchResult = result.json.optJSONObject("user")
                         hasSearched = true
@@ -166,7 +165,7 @@ fun FriendsScreen(store: SessionStore) {
             }
             TextButton(onClick = { refreshKey++ }, enabled = !loading) { Text("تازه‌سازی") }
             if (selectedTab == FriendsTab.FRIENDS) {
-                Button(onClick = { username = ""; searchType = "username"; searchValue = ""; searchResult = null; searchError = null; hasSearched = false; showAddDialog = true }, enabled = !loading) { Text("افزودن") }
+                Button(onClick = { username = ""; searchValue = ""; searchResult = null; searchError = null; hasSearched = false; showAddDialog = true }, enabled = !loading) { Text("افزودن") }
             }
         }
         ScrollableTabRow(selectedTabIndex = FriendsTab.values().indexOf(selectedTab), edgePadding = 8.dp) {
@@ -267,26 +266,14 @@ fun FriendsScreen(store: SessionStore) {
             title = { Text("ارسال درخواست دوستی") },
             text = {
                 Column {
-                    Text("جست‌وجو با آیدی حساب یا شماره تلفن همراه")
+                    Text("آیدی حساب کاربر را وارد کنید.")
                     Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = searchType == "username",
-                            onClick = { searchType = "username"; searchResult = null; hasSearched = false },
-                            label = { Text("آیدی حساب") },
-                        )
-                        FilterChip(
-                            selected = searchType == "phone",
-                            onClick = { searchType = "phone"; searchResult = null; hasSearched = false },
-                            label = { Text("شماره موبایل") },
-                        )
-                    }
                     OutlinedTextField(
                         value = searchValue,
                         onValueChange = { searchValue = it.take(64); searchResult = null; hasSearched = false },
                         singleLine = true,
-                        label = { Text(if (searchType == "username") "آیدی حساب" else "شماره موبایل") },
-                        placeholder = { Text(if (searchType == "username") "مثلاً ali_123" else "مثلاً 09121234567") },
+                        label = { Text("آیدی حساب") },
+                        placeholder = { Text("مثلاً ali_123") },
                     )
                     Spacer(Modifier.height(8.dp))
                     Button(onClick = { searchAccount() }, enabled = searchValue.trim().length >= 3 && !searching) {
@@ -303,7 +290,6 @@ fun FriendsScreen(store: SessionStore) {
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text("@${found.optString("username")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("شماره تلفن نمایش داده نمی‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Button(
                             onClick = {
                                 val targetUsername = found.optString("username")
