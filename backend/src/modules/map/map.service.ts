@@ -113,8 +113,8 @@ export class MapService {
           [userId, input.consentVersion],
         );
         await client.query(
-          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'map.location.consent.enabled', 'user', $1::text, $2::jsonb)",
-          [userId, JSON.stringify({ consentVersion: input.consentVersion, foregroundOnly: true })],
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1::uuid, 'map.location.consent.enabled', 'user', $2::text, $3::jsonb)",
+          [userId, userId, JSON.stringify({ consentVersion: input.consentVersion, foregroundOnly: true })],
         );
         return { locationSharingEnabled: true, consentVersion: input.consentVersion };
       }
@@ -126,8 +126,8 @@ export class MapService {
       const deleted = await client.query("DELETE FROM user_locations WHERE user_id = $1 RETURNING user_id", [userId]);
       if (revoked.rowCount || deleted.rowCount) {
         await client.query(
-          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'map.location.consent.revoked', 'user', $1::text, '{}'::jsonb)",
-          [userId],
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1::uuid, 'map.location.consent.revoked', 'user', $2::text, '{}'::jsonb)",
+          [userId, userId],
         );
       }
       return { locationSharingEnabled: false };
