@@ -142,7 +142,7 @@ test("verified payments serialize on the account row before locking the order an
     return { rows: [] };
   });
   const service = new SubscriptionService(database, {} as PaymentProviderRegistry);
-  const result = await service.applyVerifiedPayment("provider", {
+  const result = await (service as any).applyVerifiedPayment("provider", {
     providerOrderId: "provider-order-1",
     transactionId: "provider-transaction-1",
     amountIrr: 150000,
