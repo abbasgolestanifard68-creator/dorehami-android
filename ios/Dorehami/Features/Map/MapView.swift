@@ -153,7 +153,7 @@ struct MapView: View {
                     .disabled(busy)
                 } else {
                     if let ownLocation = locationProvider.location {
-                        Map(coordinateRegion: $region, annotationItems: users) { user in
+                        Map(coordinateRegion: $region, showsUserLocation: true, annotationItems: users) { user in
                             MapAnnotation(coordinate: user.coordinate) {
                                 VStack(spacing: 4) {
                                     VStack(spacing: 1) {
