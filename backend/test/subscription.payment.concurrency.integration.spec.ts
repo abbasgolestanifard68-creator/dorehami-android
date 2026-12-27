@@ -22,7 +22,7 @@ test("concurrent verified callbacks for distinct orders extend one user's entitl
     const insertedUser = await pool.query(
       `INSERT INTO users (username, age_verified_at, age_policy_version)
        VALUES ($1, now(), 'test') RETURNING id`,
-      [`sub_\${suffix}`],
+      [`sub_${suffix}`],
     );
     const testUserId = insertedUser.rows[0].id as string;
     userId = testUserId;
@@ -44,10 +44,10 @@ test("concurrent verified callbacks for distinct orders extend one user's entitl
       [
         testUserId,
         plan.rows[0].id,
-        `idempotency-a-\${suffix}`,
-        `provider-order-a-\${suffix}`,
-        `idempotency-b-\${suffix}`,
-        `provider-order-b-\${suffix}`,
+        `idempotency-a-${suffix}`,
+        `provider-order-a-${suffix}`,
+        `idempotency-b-${suffix}`,
+        `provider-order-b-${suffix}`,
       ],
     );
     orderIds = orders.rows.map((row) => row.id as string);
@@ -60,7 +60,7 @@ test("concurrent verified callbacks for distinct orders extend one user's entitl
     const results = await Promise.all(orders.rows.map((order, index) =>
       (subscriptions as any).applyVerifiedPayment("test-provider", {
         providerOrderId: order.provider_order_id,
-        transactionId: `provider-transaction-\${index}-\${suffix}`,
+        transactionId: `provider-transaction-${index}-${suffix}`,
         amountIrr: 1500000,
         currency: "IRR",
         status: "paid",
