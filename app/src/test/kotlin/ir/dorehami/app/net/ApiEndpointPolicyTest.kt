@@ -22,6 +22,12 @@ class ApiEndpointPolicyTest {
         assertNull(ApiEndpointPolicy.resolve("https://user:pass@staging.example.test", "/auth/login"))
     }
 
+    @Test fun baseUrlMustBeOriginOnly() {
+        assertNull(ApiEndpointPolicy.resolve("https://staging.example.test/api", "/auth/login"))
+        assertNull(ApiEndpointPolicy.resolve("https://staging.example.test?x=1", "/auth/login"))
+        assertNull(ApiEndpointPolicy.resolve("https://staging.example.test/#fragment", "/auth/login"))
+    }
+
     @Test fun unsafePathsRejected() {
         assertNull(ApiEndpointPolicy.resolve("https://staging.example.test", "auth/login"))
         assertNull(ApiEndpointPolicy.resolve("https://staging.example.test", "/../admin"))
