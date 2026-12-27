@@ -20,9 +20,9 @@ test("concurrent verified callbacks for distinct orders extend one user's entitl
   try {
     const suffix = randomUUID().replace(/-/g, "").slice(0, 12);
     const insertedUser = await pool.query(
-      \`INSERT INTO users (username, age_verified_at, age_policy_version)
-       VALUES ($1, now(), 'test') RETURNING id\`,
-      [\`sub_\${suffix}\`],
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       VALUES ($1, now(), 'test') RETURNING id`,
+      [`sub_\${suffix}`],
     );
     const testUserId = insertedUser.rows[0].id as string;
     userId = testUserId;
@@ -33,21 +33,21 @@ test("concurrent verified callbacks for distinct orders extend one user's entitl
     assert.ok(plan.rows[0]?.id, "the baseline 3-month map plan must exist");
 
     const orders = await pool.query(
-      \`INSERT INTO subscription_orders
+      `INSERT INTO subscription_orders
          (user_id, plan_id, plan_key_snapshot, duration_months_snapshot,
           amount_irr_snapshot, currency_snapshot, idempotency_key,
           payment_provider, provider_order_id)
        VALUES
          ($1, $2, 'map_3_months', 3, 1500000, 'IRR', $3, 'test-provider', $4),
          ($1, $2, 'map_3_months', 3, 1500000, 'IRR', $5, 'test-provider', $6)
-       RETURNING id, provider_order_id\`,
+       RETURNING id, provider_order_id`,
       [
         testUserId,
         plan.rows[0].id,
-        \`idempotency-a-\${suffix}\`,
-        \`provider-order-a-\${suffix}\`,
-        \`idempotency-b-\${suffix}\`,
-        \`provider-order-b-\${suffix}\`,
+        `idempotency-a-\${suffix}`,
+        `provider-order-a-\${suffix}`,
+        `idempotency-b-\${suffix}`,
+        `provider-order-b-\${suffix}`,
       ],
     );
     orderIds = orders.rows.map((row) => row.id as string);
@@ -60,7 +60,7 @@ test("concurrent verified callbacks for distinct orders extend one user's entitl
     const results = await Promise.all(orders.rows.map((order, index) =>
       (subscriptions as any).applyVerifiedPayment("test-provider", {
         providerOrderId: order.provider_order_id,
-        transactionId: \`provider-transaction-\${index}-\${suffix}\`,
+        transactionId: `provider-transaction-\${index}-\${suffix}`,
         amountIrr: 1500000,
         currency: "IRR",
         status: "paid",
@@ -69,10 +69,10 @@ test("concurrent verified callbacks for distinct orders extend one user's entitl
     assert.equal(results.every((result: { status: string }) => result.status === "paid"), true);
 
     const entitlements = await pool.query(
-      \`SELECT source_order_id, starts_at, expires_at
+      `SELECT source_order_id, starts_at, expires_at
        FROM user_entitlements
        WHERE user_id = $1 AND entitlement_key = 'map' AND revoked_at IS NULL
-       ORDER BY starts_at ASC\`,
+       ORDER BY starts_at ASC`,
       [testUserId],
     );
     assert.equal(entitlements.rowCount, 2);
