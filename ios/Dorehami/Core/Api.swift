@@ -207,6 +207,38 @@ enum Api {
         return first
     }
 
+    static func patch(_ path: String, body: [String: Any], token: String? = nil) async -> ApiResult {
+        await request("PATCH", path, body, token)
+    }
+
+    static func patchAuthed(_ path: String, body: [String: Any], store: SessionStore) async -> ApiResult {
+        let first = await patch(path, body: body, token: store.accessToken)
+        guard case .fail(_, _, let status) = first, status == 401 else { return first }
+        if await refresh(store) {
+            guard !Task.isCancelled else {
+                return .fail(code: "cancelled", message: "درخواست لغو شد.", status: 0)
+            }
+            return await patch(path, body: body, token: store.accessToken)
+        }
+        return first
+    }
+
+    static func delete(_ path: String, token: String? = nil) async -> ApiResult {
+        await request("DELETE", path, nil, token)
+    }
+
+    static func deleteAuthed(_ path: String, store: SessionStore) async -> ApiResult {
+        let first = await delete(path, token: store.accessToken)
+        guard case .fail(_, _, let status) = first, status == 401 else { return first }
+        if await refresh(store) {
+            guard !Task.isCancelled else {
+                return .fail(code: "cancelled", message: "درخواست لغو شد.", status: 0)
+            }
+            return await delete(path, token: store.accessToken)
+        }
+        return first
+    }
+
     static func getAuthed(_ path: String, store: SessionStore) async -> ApiResult {
         let first = await get(path, token: store.accessToken)
         guard case .fail(_, _, let status) = first, status == 401 else { return first }
