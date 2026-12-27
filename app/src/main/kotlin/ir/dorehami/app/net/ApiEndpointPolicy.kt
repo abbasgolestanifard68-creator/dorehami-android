@@ -8,7 +8,7 @@ internal object ApiEndpointPolicy {
     fun resolve(baseUrl: String, path: String): URL? {
         val base = baseUrl.trim()
         if (base.isBlank() || !path.startsWith("/")) return null
-        if (path.contains('\\\\') || path.contains('#')) return null
+        if (path.contains('\\') || path.contains('#')) return null
         if (path.any { it.isISOControl() }) return null
 
         return runCatching {
