@@ -1,5 +1,32 @@
 import Foundation
 
+enum ApiRedirectPolicy {
+    static func shouldFollowRedirect(statusCode: Int) -> Bool {
+        false
+    }
+}
+
+private final class RejectingRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(ApiRedirectPolicy.shouldFollowRedirect(statusCode: response.statusCode) ? request : nil)
+    }
+}
+
+private enum ApiNetworkSession {
+    static let redirectDelegate = RejectingRedirectDelegate()
+    static let session = URLSession(
+        configuration: .ephemeral,
+        delegate: redirectDelegate,
+        delegateQueue: nil
+    )
+}
+
 enum ApiResult {
     case ok([String: Any])
     case fail(code: String, message: String, status: Int)
@@ -156,7 +183,7 @@ enum Api {
             }
         }
         do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
+            let (data, resp) = try await ApiNetworkSession.session.data(for: req)
             let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
             let decoded = try? JSONSerialization.jsonObject(with: data)
             let json: [String: Any]
