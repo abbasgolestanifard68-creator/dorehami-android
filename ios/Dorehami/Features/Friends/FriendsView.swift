@@ -74,11 +74,7 @@ struct FriendsView: View {
                 .padding(.horizontal)
 
                 if Config.apiBase.isEmpty {
-                    ContentUnavailableView(
-                        "اتصال امن هنوز آماده نیست",
-                        systemImage: "person.2.slash",
-                        description: Text("فهرست دوستان و جست‌وجوی آیدی پس از معرفی HTTPS Staging و آزمون سرتاسری فعال می‌شود.")
-                    )
+                    FriendsEmptyState(title: "اتصال امن هنوز آماده نیست", systemImage: "person.2.slash", description: "فهرست دوستان و جست‌وجوی آیدی پس از معرفی HTTPS Staging و آزمون سرتاسری فعال می‌شود.")
                 } else {
                     if loading { ProgressView().frame(maxWidth: .infinity) }
                     if let error {
@@ -101,7 +97,7 @@ struct FriendsView: View {
             }
             .navigationTitle("دوستان")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         searchValue = ""
                         searchResult = nil
@@ -113,7 +109,7 @@ struct FriendsView: View {
                     }
                     .disabled(Config.apiBase.isEmpty || busy)
                 }
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: .navigationBarLeading) {
                     Button {
                         Task { await load() }
                     } label: {
@@ -140,7 +136,7 @@ struct FriendsView: View {
         case .friends:
             List {
                 if friends.isEmpty {
-                    ContentUnavailableView("هنوز دوستی ندارید", systemImage: "person.2", description: Text("با آیدی اختصاصی حساب، دوستانتان را پیدا کنید."))
+                    FriendsEmptyState(title: "هنوز دوستی ندارید", systemImage: "person.2", description: "با آیدی اختصاصی حساب، دوستانتان را پیدا کنید.")
                 }
                 ForEach(friends) { friend in
                     HStack {
@@ -169,7 +165,7 @@ struct FriendsView: View {
         case .incoming:
             List {
                 if incoming.isEmpty {
-                    ContentUnavailableView("درخواست ورودی ندارید", systemImage: "tray")
+                    FriendsEmptyState(title: "درخواست ورودی ندارید", systemImage: "tray", description: "درخواست‌های جدید در این بخش نمایش داده می‌شوند.")
                 }
                 ForEach(incoming) { request in
                     HStack {
@@ -193,7 +189,7 @@ struct FriendsView: View {
         case .outgoing:
             List {
                 if outgoing.isEmpty {
-                    ContentUnavailableView("درخواست ارسالی ندارید", systemImage: "paperplane")
+                    FriendsEmptyState(title: "درخواست ارسالی ندارید", systemImage: "paperplane", description: "درخواست‌هایی که فرستاده‌اید اینجا دیده می‌شوند.")
                 }
                 ForEach(outgoing) { request in
                     HStack {
@@ -215,7 +211,7 @@ struct FriendsView: View {
         case .blocked:
             List {
                 if blocked.isEmpty {
-                    ContentUnavailableView("فهرست مسدودها خالی است", systemImage: "hand.raised")
+                    FriendsEmptyState(title: "فهرست مسدودها خالی است", systemImage: "hand.raised", description: "کاربرانی که مسدود می‌کنید اینجا قرار می‌گیرند.")
                 }
                 ForEach(blocked) { user in
                     HStack {
@@ -308,7 +304,7 @@ struct FriendsView: View {
                                 .disabled(busy || username.isEmpty)
                             }
                         } else {
-                            ContentUnavailableView("کاربری پیدا نشد", systemImage: "person.crop.circle.badge.questionmark")
+                            FriendsEmptyState(title: "کاربری پیدا نشد", systemImage: "person.crop.circle.badge.questionmark", description: "آیدی را بررسی کنید و دوباره جست‌وجو کنید.")
                         }
                     }
                 }
@@ -316,7 +312,7 @@ struct FriendsView: View {
             .navigationTitle("پیدا کردن دوست")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("بستن") { showSearch = false }
                 }
             }
@@ -410,5 +406,27 @@ struct FriendsView: View {
     private func sendRequest(to username: String) async {
         await perform { await repository.send(username) }
         if notice != nil { showSearch = false }
+    }
+}
+
+
+private struct FriendsEmptyState: View {
+    let title: String
+    let systemImage: String
+    let description: String
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .font(.largeTitle)
+                .foregroundColor(.secondary)
+            Text(title).font(.headline)
+            Text(description)
+                .font(.footnote)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24)
     }
 }
