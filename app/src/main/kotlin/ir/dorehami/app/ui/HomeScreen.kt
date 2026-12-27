@@ -1,5 +1,10 @@
 package ir.dorehami.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -213,6 +219,7 @@ fun HomeScreen(
                 when {
                     showProfile -> ProfileContent(
                         name = name,
+                        accountUsername = store.accountUsername.orEmpty(),
                         hasBiometricCredential = hasBiometricCredential,
                         onRemoveBiometric = { confirmBiometricRemoval = true },
                         onLogout = onLogout,
@@ -312,6 +319,7 @@ private fun UtilityPlaceholder(title: String, description: String, emoji: String
 @Composable
 private fun ProfileContent(
     name: String,
+    accountUsername: String,
     hasBiometricCredential: Boolean,
     onRemoveBiometric: () -> Unit,
     onLogout: () -> Unit,
@@ -328,7 +336,50 @@ private fun ProfileContent(
         Spacer(Modifier.height(14.dp))
         Text(if (name.isBlank()) "کاربر دورهمی" else name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("مدیریت اطلاعات و امنیت حساب", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(18.dp))
+        ProfileSectionCard("آدرس اختصاصی حساب") {
+            val context = LocalContext.current
+            val normalizedUsername = accountUsername.trim().removePrefix("@")
+            Text(
+                if (normalizedUsername.isBlank()) "آدرس حساب در این نشست در دسترس نیست."
+                else "@$normalizedUsername",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "این آدرس را برای دوستانتان بفرستید تا در دورهمی شما را پیدا کنند و درخواست دوستی بفرستند.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (normalizedUsername.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("آدرس حساب دورهمی", "@$normalizedUsername"))
+                            Toast.makeText(context, "آدرس حساب کپی شد.", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                    ) { Text("کپی آدرس") }
+                    Button(
+                        onClick = {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "آدرس حساب من در دورهمی: @$normalizedUsername")
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "اشتراک‌گذاری آدرس حساب"))
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                    ) { Text("اشتراک‌گذاری") }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
         ProfileSectionCard("امنیت حساب") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
