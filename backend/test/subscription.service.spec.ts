@@ -10,7 +10,10 @@ function fakeDatabase(
 ): DatabaseService {
   return {
     transaction: async <T>(work: (client: unknown) => Promise<T>) =>
-      work({ query: handler }),
+      work({ query: async (sql: string, values?: unknown[]) => {
+        const result = await handler(sql, values);
+        return { ...result, rowCount: result.rows.length };
+      } }),
   } as unknown as DatabaseService;
 }
 
