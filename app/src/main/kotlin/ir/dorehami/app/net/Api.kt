@@ -21,7 +21,10 @@ sealed class ApiResult {
 
 object Api {
     private val refreshLock = Mutex()
-    private val httpClient = OkHttpClient()
+    private val httpClient = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
 
     private fun apiNotConfigured() = ApiResult.Fail(
         "api_not_configured",
@@ -45,6 +48,7 @@ object Api {
         try {
             val endpoint = ApiEndpointPolicy.resolve(Config.API_BASE, path) ?: return@withContext apiNotConfigured()
             val c = endpoint.openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false
             c.requestMethod = method
             c.connectTimeout = 15000
             c.readTimeout = 20000
@@ -118,6 +122,7 @@ object Api {
         try {
             val endpoint = ApiEndpointPolicy.resolve(Config.API_BASE, path) ?: return@withContext apiNotConfigured()
             val c = endpoint.openConnection() as HttpURLConnection
+            c.instanceFollowRedirects = false
             c.requestMethod = "DELETE"
             c.connectTimeout = 15000
             c.readTimeout = 20000
