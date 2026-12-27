@@ -126,6 +126,65 @@ export class FriendsService {
     return { requests: result.rows };
   }
 
+  private normalizePhoneSearch(rawValue: string): string | null {
+    const persianDigits = "۰۱۲۳۴۵۶۷۸۹";
+    const arabicDigits = "٠١٢٣٤٥٦٧٨٩";
+    let value = rawValue.trim();
+    value = value.replace(/[۰-۹]/g, (digit) => String(persianDigits.indexOf(digit)));
+    value = value.replace(/[٠-٩]/g, (digit) => String(arabicDigits.indexOf(digit)));
+    value = value.replace(/[\\s().-]/g, "");
+    if (value.startsWith("0098")) value = "+98" + value.slice(4);
+    else if (value.startsWith("98")) value = "+" + value;
+    else if (/^09[0-9]{9}$/.test(value)) value = "+98" + value.slice(1);
+    else if (/^9[0-9]{9}$/.test(value)) value = "+98" + value;
+    if (!/^\\+[1-9][0-9]{7,14}$/.test(value)) return null;
+    return value;
+  }
+
+  async searchUser(userId: string, type: "username" | "phone", rawValue: string) {
+    if (type === "username") {
+      const username = rawValue.trim().replace(/^@/, "").toLowerCase();
+      if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+        throw new BadRequestException({ code: "INVALID_SEARCH_VALUE" });
+      }
+      const result = await this.db.transaction((client) => client.query(
+        `SELECT u.id, u.username, u.first_name AS "firstName", u.last_name AS "lastName"
+         FROM users u
+         WHERE lower(u.username) = $1
+           AND u.id <> $2
+           AND u.status = 'active'
+           AND u.age_verified_at IS NOT NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM user_blocks b
+             WHERE (b.blocker_user_id = $2 AND b.blocked_user_id = u.id)
+                OR (b.blocker_user_id = u.id AND b.blocked_user_id = $2)
+           )
+         LIMIT 1`,
+        [username, userId],
+      ));
+      return { user: result.rows[0] ?? null };
+    }
+
+    const phone = this.normalizePhoneSearch(rawValue);
+    if (!phone) throw new BadRequestException({ code: "INVALID_SEARCH_VALUE" });
+    const result = await this.db.transaction((client) => client.query(
+      `SELECT u.id, u.username, u.first_name AS "firstName", u.last_name AS "lastName"
+       FROM users u
+       WHERE u.phone_e164 = $1
+         AND u.phone_verified_at IS NOT NULL
+         AND u.id <> $2
+         AND u.status = 'active'
+         AND u.age_verified_at IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE (b.blocker_user_id = $2 AND b.blocked_user_id = u.id)
+              OR (b.blocker_user_id = u.id AND b.blocked_user_id = $2)
+         )
+       LIMIT 1`,
+      [phone, userId],
+    ));
+    return { user: result.rows[0] ?? null };
+  }
   async sendRequest(userId: string, rawUsername: string) {
     const username = rawUsername.trim().toLowerCase();
     if (!username) throw new BadRequestException({ code: "INVALID_USERNAME" });
