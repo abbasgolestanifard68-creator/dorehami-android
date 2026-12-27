@@ -12,6 +12,8 @@ internal object ApiEndpointPolicy {
                 require(url.protocol.equals("https", ignoreCase = true))
                 require(url.host.isNotBlank())
                 require(url.userInfo == null)
+                require(url.path.isNullOrEmpty() || url.path == "/")
+                require(url.query == null && url.ref == null)
                 require(url.port == -1 || url.port in 1..65535)
             }
         }.getOrNull()
