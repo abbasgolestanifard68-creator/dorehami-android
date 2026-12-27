@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import ir.dorehami.app.data.SessionStore
 import ir.dorehami.app.friends.*
+import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -20,11 +21,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private enum class FriendsTab(val title: String) {
-    FRIENDS("دوستان"), INCOMING("دریافتی"), OUTGOING("ارسالی"), BLOCKED("مسدودها"), PRIVACY("حریم خصوصی")
+    FRIENDS("دوستان"), INCOMING("دریافتی"), OUTGOING("ارسالی"), BLOCKED("مسدودها"), PRIVACY("حریم خصوصی"), MESSAGE_PRIVACY("پیام خصوصی")
 }
 
 @Composable
-fun FriendsScreen(store: SessionStore) {
+fun FriendsScreen(store: SessionStore, canStartDirectChat: Boolean = false, onStartDirectChat: (String) -> Unit = {}) {
     val repository = remember(store) { FriendsRepository(store) }
     val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableStateOf(FriendsTab.FRIENDS) }
@@ -33,6 +34,7 @@ fun FriendsScreen(store: SessionStore) {
     var outgoing by remember { mutableStateOf(emptyList<FriendRequestItem>()) }
     var blocked by remember { mutableStateOf(emptyList<BlockedUserItem>()) }
     var visibility by remember { mutableStateOf(FriendRequestVisibility.EVERYONE) }
+    var messageVisibility by remember { mutableStateOf("everyone") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -52,6 +54,7 @@ fun FriendsScreen(store: SessionStore) {
                     FriendsTab.OUTGOING -> repository.outgoing()
                     FriendsTab.BLOCKED -> repository.blocked()
                     FriendsTab.PRIVACY -> repository.privacy()
+                    FriendsTab.MESSAGE_PRIVACY -> Api.getAuthed("/messaging/privacy", store)
                 }
                 when (result) {
                 is ApiResult.Ok -> {
@@ -82,6 +85,7 @@ fun FriendsScreen(store: SessionStore) {
                             }
                         }
                         FriendsTab.PRIVACY -> visibility = FriendRequestVisibility.fromApi(json.optString("friendRequestVisibility"))
+                        FriendsTab.MESSAGE_PRIVACY -> messageVisibility = json.optString("privateMessageVisibility", "everyone").takeIf { it in setOf("everyone", "friends_only", "nobody") } ?: "everyone"
                     }
                 }
                     is ApiResult.Fail -> error = repository.message(result)
@@ -97,6 +101,33 @@ fun FriendsScreen(store: SessionStore) {
     }
 
     LaunchedEffect(selectedTab, refreshKey) { load() }
+
+    fun updateMessageVisibility(value: String) {
+        scope.launch {
+            loading = true
+            error = null
+            notice = null
+            try {
+                when (val result = Api.patchAuthed(
+                    "/messaging/privacy",
+                    JSONObject().put("privateMessageVisibility", value),
+                    store,
+                )) {
+                    is ApiResult.Ok -> {
+                        messageVisibility = result.json.optString("privateMessageVisibility", value)
+                        notice = "دسترسی پیام خصوصی به‌روزرسانی شد."
+                    }
+                    is ApiResult.Fail -> error = result.message.ifBlank { "ذخیره تنظیمات انجام نشد." }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "ذخیره تنظیمات انجام نشد. اتصال را بررسی کنید."
+            } finally {
+                loading = false
+            }
+        }
+    }
 
     fun perform(action: suspend () -> ApiResult) {
         scope.launch {
@@ -152,13 +183,22 @@ fun FriendsScreen(store: SessionStore) {
         notice?.let {
             Text(it, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         }
+        if (selectedTab == FriendsTab.FRIENDS && !canStartDirectChat) {
+            Text(
+                "شروع گفت‌وگوی واقعی پس از تأیید اتصال API در محیط آزمایشی فعال می‌شود.",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         when (selectedTab) {
             FriendsTab.FRIENDS -> {
                 if (friends.isEmpty() && !loading && error == null) EmptyFriendsState("هنوز دوستی ثبت نشده است.", "با نام کاربری، درخواست دوستی بفرستید.")
                 LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(friends, key = { it.id }) { friend ->
                         FriendRow(friend.username, "دوست شما") {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { onStartDirectChat(friend.id) }, enabled = !loading && canStartDirectChat) { Text("پیام") }
                                 TextButton(onClick = { perform { repository.remove(friend.id) } }, enabled = !loading) { Text("حذف") }
                                 TextButton(onClick = { perform { repository.block(friend.id) } }, enabled = !loading, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("مسدودسازی") }
                             }
@@ -197,6 +237,41 @@ fun FriendsScreen(store: SessionStore) {
                             TextButton(onClick = { perform { repository.unblock(user.id) } }, enabled = !loading) { Text("رفع مسدودی") }
                         }
                     }
+                }
+            }
+            FriendsTab.MESSAGE_PRIVACY -> {
+                val options = listOf(
+                    Triple("everyone", "همه", "هر کاربر واجد شرایط می‌تواند گفت‌وگو را آغاز کند."),
+                    Triple("friends_only", "فقط دوستان", "فقط دوستان پذیرفته‌شده می‌توانند پیام خصوصی بدهند."),
+                    Triple("nobody", "هیچ‌کس", "شروع گفت‌وگوی خصوصی جدید برای شما بسته می‌شود."),
+                )
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("چه کسانی بتوانند به شما پیام خصوصی بدهند؟", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    options.forEach { (value, label, description) ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable(enabled = !loading && messageVisibility != value) {
+                                updateMessageVisibility(value)
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 1.dp,
+                        ) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(
+                                    selected = messageVisibility == value,
+                                    onClick = { updateMessageVisibility(value) },
+                                    enabled = !loading,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(label, fontWeight = FontWeight.SemiBold)
+                                    Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                    Text("این تنظیم در سرور ذخیره و هنگام آغاز و ارسال پیام دوباره کنترل می‌شود.", modifier = Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             FriendsTab.PRIVACY -> {
