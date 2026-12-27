@@ -276,7 +276,7 @@ test("markRead is denied after a participant blocks the other user", async () =>
     if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) {
       return { rows: [{ id: "reader" }, { id: "other" }], rowCount: 2 };
     }
-    if (sql.includes("FROM conversations WHERE id = $1 AND conversation_type = 'direct' FOR UPDATE")) {
+    if (sql.includes("FROM conversations WHERE id = $1 FOR UPDATE")) {
       return { rows: [{ id: "conversation-1" }], rowCount: 1 };
     }
     if (sql.includes("FROM user_blocks")) return { rows: [{ blocked: 1 }], rowCount: 1 };
