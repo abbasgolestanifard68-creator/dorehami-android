@@ -53,15 +53,16 @@ test("location update cannot recreate presence after consent revocation commits"
        VALUES ($1, now(), 'test') RETURNING id`,
       [`map_${suffix}`],
     );
-    userId = inserted.rows[0].id;
+    const testUserId = inserted.rows[0].id as string;
+    userId = testUserId;
     const config = { get: (key: string) => key === "DATABASE_URL" ? databaseUrl : undefined } as unknown as ConfigService;
     database = new DatabaseService(config);
     const map = new MapService(database, {
       getAvailability: async () => ({ purchaseAvailable: false, hasActiveSubscription: false }),
     } as any);
 
-    await map.setConsent(userId, { enabled: true, consentVersion: "1.0" });
-    await map.updateLocation(userId, {
+    await map.setConsent(testUserId, { enabled: true, consentVersion: "1.0" });
+    await map.updateLocation(testUserId, {
       latitude: 35.6892,
       longitude: 51.3890,
       accuracyMeters: 20,
@@ -74,7 +75,7 @@ test("location update cannot recreate presence after consent revocation commits"
     await acquiredLockClient.query("BEGIN");
     await acquiredLockClient.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
 
-    const update = map.updateLocation(userId, {
+    const update = map.updateLocation(testUserId, {
       latitude: 35.6900,
       longitude: 51.3900,
       accuracyMeters: 15,
