@@ -259,30 +259,7 @@ test("search by account ID returns only a safe active profile", async () => {
     }
     throw new Error("Unexpected query: " + sql);
   });
-  assert.deepEqual(await service.searchUser("requester", "username", "@Friend_1"), {
+  assert.deepEqual(await service.searchUser("requester", "@Friend_1"), {
     user: { id: "target", username: "friend_1", firstName: "Sara", lastName: "Test" },
   });
-});
-
-test("search by Iranian mobile normalizes Persian digits and requires prior verification", async () => {
-  const service = serviceWithQuery(async (sql, values) => {
-    if (sql.includes("FROM users u") && sql.includes("u.phone_e164 = $1")) {
-      assert.deepEqual(values, ["+989121234567", "requester"]);
-      assert.ok(sql.includes("u.phone_verified_at IS NOT NULL"));
-      assert.ok(!sql.includes("SELECT u.phone_e164"));
-      return { rows: [{ id: "target", username: "friend_2", firstName: "Ali", lastName: "Test" }], rowCount: 1 };
-    }
-    throw new Error("Unexpected query: " + sql);
-  });
-  assert.deepEqual(await service.searchUser("requester", "phone", "۰۹۱۲۱۲۳۴۵۶۷"), {
-    user: { id: "target", username: "friend_2", firstName: "Ali", lastName: "Test" },
-  });
-});
-
-test("phone search rejects malformed values before querying the database", async () => {
-  const service = serviceWithQuery(async () => { throw new Error("No database query should run"); });
-  await assert.rejects(
-    () => service.searchUser("requester", "phone", "not-a-phone"),
-    (error: unknown) => typeof error === "object" && error !== null && "status" in error && error.status === 400,
-  );
 });
