@@ -35,6 +35,9 @@ test("location consent can always be revoked and current presence is deleted", a
     transaction: async (work: (client: { query: (sql: string, values?: unknown[]) => Promise<any> }) => Promise<unknown>) =>
       work({ query: async (sql: string) => {
         calls.push(sql);
+        if (sql.includes("FROM users")) {
+          return { rows: [{ id: userId, status: "suspended", age_verified_at: null }], rowCount: 1 };
+        }
         return { rows: [], rowCount: 1 };
       } }),
   };
