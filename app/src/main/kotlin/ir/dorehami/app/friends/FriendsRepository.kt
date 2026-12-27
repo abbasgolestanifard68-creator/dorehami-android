@@ -14,8 +14,8 @@ class FriendsRepository(private val store: SessionStore) {
     suspend fun blocked() = Api.getAuthed("/users/blocked", store)
     suspend fun privacy() = Api.getAuthed("/friends/privacy", store)
 
-    suspend fun search(type: String, value: String) =
-        Api.getAuthed("/friends/search?type=${Uri.encode(type)}&value=${Uri.encode(value)}", store)
+    suspend fun search(value: String) =
+        Api.getAuthed("/friends/search?value=${Uri.encode(value)}", store)
 
     suspend fun send(username: String) =
         Api.postAuthed("/friends/requests", JSONObject().put("username", username), store)
