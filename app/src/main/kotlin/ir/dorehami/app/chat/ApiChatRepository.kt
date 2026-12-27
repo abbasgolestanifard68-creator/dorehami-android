@@ -5,49 +5,104 @@ import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 /**
- * پیاده‌سازی بر اساس پیش‌نویس docs/API_CONTRACT.md؛ همهٔ مسیرها و نام فیلدها باید با بک‌اند تأیید شوند.
- * هنوز در اپ فعال نیست (Config.USE_FAKE_CHAT = true).
+ * Adapter for the authenticated direct-messaging API.
+ * It remains dormant while Config.USE_FAKE_CHAT is true.
  */
 class ApiChatRepository(private val store: SessionStore) : ChatRepository {
+    private val lastSequenceByConversation = mutableMapOf<String, Long>()
+    private val pendingClientIds = mutableMapOf<Pair<String, String>, String>()
 
     override suspend fun conversations(): List<Conversation> {
-        val arr = ok(Api.getAuthed("/conversations", store)).optJSONArray("conversations") ?: JSONArray()
-        return (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
-            Conversation(o.getString("id"), o.optString("title"), o.optString("lastMessage"), o.optLong("lastMessageAt"), o.optInt("unread"))
+        val response = ok(Api.getAuthed("/messaging/conversations", store))
+        val arr = response.optJSONArray("conversations") ?: JSONArray()
+        return (0 until arr.length()).map { index ->
+            val json = arr.getJSONObject(index)
+            val conversation = ChatApiMapper.conversation(
+                id = json.getString("id"),
+                title = json.optString("title"),
+                lastMessage = json.optString("lastMessage"),
+                lastMessageAt = json.optString("lastMessageAt"),
+                unread = json.optInt("unread"),
+            )
+            lastSequenceByConversation[conversation.id] = json.optLong("lastMessageSequence")
+            conversation
         }
     }
 
     override suspend fun messages(conversationId: String): List<Message> {
-        val arr = ok(Api.getAuthed("/conversations/$conversationId/messages", store)).optJSONArray("messages") ?: JSONArray()
-        return (0 until arr.length()).map { parse(arr.getJSONObject(it), conversationId) }
+        if (!lastSequenceByConversation.containsKey(conversationId)) {
+            conversations()
+        }
+        val latestSequence = lastSequenceByConversation[conversationId] ?: 0L
+        // The current screen loads one bounded page. Start near the newest message
+        // instead of showing the oldest 100 messages in long-running conversations.
+        val after = (latestSequence - PAGE_SIZE).coerceAtLeast(0L)
+        val path = "/messaging/conversations/$conversationId/messages?after=$after&limit=$PAGE_SIZE"
+        val response = ok(Api.getAuthed(path, store))
+        val arr = response.optJSONArray("messages") ?: JSONArray()
+        val messages = (0 until arr.length()).map { index ->
+            arr.getJSONObject(index).let { json ->
+                ChatApiMapper.message(
+                    id = json.getString("id"),
+                    conversationId = json.optString("conversationId", conversationId).ifBlank { conversationId },
+                    text = json.optString("text"),
+                    mine = json.optBoolean("mine"),
+                    sequence = json.optLong("sequence"),
+                    createdAt = json.optString("createdAt"),
+                    status = json.optString("status"),
+                )
+            }
+        }
+
+        val readThrough = messages.maxOfOrNull { it.sequence } ?: 0L
+        if (readThrough > 0L) {
+            // Message history should remain visible even if the read-cursor update fails.
+            Api.postAuthed(
+                "/messaging/conversations/$conversationId/read",
+                JSONObject().put("sequence", readThrough),
+                store,
+            )
+            lastSequenceByConversation[conversationId] = maxOf(latestSequence, readThrough)
+        }
+        return messages
     }
 
     override suspend fun send(conversationId: String, text: String): Message {
-        val j = ok(Api.postAuthed("/conversations/$conversationId/messages", JSONObject().put("text", text), store))
-        val o = j.optJSONObject("message") ?: throw ChatException("پاسخ سرور نامعتبر بود.")
-        return parse(o, conversationId)
+        val pendingKey = conversationId to text
+        val clientMessageId = pendingClientIds.getOrPut(pendingKey) { UUID.randomUUID().toString() }
+        val body = JSONObject()
+            .put("clientMessageId", clientMessageId)
+            .put("body", text)
+        val response = ok(Api.postAuthed("/messaging/conversations/$conversationId/messages", body, store))
+        val json = response.optJSONObject("message") ?: throw ChatException("پاسخ سرور نامعتبر بود.")
+        val message = ChatApiMapper.message(
+            id = json.getString("id"),
+            conversationId = json.optString("conversationId", conversationId).ifBlank { conversationId },
+            text = json.optString("text"),
+            mine = json.optBoolean("mine"),
+            sequence = json.optLong("sequence"),
+            createdAt = json.optString("createdAt"),
+            status = json.optString("status"),
+        )
+        pendingClientIds.remove(pendingKey)
+        if (message.sequence > 0L) {
+            lastSequenceByConversation[conversationId] = maxOf(
+                lastSequenceByConversation[conversationId] ?: 0L,
+                message.sequence,
+            )
+        }
+        return message
     }
 
-    private fun ok(r: ApiResult): JSONObject = when (r) {
-        is ApiResult.Ok -> r.json
-        is ApiResult.Fail -> throw ChatException(r.message)
+    private fun ok(result: ApiResult): JSONObject = when (result) {
+        is ApiResult.Ok -> result.json
+        is ApiResult.Fail -> throw ChatException(result.message)
     }
 
-    private fun parse(o: JSONObject, conversationId: String) = Message(
-        id = o.getString("id"),
-        conversationId = conversationId,
-        text = o.optString("text"),
-        mine = o.optBoolean("mine"),
-        timeMillis = o.optLong("createdAt"),
-        status = when (o.optString("status").lowercase()) {
-            "sending" -> MessageStatus.SENDING
-            "delivered" -> MessageStatus.DELIVERED
-            "read" -> MessageStatus.READ
-            "failed" -> MessageStatus.FAILED
-            else -> MessageStatus.SENT
-        },
-    )
+    private companion object {
+        const val PAGE_SIZE = 100L
+    }
 }
