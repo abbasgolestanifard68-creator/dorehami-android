@@ -81,15 +81,11 @@ test("concurrent verified callbacks for distinct orders extend one user's entitl
     assert.ok(new Date(first.expires_at).getTime() <= new Date(second.starts_at).getTime(),
       "the second entitlement must start no earlier than the first entitlement expires");
   } finally {
-    if (orderIds.length) {
-      await pool.query("DELETE FROM user_entitlements WHERE source_order_id = ANY($1::uuid[])", [orderIds]);
-      await pool.query("DELETE FROM payment_transactions WHERE order_id = ANY($1::uuid[])", [orderIds]);
-      await pool.query("DELETE FROM subscription_events WHERE order_id = ANY($1::uuid[])", [orderIds]);
-      await pool.query("DELETE FROM audit_logs WHERE target_type = 'subscription_order' AND target_id = ANY($1::text[])", [orderIds]);
-      await pool.query("DELETE FROM subscription_orders WHERE id = ANY($1::uuid[])", [orderIds]);
-    }
-    if (userId) await pool.query("DELETE FROM users WHERE id = $1", [userId]);
+    // This integration suite runs against a disposable CI database. Subscription
+    // events are append-only and their FK uses SET NULL, so their fixture account
+    // and orders are intentionally retained rather than mutating audit history.
     await database?.onModuleDestroy();
     await pool.end();
   }
 });
+
