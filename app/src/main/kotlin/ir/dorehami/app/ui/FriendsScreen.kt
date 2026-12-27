@@ -38,6 +38,12 @@ fun FriendsScreen(store: SessionStore) {
     var notice by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var username by remember { mutableStateOf("") }
+    var searchType by remember { mutableStateOf("username") }
+    var searchValue by remember { mutableStateOf("") }
+    var searchResult by remember { mutableStateOf<JSONObject?>(null) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    var hasSearched by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableIntStateOf(0) }
 
     fun array(json: JSONObject, key: String): JSONArray = json.optJSONArray(key) ?: JSONArray()
@@ -122,6 +128,33 @@ fun FriendsScreen(store: SessionStore) {
         }
     }
 
+
+    fun searchAccount() {
+        val value = searchValue.trim()
+        if (value.length < 3 || searching) return
+        scope.launch {
+            searching = true
+            searchResult = null
+            searchError = null
+            hasSearched = false
+            try {
+                when (val result = repository.search(searchType, value)) {
+                    is ApiResult.Ok -> {
+                        searchResult = result.json.optJSONObject("user")
+                        hasSearched = true
+                    }
+                    is ApiResult.Fail -> searchError = repository.message(result)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                searchError = "جست‌وجو انجام نشد. اتصال را بررسی و دوباره تلاش کنید."
+            } finally {
+                searching = false
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -133,7 +166,7 @@ fun FriendsScreen(store: SessionStore) {
             }
             TextButton(onClick = { refreshKey++ }, enabled = !loading) { Text("تازه‌سازی") }
             if (selectedTab == FriendsTab.FRIENDS) {
-                Button(onClick = { username = ""; showAddDialog = true }, enabled = !loading) { Text("افزودن") }
+                Button(onClick = { username = ""; searchType = "username"; searchValue = ""; searchResult = null; searchError = null; hasSearched = false; showAddDialog = true }, enabled = !loading) { Text("افزودن") }
             }
         }
         ScrollableTabRow(selectedTabIndex = FriendsTab.values().indexOf(selectedTab), edgePadding = 8.dp) {
@@ -234,30 +267,56 @@ fun FriendsScreen(store: SessionStore) {
             title = { Text("ارسال درخواست دوستی") },
             text = {
                 Column {
-                    Text("نام کاربری دقیق فرد را وارد کنید.")
-                    Spacer(Modifier.height(8.dp))
+                    Text("جست‌وجو با آیدی حساب یا شماره تلفن همراه")
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = searchType == "username",
+                            onClick = { searchType = "username"; searchResult = null; hasSearched = false },
+                            label = { Text("آیدی حساب") },
+                        )
+                        FilterChip(
+                            selected = searchType == "phone",
+                            onClick = { searchType = "phone"; searchResult = null; hasSearched = false },
+                            label = { Text("شماره موبایل") },
+                        )
+                    }
                     OutlinedTextField(
-                        value = username,
-                        onValueChange = { username = it.trim().take(32) },
+                        value = searchValue,
+                        onValueChange = { searchValue = it.take(64); searchResult = null; hasSearched = false },
                         singleLine = true,
-                        label = { Text("نام کاربری") },
-                        placeholder = { Text("مثلاً ali_123") },
+                        label = { Text(if (searchType == "username") "آیدی حساب" else "شماره موبایل") },
+                        placeholder = { Text(if (searchType == "username") "مثلاً ali_123" else "مثلاً 09121234567") },
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { searchAccount() }, enabled = searchValue.trim().length >= 3 && !searching) {
+                        Text(if (searching) "در حال جست‌وجو..." else "جست‌وجو")
+                    }
+                    searchError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    if (hasSearched && searchResult == null) {
+                        Text("کاربری با این مشخصات پیدا نشد.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    searchResult?.let { found ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            listOf(found.optString("firstName"), found.optString("lastName")).filter { it.isNotBlank() }.joinToString(" ").ifBlank { found.optString("username") },
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text("@${found.optString("username")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("شماره تلفن نمایش داده نمی‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(
+                            onClick = {
+                                val targetUsername = found.optString("username")
+                                showAddDialog = false
+                                perform { repository.send(targetUsername) }
+                            },
+                            enabled = found.optString("username").isNotBlank() && !loading,
+                        ) { Text("ارسال درخواست دوستی") }
+                    }
                 }
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val value = username.trim()
-                        if (value.length >= 3) {
-                            showAddDialog = false
-                            perform { repository.send(value) }
-                        }
-                    },
-                    enabled = username.trim().length >= 3 && !loading,
-                ) { Text("ارسال") }
-            },
-            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("انصراف") } },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("بستن") } },
         )
     }
 }
