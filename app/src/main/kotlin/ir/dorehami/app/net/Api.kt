@@ -24,6 +24,23 @@ object Api {
     private val refreshLock = Mutex()
     private val httpClient = OkHttpClient()
 
+    private fun endpointUrl(path: String): URL? {
+        val base = Config.API_BASE.trim().trimEnd('/')
+        if (base.isBlank() || !path.startsWith("/") || path.contains("..")) return null
+        return runCatching {
+            URL(base + "/v1" + path).also { url ->
+                require(url.protocol.equals("https", ignoreCase = true))
+                require(url.host.isNotBlank())
+                require(url.userInfo == null)
+            }
+        }.getOrNull()
+    }
+
+    private fun apiNotConfigured() = ApiResult.Fail(
+        "api_not_configured",
+        "اتصال امن سرور هنوز توسط مالک پروژه تأیید نشده است.",
+    )
+
     private fun failure(json: JSONObject, status: Int): ApiResult.Fail {
         val nested = json.optJSONObject("error")
         return ApiResult.Fail(
@@ -39,7 +56,8 @@ object Api {
 
     private suspend fun request(method: String, path: String, body: JSONObject?, token: String?, headers: Map<String, String> = emptyMap()): ApiResult = withContext(Dispatchers.IO) {
         try {
-            val c = URL(Config.API_BASE + "/v1" + path).openConnection() as HttpURLConnection
+            val endpoint = endpointUrl(path) ?: return@withContext apiNotConfigured()
+            val c = endpoint.openConnection() as HttpURLConnection
             c.requestMethod = method
             c.connectTimeout = 15000
             c.readTimeout = 20000
@@ -84,7 +102,7 @@ object Api {
     suspend fun put(path: String, body: JSONObject, token: String? = null): ApiResult = withContext(Dispatchers.IO) {
         try {
             val requestBody = body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-            val builder = Request.Builder().url(Config.API_BASE + "/v1" + path).put(requestBody)
+            val builder = Request.Builder().url(endpointUrl(path)?.toString() ?: return@withContext apiNotConfigured()).put(requestBody)
                 .header("Accept", "application/json")
             if (token != null) builder.header("Authorization", "Bearer $token")
             httpClient.newCall(builder.build()).execute().use { response ->
@@ -98,7 +116,7 @@ object Api {
     suspend fun patch(path: String, body: JSONObject, token: String? = null): ApiResult = withContext(Dispatchers.IO) {
         try {
             val requestBody = body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-            val builder = Request.Builder().url(Config.API_BASE + "/v1" + path).patch(requestBody)
+            val builder = Request.Builder().url(endpointUrl(path)?.toString() ?: return@withContext apiNotConfigured()).patch(requestBody)
                 .header("Accept", "application/json")
             if (token != null) builder.header("Authorization", "Bearer $token")
             httpClient.newCall(builder.build()).execute().use { response ->
