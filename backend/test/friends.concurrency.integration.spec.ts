@@ -222,7 +222,7 @@ test("acceptance waits for account lifecycle lock and rejects after account susp
   let userIds: string[] = [];
   try {
     const suffix = randomUUID().replace(/-/g, "").slice(0, 18);
-    const usernames = [`accept_race_a_${suffix}`, `accept_race_b_${suffix}`];
+    const usernames = [`ar_a_${suffix}`, `ar_b_${suffix}`];
     const inserted = await pool.query(
       `INSERT INTO users (username, age_verified_at, age_policy_version)
        SELECT username, now(), 'test' FROM unnest($1::varchar[]) AS names(username)
