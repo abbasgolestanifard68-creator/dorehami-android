@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 private struct MapSubscriptionPlan: Identifiable {
     let id: String
