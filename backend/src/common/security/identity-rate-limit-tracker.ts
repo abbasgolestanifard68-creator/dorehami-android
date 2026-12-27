@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 
-const IDENTITY_FIELDS = ["phone", "challengeId", "refreshToken", "onboardingToken"] as const;
+const IDENTITY_FIELDS = ["username", "phone", "challengeId", "refreshToken", "onboardingToken"] as const;
 
 type RateLimitRequest = { body?: unknown };
 
@@ -19,7 +19,7 @@ export function hasIdentityRateLimitSubject(request: RateLimitRequest): boolean 
   return IDENTITY_FIELDS.some((field) => typeof body[field] === "string" && (body[field] as string).trim().length > 0);
 }
 
-/** HMAC tracker for phone, challenge, refresh-session, or onboarding-grant identity. */
+/** HMAC tracker for username, phone, challenge, refresh-session, or onboarding-grant identity. */
 export function getIdentityRateLimitTracker(request: RateLimitRequest, secret: string): string {
   const body = getBody(request);
   for (const field of IDENTITY_FIELDS) {

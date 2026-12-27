@@ -47,3 +47,20 @@ test("missing installation IDs are skipped instead of creating a shared bucket",
   assert.equal(hasInstallationRateLimitSubject({}), false);
   assert.throws(() => getInstallationRateLimitTracker({ body: {} }, secret));
 });
+
+
+test("username identity tracker is case-insensitive and does not expose the username", () => {
+  const lower = getIdentityRateLimitTracker({ body: { username: "Dorehami_User" } }, secret);
+  const upper = getIdentityRateLimitTracker({ body: { username: "dorehami_user" } }, secret);
+  assert.equal(lower, upper);
+  assert.equal(lower.includes("dorehami_user"), false);
+  assert.notEqual(lower, getIdentityRateLimitTracker({ body: { username: "another_user" } }, secret));
+});
+
+test("username is a supported identity subject for registration and login throttling", () => {
+  assert.equal(hasIdentityRateLimitSubject({ body: { username: "dorehami_user" } }), true);
+  assert.equal(
+    getIdentityRateLimitTracker({ body: { username: "dorehami_user", installationId: "install-12345678" } }, secret),
+    getIdentityRateLimitTracker({ body: { username: "DOREHAMI_USER" } }, secret),
+  );
+});
