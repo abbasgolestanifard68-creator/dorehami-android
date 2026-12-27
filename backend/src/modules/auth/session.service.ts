@@ -176,12 +176,19 @@ export class SessionService {
         session_revoked_at: Date | null;
         token_is_valid: boolean;
         session_is_valid: boolean;
+        ip_address: string | null;
       }>(
-        "SELECT rt.id, rt.session_id, rt.family_id, rt.expires_at, rt.revoked_at, rt.replaced_by, s.user_id, s.expires_at AS session_expires_at, s.revoked_at AS session_revoked_at, (rt.expires_at > now()) AS token_is_valid, (s.expires_at > now()) AS session_is_valid FROM refresh_tokens rt JOIN sessions s ON s.id = rt.session_id WHERE rt.token_hash = $1 FOR UPDATE OF rt, s",
+        "SELECT rt.id, rt.session_id, rt.family_id, rt.expires_at, rt.revoked_at, rt.replaced_by, s.user_id, s.ip_address, s.expires_at AS session_expires_at, s.revoked_at AS session_revoked_at, (rt.expires_at > now()) AS token_is_valid, (s.expires_at > now()) AS session_is_valid FROM refresh_tokens rt JOIN sessions s ON s.id = rt.session_id WHERE rt.token_hash = $1 FOR UPDATE OF rt, s",
         [presentedHash],
       );
       const token = tokenResult.rows[0];
       if (!token) return { status: "invalid_refresh_token" };
+
+      // A session remains bound to the IP recorded at login until logout.
+      // Never overwrite the original address during refresh.
+      if (token.ip_address !== ipAddress) {
+        return { status: "invalid_refresh_token" };
+      }
 
       // A replay must never resurrect a session that Logout or expiry has revoked.
       if (token.session_revoked_at) return { status: "invalid_refresh_token" };
@@ -294,13 +301,13 @@ export class SessionService {
     });
   }
 
-  async authenticate(accessToken: string): Promise<{ userId: string; sessionId: string } | null> {
+  async authenticate(accessToken: string, ipAddress: string | null = null): Promise<{ userId: string; sessionId: string } | null> {
     if (!accessToken) return null;
     const accessHash = tokenHash(accessToken);
     return this.database.transaction(async (client) => {
       const result = await client.query<{ user_id: string; session_id: string }>(
-        "SELECT s.user_id, s.id AS session_id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.access_token_hash = $1 AND s.access_expires_at > now() AND s.expires_at > now() AND s.revoked_at IS NULL AND u.status = 'active' AND u.age_verified_at IS NOT NULL",
-        [accessHash],
+        "SELECT s.user_id, s.id AS session_id FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.access_token_hash = $1 AND s.ip_address IS NOT DISTINCT FROM $2 AND s.access_expires_at > now() AND s.expires_at > now() AND s.revoked_at IS NULL AND u.status = 'active' AND u.age_verified_at IS NOT NULL",
+        [accessHash, ipAddress],
       );
       const row = result.rows[0];
       return row ? { userId: row.user_id, sessionId: row.session_id } : null;
