@@ -246,7 +246,7 @@ struct MapView: View {
                     if scenePhase == .active && sharingEnabled && mapAccessAllowed {
                         locationProvider.requestOneShotLocation()
                     }
-                    try? await Task.sleep(nanoseconds: 45_000_000_000)
+                    try? await Task.sleep(nanoseconds: UInt64(MapSharingPolicy.refreshIntervalSeconds) * 1_000_000_000)
                 }
             }
             .onChange(of: locationProvider.authorizationStatus) { status in
@@ -338,8 +338,14 @@ struct MapView: View {
     private func publishCurrentLocation() async {
         guard scenePhase == .active, sharingEnabled, mapAccessAllowed,
               let location = locationProvider.location else { return }
-        guard location.horizontalAccuracy >= 0 && location.horizontalAccuracy <= 1000 else {
-            error = "دقت مکان فعلی کافی نیست؛ چند لحظه بعد دوباره تلاش کنید."
+        guard MapSharingPolicy.canPublish(
+            isForeground: scenePhase == .active,
+            sharingEnabled: sharingEnabled,
+            accuracyMeters: location.horizontalAccuracy,
+            observedAt: location.timestamp,
+            now: Date()
+        ) else {
+            error = "مکان باید تازه، دقیق و فقط هنگام بازبودن نقشه ارسال شود."
             return
         }
 
