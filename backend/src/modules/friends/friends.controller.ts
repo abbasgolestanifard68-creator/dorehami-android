@@ -1,5 +1,5 @@
 import {
-  Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards, ValidationPipe,
+  Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards, ValidationPipe,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
@@ -46,7 +46,7 @@ export class FriendsController {
     @Req() request: AuthenticatedRequest,
     @Query(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })) query: SearchUsersDto,
   ) {
-    return this.friends.searchUser(this.user(request), query.type, query.value);
+    return this.friends.searchUser(this.user(request), query.value);
   }
   @Get("friends")
   listFriends(@Req() request: AuthenticatedRequest) {
