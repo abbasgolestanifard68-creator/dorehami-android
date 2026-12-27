@@ -405,16 +405,58 @@ export class MessagingService {
 
   async markRead(userId: string, conversationId: string, sequence: number) {
     return this.db.transaction(async (client) => {
+      const snapshot = await client.query<{
+        conversation_type: "direct" | "group" | "channel";
+        direct_user_low: string | null;
+        direct_user_high: string | null;
+      }>(
+        "SELECT conversation_type, direct_user_low, direct_user_high FROM conversations WHERE id = $1",
+        [conversationId],
+      );
+      const conversationSnapshot = snapshot.rows[0];
+      if (!conversationSnapshot || conversationSnapshot.conversation_type !== "direct") {
+        throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      }
+      if (conversationSnapshot.direct_user_low !== userId && conversationSnapshot.direct_user_high !== userId) {
+        throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      }
+      const recipientId = conversationSnapshot.direct_user_low === userId
+        ? conversationSnapshot.direct_user_high
+        : conversationSnapshot.direct_user_low;
+      if (!recipientId) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
+      // Match the direct-message lifecycle lock order: pair -> users -> conversation -> members.
+      await this.lockPair(client, userId, recipientId);
+      const participants = await client.query<{ id: string }>(
+        \`SELECT id FROM users
+         WHERE id = ANY($1::uuid[]) AND status = 'active' AND age_verified_at IS NOT NULL
+         ORDER BY id FOR UPDATE\`,
+        [[userId, recipientId]],
+      );
+      const participantIds = new Set(participants.rows.map((participant) => participant.id));
+      if (!participantIds.has(userId) || !participantIds.has(recipientId)) {
+        throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+      }
+
       await client.query("SELECT id FROM conversations WHERE id = $1 FOR UPDATE", [conversationId]);
+      const blocked = await client.query(
+        \`SELECT 1 FROM user_blocks
+         WHERE (blocker_user_id = $1 AND blocked_user_id = $2)
+            OR (blocker_user_id = $2 AND blocked_user_id = $1)
+         LIMIT 1\`,
+        [userId, recipientId],
+      );
+      if (blocked.rowCount) throw new NotFoundException({ code: "CONVERSATION_NOT_FOUND" });
+
       const member = await client.query<{ last_read_sequence: number; latest_sequence: string | number }>(
-        `SELECT cm.last_read_sequence,
+        \`SELECT cm.last_read_sequence,
                 COALESCE(c.next_message_sequence - 1, 0) AS latest_sequence
          FROM conversation_members cm
          JOIN conversations c ON c.id = cm.conversation_id
          WHERE cm.conversation_id = $1 AND cm.user_id = $2 AND cm.left_at IS NULL
            AND c.conversation_type = 'direct'
            AND (cm.user_id = c.direct_user_low OR cm.user_id = c.direct_user_high)
-         FOR UPDATE OF cm`,
+         FOR UPDATE OF cm\`,
         [conversationId, userId],
       );
       const row = member.rows[0];

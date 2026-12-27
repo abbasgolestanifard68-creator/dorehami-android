@@ -98,7 +98,7 @@ test("read cursor cannot move beyond latest sequence and cannot move backwards",
     if (sql.includes("SELECT conversation_type, direct_user_low")) return { rows: [{ conversation_type: "direct", direct_user_low: "user-1", direct_user_high: "other" }], rowCount: 1 };
     if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
     if (sql.includes("FROM users") && sql.includes("FOR UPDATE")) return { rows: [{ id: "user-1" }, { id: "other" }], rowCount: 2 };
-    if (sql.includes("FROM conversations WHERE id = $1 AND conversation_type = 'direct' FOR UPDATE")) return { rows: [{ id: "c1" }], rowCount: 1 };
+    if (sql.includes("SELECT id FROM conversations WHERE id = $1 FOR UPDATE")) return { rows: [{ id: "c1" }], rowCount: 1 };
     if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
     if (sql.includes("FROM conversation_members cm")) return { rows: [{ last_read_sequence: saved, latest_sequence: 12 }], rowCount: 1 };
     if (sql.includes("UPDATE conversation_members")) { saved = Number(values?.[2]); return { rows: [], rowCount: 1 }; }
