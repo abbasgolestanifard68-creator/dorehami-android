@@ -1,10 +1,17 @@
 package ir.dorehami.app.net
 
+import ir.dorehami.app.Config
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ApiEndpointPolicyTest {
+    @Test fun appNetworkFeaturesRemainGatedUntilStagingApproval() {
+        assertEquals("", Config.API_BASE)
+        assertEquals(true, Config.USE_FAKE_CHAT)
+        assertEquals(false, Config.USE_FRIENDS_API)
+    }
+
     @Test fun emptyHostRejectedUntilStagingApproved() {
         assertNull(ApiEndpointPolicy.resolve("", "/auth/login"))
         assertNull(ApiEndpointPolicy.resolve("   ", "/auth/login"))
