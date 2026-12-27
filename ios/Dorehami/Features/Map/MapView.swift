@@ -134,7 +134,7 @@ struct MapView: View {
                 } else if purchaseAvailable && !mapAccessAllowed {
                     MapStatusCard(
                         title: "اشتراک نقشه لازم است",
-                        message: "برای حساب شما خرید اشتراک نقشه فعال شده است. پس از آماده‌شدن بخش اشتراک iOS می‌توانید آن را از همان بخش مدیریت کنید."
+                        message: "برای حساب شما خرید اشتراک نقشه فعال شده است. از تب «اشتراک» می‌توانید وضعیت و طرح‌های فعال حساب را ببینید."
                     )
                 } else if !sharingEnabled {
                     MapStatusCard(
