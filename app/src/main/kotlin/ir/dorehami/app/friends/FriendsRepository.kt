@@ -4,7 +4,7 @@ import ir.dorehami.app.data.SessionStore
 import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
 import org.json.JSONObject
-import java.net.URLEncoder
+import android.net.Uri
 
 /** Thin authenticated client for the friendship API. No local/mock friend data is generated. */
 class FriendsRepository(private val store: SessionStore) {
@@ -15,7 +15,7 @@ class FriendsRepository(private val store: SessionStore) {
     suspend fun privacy() = Api.getAuthed("/friends/privacy", store)
 
     suspend fun search(type: String, value: String) =
-        Api.getAuthed("/friends/search?type=${URLEncoder.encode(type, \"UTF-8\")}&value=${URLEncoder.encode(value, \"UTF-8\")}", store)
+        Api.getAuthed("/friends/search?type=${Uri.encode(type)}&value=${Uri.encode(value)}", store)
 
     suspend fun send(username: String) =
         Api.postAuthed("/friends/requests", JSONObject().put("username", username), store)
