@@ -11,7 +11,8 @@ function getBody(request: RateLimitRequest): Record<string, unknown> {
 }
 
 function keyedSubject(value: string, field: string, secret: string): string {
-  return createHmac("sha256", secret).update(field + "\0" + value.trim(), "utf8").digest("hex");
+  const normalized = field === "username" ? value.trim().toLowerCase() : value.trim();
+  return createHmac("sha256", secret).update(field + "\0" + normalized, "utf8").digest("hex");
 }
 
 export function hasIdentityRateLimitSubject(request: RateLimitRequest): boolean {
