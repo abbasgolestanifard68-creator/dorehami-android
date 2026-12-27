@@ -23,6 +23,8 @@ struct HomeView: View {
                 AdminAcquisitionFinanceView()
                     .tabItem { Label("مدیریت مالی", systemImage: "chart.bar.xaxis") }
             }
+            FriendsView()
+                .tabItem { Label("دوستان", systemImage: "person.2") }
             ProfileView(name: name, onLogout: onLogout)
                 .tabItem { Label("پروفایل", systemImage: "person") }
         }
