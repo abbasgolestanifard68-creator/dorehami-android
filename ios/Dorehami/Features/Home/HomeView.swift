@@ -25,6 +25,8 @@ struct HomeView: View {
             }
             FriendsView()
                 .tabItem { Label("دوستان", systemImage: "person.2") }
+            MapView()
+                .tabItem { Label("نقشه", systemImage: "map") }
             ProfileView(name: name, onLogout: onLogout)
                 .tabItem { Label("پروفایل", systemImage: "person") }
         }
