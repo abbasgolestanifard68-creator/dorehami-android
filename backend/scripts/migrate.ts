@@ -38,6 +38,12 @@ async function main(): Promise<void> {
     const migrations = (await readdir(directory))
       .filter((name) => /^\d+_[a-z0-9_-]+\.sql$/.test(name))
       .sort();
+    const migrationNames = new Set(migrations);
+    const appliedRows = await client.query<{ name: string }>("SELECT name FROM schema_migrations");
+    const missingFile = appliedRows.rows.find((row) => !migrationNames.has(row.name));
+    if (missingFile) {
+      throw new Error("Applied migration file is missing: " + missingFile.name);
+    }
 
     for (const name of migrations) {
       const sql = await readFile(join(directory, name), "utf8");
@@ -79,6 +85,7 @@ async function main(): Promise<void> {
         throw error;
       }
     }
+    await client.query("ALTER TABLE schema_migrations ALTER COLUMN checksum SET NOT NULL");
   } finally {
     if (lockAcquired) {
       await client.query("SELECT pg_advisory_unlock($1, $2)", [MIGRATION_LOCK_NAMESPACE, MIGRATION_LOCK_ID]).catch(() => undefined);
