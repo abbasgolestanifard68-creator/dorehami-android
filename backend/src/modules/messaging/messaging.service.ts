@@ -26,19 +26,20 @@ function assertAllowedMessageBody(raw: string): string {
   }
 
   // Only valid Dorehami deep links are allowed. Reject non-hierarchical URI
-  // schemes and common obfuscated forms before persisting a message.
-  const compact = body.replace(/\\s+/g, "");
+  // schemes and common whitespace/percent-encoded obfuscations.
+  const compact = body.replace(/\s+/g, "");
   if (/(?:javascript|vbscript|data|mailto|file|ftp|https?|intent|blob|content|tel|sms)(?::|%3a)/i.test(compact)) {
     throw new BadRequestException({ code: "INVALID_OR_EXTERNAL_LINK" });
   }
-  const schemeTokens = body.match(/\\b[A-Za-z][A-Za-z0-9+.-]*:(?=\\S)\\S*/g) ?? [];
+
+  const schemeTokens = body.match(/\b[A-Za-z][A-Za-z0-9+.-]*:(?=\S)\S*/g) ?? [];
   for (const token of schemeTokens) {
     if (!/^dorehami:\/\//i.test(token)) {
       throw new BadRequestException({ code: "INVALID_OR_EXTERNAL_LINK" });
     }
   }
 
-  const uriTokens = body.match(/dorehami:\/\/[^\\s]+/gi) ?? [];
+  const uriTokens = body.match(/dorehami:\/\/[^\s]+/gi) ?? [];
   for (const token of uriTokens) {
     const normalized = token.replace(/[),.!?]+$/, "");
     if (!parseInternalDorehamiLink(normalized)) {
@@ -47,15 +48,7 @@ function assertAllowedMessageBody(raw: string): string {
   }
 
   // Remove valid internal links before detecting bare hosts.
-  const plainText = body.replace(/dorehami:\/\/[^\\s]+/gi, "");
-  if (!normalized.startsWith("dorehami://") || !parseInternalDorehamiLink(normalized)) {
-      throw new BadRequestException({ code: "INVALID_OR_EXTERNAL_LINK" });
-    }
-  }
-
-  // Remove only successfully parsed internal links before detecting bare hosts.
-  // This avoids misclassifying a valid profile URI such as dorehami://profile/ali.com.
-  const plainText = body.replace(/[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s]+/g, "");
+  const plainText = body.replace(/dorehami:\/\/[^\s]+/gi, "");
   if (
     /\b(?:https?:\/\/|www\.)/i.test(plainText) ||
     /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s]*)?/i.test(plainText) ||
