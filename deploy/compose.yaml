@@ -1,0 +1,106 @@
+name: dorehami
+
+services:
+  database:
+    image: postgis/postgis:16-3.7
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dorehami
+      POSTGRES_USER: dorehami
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a unique POSTGRES_PASSWORD in the stack UI}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dorehami -d dorehami"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [private]
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set a unique REDIS_PASSWORD in the stack UI}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [private]
+
+  migrate:
+    image: ghcr.io/abbasgolestanifard68-creator/dorehami-migrate:latest
+    restart: "no"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://dorehami:${POSTGRES_PASSWORD}@database:5432/dorehami
+      DATABASE_SSL: "false"
+    depends_on:
+      database:
+        condition: service_healthy
+    networks: [private]
+
+  api:
+    image: ghcr.io/abbasgolestanifard68-creator/dorehami-api:latest
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: postgresql://dorehami:${POSTGRES_PASSWORD}@database:5432/dorehami
+      DATABASE_SSL: "false"
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+      RATE_LIMIT_STORAGE: redis
+      RATE_LIMIT_KEY_SECRET: ${RATE_LIMIT_KEY_SECRET:?Set a random secret of at least 32 characters in the stack UI}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      TRUST_PROXY_HOPS: "1"
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      MIN_SUPPORTED_APP_VERSION: ${MIN_SUPPORTED_APP_VERSION:-0.1.0}
+      LATEST_APP_VERSION: ${LATEST_APP_VERSION:-0.1.0}
+      ANDROID_STORE_URL: ${ANDROID_STORE_URL:-}
+      IOS_STORE_URL: ${IOS_STORE_URL:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/v1/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 8s
+      start_period: 30s
+      retries: 5
+    networks: [private, edge]
+
+  gateway:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set the API domain after DNS is pointed to this server}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL for TLS certificate notices in the stack UI}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [edge]
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  private:
+    internal: true
+  edge:
