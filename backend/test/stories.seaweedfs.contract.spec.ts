@@ -78,6 +78,13 @@ test("SeaweedFS S3 contract: private access, version pinning, replay, tagging an
     const versioning = await admin.send(new GetBucketVersioningCommand({ Bucket: bucket }));
     assert.equal(versioning.Status, "Enabled", "bucket versioning must be explicitly enabled");
 
+    const authProbe = await app.send(new PutObjectCommand({
+      Bucket: bucket,
+      Key: "auth/app-write-probe.txt",
+      Body: Buffer.from("app-identity-write-ok"),
+    }));
+    assert.ok(authProbe.VersionId, "least-privilege app identity must be allowed to write objects");
+
     const replayKey = "replay/one-upload.png";
     const originalBytes = Buffer.from("synthetic-stories-upload-v1");
     const signedUploadUrl = await getSignedUrl(app, new PutObjectCommand({
@@ -97,7 +104,8 @@ test("SeaweedFS S3 contract: private access, version pinning, replay, tagging an
       },
       body: originalBytes,
     });
-    assert.equal(firstUpload.status, 200, "signed upload grant must accept the first private PUT");
+    const firstUploadBody = await firstUpload.text();
+    assert.equal(firstUpload.status, 200, `signed upload grant must accept the first private PUT: ${firstUploadBody}`);
 
     const head = await app.send(new HeadObjectCommand({ Bucket: bucket, Key: replayKey }));
     assert.ok(head.VersionId && head.VersionId !== "null", "signed PUT must create an immutable version");
