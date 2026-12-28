@@ -6,7 +6,7 @@
 - قفل session-level تا پایان بررسی و اجرای همه migrationها روی همان اتصال نگه داشته می‌شود؛ با قطع اتصال runner نیز PostgreSQL قفل را آزاد می‌کند.
 - هر migration در transaction مستقل اجرا می‌شود؛ SQL و ثبت نام/checksum در همان transaction commit می‌شوند.
 - فایل‌ها بر اساس نام کامل و به ترتیب lexical مرتب می‌شوند. نام فایل شناسه migration است؛ پیشوند عددی به‌تنهایی شناسه نیست.
-- برای هر فایل، SHA-256 محتوای دقیق UTF-8 در `schema_migrations.checksum` ثبت می‌شود.
+- برای هر فایل، SHA-256 محتوای UTF-8 پس از یکسان‌سازی پایان‌خط‌های CRLF/LF در `schema_migrations.checksum` ثبت می‌شود.
 - اگر migration قبلاً اجرا شده باشد و checksum فعلی با مقدار ثبت‌شده برابر نباشد، runner متوقف می‌شود. migration اعمال‌شده را ویرایش نکنید؛ migration جدید بسازید.
 
 ## ارتقا از runner قدیمی
