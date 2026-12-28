@@ -18,7 +18,7 @@ data class Message(
 /** خطای قابل نمایش به کاربر هنگام کار با چت (مثلاً قطع اتصال). */
 class ChatException(message: String) : Exception(message)
 
-/** لایهٔ داده چت. با Config.USE_FAKE_CHAT بین داده نمونه و API واقعی عوض می‌شود. */
+/** لایهٔ داده چت؛ انتخاب منبع در ChatRepositoryFactory و بر اساس نوع build و feature gate انجام می‌شود. */
 interface ChatRepository {
     suspend fun conversations(): List<Conversation>
     suspend fun messages(conversationId: String): List<Message>
