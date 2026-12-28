@@ -31,7 +31,7 @@ test("real ClamAV integration: clean image accepted and EICAR-bearing image reje
   }).png().toBuffer();
 
   const eicar = Buffer.from(
-    "X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*",
+    "X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*",
     "ascii",
   );
   const infectedPng = Buffer.concat([cleanPng, Buffer.from("\n"), eicar]);
