@@ -90,3 +90,41 @@ jobs:
           if [ -f /tmp/seaweedfs/seaweedfs.pid ]; then
             kill "$(cat /tmp/seaweedfs/seaweedfs.pid)" || true
           fi
+
+  arm64-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Download and verify official SeaweedFS ARM64 release
+        run: |
+          mkdir -p /tmp/weed-arm64
+          curl --fail --location --silent --show-error \
+            https://github.com/seaweedfs/seaweedfs/releases/download/4.59/linux_arm64.tar.gz \
+            --output /tmp/weed-arm64/seaweedfs.tar.gz
+          echo "671fec214cf7ffcd92be414524790d726f77676e874d12f7d0f58d504456bf08  /tmp/weed-arm64/seaweedfs.tar.gz" | sha256sum --check
+          tar -xzf /tmp/weed-arm64/seaweedfs.tar.gz -C /tmp/weed-arm64
+          test -x /tmp/weed-arm64/weed
+      - name: Start ARM64 SeaweedFS under QEMU and smoke-test S3
+        run: |
+          mkdir -p /tmp/weed-arm64-data
+          docker run --detach --name dorehami-seaweedfs-arm64 \
+            --platform linux/arm64 \
+            --publish 127.0.0.1:8334:8333 \
+            --volume /tmp/weed-arm64:/opt/weed:ro \
+            --volume /tmp/weed-arm64-data:/data \
+            alpine:3.20 /opt/weed/weed server -s3 -dir=/data -ip=0.0.0.0
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --max-time 2 http://127.0.0.1:8334/ >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs dorehami-seaweedfs-arm64
+          exit 1
+      - name: Stop ARM64 SeaweedFS
+        if: always()
+        run: docker rm --force dorehami-seaweedfs-arm64 || true
