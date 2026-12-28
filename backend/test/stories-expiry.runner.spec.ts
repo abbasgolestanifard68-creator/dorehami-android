@@ -12,7 +12,7 @@ test("drains full batches until the worker reports the queue is quiescent", asyn
     async runBatch(size) {
       requestedSizes.push(size);
       const next = batches.shift();
-      assert.ok(next);
+      if (!next) throw new Error("unexpected extra cleanup batch");
       return next;
     },
   }, 50, 20);
