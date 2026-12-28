@@ -85,7 +85,7 @@ export class StoriesMediaService {
         expiresInSeconds: UPLOAD_GRANT_TTL_SECONDS,
       });
       if (grant.method !== "PUT" || !(grant.url.startsWith("https://") || grant.url.startsWith("http://localhost")) ||
-          grant.expiresAt.getTime() <= Date.now() ||
+          !Number.isFinite(grant.expiresAt.getTime()) || grant.expiresAt.getTime() <= Date.now() ||
           grant.expiresAt.getTime() > Date.now() + UPLOAD_GRANT_TTL_SECONDS * 1000) {
         throw new ServiceUnavailableException({ code: "STORIES_STORAGE_INVALID_GRANT" });
       }
@@ -184,11 +184,9 @@ export class StoriesMediaService {
       });
       return { storyId: intent.story_id, status: "published", expiresInSeconds: 24 * 60 * 60 };
     } catch (error) {
-      if (error instanceof ServiceUnavailableException) {
-        await this.database.transaction((client) =>
-          client.query("UPDATE stories SET status = 'pending_scan' WHERE id = $1 AND status = 'scanning'", [intent.story_id]),
-        );
-      }
+      await this.database.transaction((client) =>
+        client.query("UPDATE stories SET status = 'pending_scan' WHERE id = $1 AND status = 'scanning'", [intent.story_id]),
+      );
       throw error;
     }
   }
@@ -240,7 +238,7 @@ export class StoriesMediaService {
       expiresInSeconds: READ_GRANT_TTL_SECONDS,
     });
     if (!(grant.url.startsWith("https://") || grant.url.startsWith("http://localhost")) ||
-        grant.expiresAt.getTime() <= Date.now() ||
+        !Number.isFinite(grant.expiresAt.getTime()) || grant.expiresAt.getTime() <= Date.now() ||
         grant.expiresAt.getTime() > Date.now() + READ_GRANT_TTL_SECONDS * 1000) {
       throw new ServiceUnavailableException({ code: "STORIES_STORAGE_INVALID_READ_GRANT" });
     }
