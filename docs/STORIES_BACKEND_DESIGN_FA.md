@@ -12,11 +12,11 @@
 
 ## Existing dependencies and blockers
 
-1. The repository has authenticated NestJS APIs, PostgreSQL migrations, and a private S3-compatible object-storage signer used by report evidence.
-2. That signer requires private storage configuration and exact object version IDs. No production bucket, credentials, or ClamAV service are provisioned.
-3. The current backend tree does not yet contain a production friendship/contacts graph. The Stories feed must not ship until a server-authoritative mutual-relationship query exists.
-4. Existing malware scanning/signature validation is scoped to report evidence (JPEG, PNG, WebP, PDF). It must not be assumed to safely scan video.
-5. The current mobile Stories surface is a navigation placeholder; no story service is active.
+1. The repository has authenticated NestJS APIs, PostgreSQL migrations, and an implemented `FriendsModule`/`FriendsService` backed by `friendship_requests` and `user_blocks`. The module is registered in `AppModule`.
+2. `FriendsService.listFriends` already filters accepted relationships, inactive accounts, and blocks in either direction. Stories must reuse the same tables and re-check relationship/block state on every feed/media read; do not create a second friendship graph.
+3. No Stories module/controller/service or Stories storage adapter is currently implemented. No S3-compatible signer, private bucket, object-versioning configuration, or ClamAV scanner was found in the backend source. The support-attachment schema explicitly says upload remains disabled until secure storage and malware scanning are configured.
+4. Therefore no existing malware scanning/signature validation can be reused as a Stories security boundary. Initial release remains image-only (JPEG, PNG, WebP) and must fail closed until a dedicated quarantine/scanner integration is configured and tested.
+5. The current Android Stories surface is a navigation placeholder; no live story service is active.
 
 ## Proposed data model (additive migration)
 
