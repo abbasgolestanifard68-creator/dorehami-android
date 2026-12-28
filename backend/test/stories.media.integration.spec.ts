@@ -31,6 +31,7 @@ class FakeStoryStorage implements StoryStoragePort {
     return { versionId: "test-version-1", contentLength: this.bytes.byteLength, contentType: this.mediaType, checksumSha256: createHash("sha256").update(this.bytes).digest("hex") };
   }
   async readExactVersion(): Promise<Uint8Array> { return this.bytes; }
+  async markVersionPublished(): Promise<void> { return; }
   async createReadGrant(): Promise<StoryReadGrant> {
     return { url: "https://storage.invalid/read-once", expiresAt: new Date(Date.now() + 30_000) };
   }
