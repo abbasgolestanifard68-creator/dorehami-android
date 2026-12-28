@@ -99,7 +99,7 @@ export class StoriesService {
          JOIN users viewer ON viewer.id = $1
            AND viewer.status = 'active' AND viewer.age_verified_at IS NOT NULL
          CROSS JOIN feed_snapshot fs
-         LEFT JOIN story_views sv ON sv.story_id = s.id AND sv.viewer_user_id = viewer.id
+         LEFT JOIN story_views sv ON sv.story_id = s.id AND sv.viewer_user_id = viewer.id AND sv.viewed_at <= fs.snapshot_at
          WHERE s.status = 'published'
            AND s.expires_at > now()
            AND s.published_at <= fs.snapshot_at
