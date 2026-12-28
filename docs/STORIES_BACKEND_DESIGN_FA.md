@@ -14,7 +14,7 @@
 
 1. The repository has authenticated NestJS APIs, PostgreSQL migrations, and a private S3-compatible object-storage signer used by report evidence.
 2. That signer requires private storage configuration and exact object version IDs. No production bucket, credentials, or ClamAV service are provisioned.
-3. The current backend tree does not yet contain a production friendship/contacts graph. The Stories feed must not ship until a server-authoritative mutual-relationship query exists.
+3. The backend now has a server-authoritative FriendsModule and additive friendship/block schema (`017_friendships_privacy.sql`). The feed must use accepted edges and re-check either-direction blocks on every read; pending requests and one-way relationships never qualify.
 4. Existing malware scanning/signature validation is scoped to report evidence (JPEG, PNG, WebP, PDF). It must not be assumed to safely scan video.
 5. The current mobile Stories surface is a navigation placeholder; no story service is active.
 
@@ -108,3 +108,12 @@ All routes require AccessTokenGuard and DTO validation.
 - Expired stories cannot be read even when cleanup worker is stopped.
 - Upload replay, object substitution, wrong MIME/size, scanner outage and storage outage all fail closed.
 - No Production deployment or live database migration without explicit owner approval.
+
+
+## Implementation checkpoint — 2026-12-28
+
+A draft implementation slice is under review in PR #162. It adds migration `028_stories_core.sql`, an authenticated `GET /v1/stories/feed`, safe metadata grouping, HMAC-signed opaque cursor pagination, and SQL predicates for active/age-eligible participants, accepted mutual friendship, expiry, and either-direction blocks. The schema is image-only and records upload-intent, unique-view, and exact-version cleanup state.
+
+This is not a launch-ready Stories implementation. No upload-intent HTTP flow, S3-compatible provider adapter, private bucket/versioning verification, quarantine scanner, media authorization URL issuance, owner-only viewer endpoint, deletion worker, or staging end-to-end tests are included in this slice. The feed route returns metadata only and cannot publish stories. Android remains unconnected and must remain a placeholder until the remaining server/storage/security gates pass.
+
+Correction to the earlier dependency note: the current main branch contains a FriendsModule and friendship/block migrations; the remaining work is to reuse those live relationship records correctly in every Stories access path, not to invent a separate friend graph. Repository inspection did not locate a production-ready Stories storage/signing implementation; no bucket or scanner is provisioned.
