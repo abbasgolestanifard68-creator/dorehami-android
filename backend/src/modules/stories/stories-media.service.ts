@@ -135,6 +135,12 @@ export class StoriesMediaService {
         await this.rejectUpload(intent.story_id, intentId, intent.object_key, object.versionId);
         throw new BadRequestException({ code: "STORY_UPLOAD_OBJECT_MISMATCH" });
       }
+      await this.database.transaction((client) =>
+        client.query(
+          "UPDATE stories SET object_version_id = $2 WHERE id = $1 AND owner_user_id = $3 AND status = 'scanning'",
+          [intent.story_id, object.versionId, ownerId],
+        ),
+      );
       const bytes = await this.storage.readExactVersion({ objectKey: intent.object_key, versionId: object.versionId });
       if (bytes.byteLength !== Number(intent.expected_size_bytes) || bytes.byteLength > MAX_BYTES) {
         await this.rejectUpload(intent.story_id, intentId, intent.object_key, object.versionId);
@@ -170,8 +176,9 @@ export class StoriesMediaService {
         versionId: object.versionId,
       });
 
-      await this.database.transaction(async (client) => {
-        const locked = await client.query(
+      try {
+        await this.database.transaction(async (client) => {
+          const locked = await client.query(
           `SELECT i.id FROM story_upload_intents i
            JOIN stories s ON s.id = i.story_id
            WHERE i.id = $1 AND i.story_id = $2 AND i.owner_user_id = $3
@@ -186,8 +193,20 @@ export class StoriesMediaService {
            WHERE id = $1 AND owner_user_id = $4 AND status = 'scanning'`,
           [intent.story_id, object.versionId, digest, ownerId],
         );
-        await client.query("UPDATE story_upload_intents SET consumed_at = now() WHERE id = $1", [intentId]);
-      });
+          await client.query("UPDATE story_upload_intents SET consumed_at = now() WHERE id = $1", [intentId]);
+        });
+      } catch (publishError) {
+        try {
+          await this.storage.markVersionQuarantine({
+            objectKey: intent.object_key,
+            versionId: object.versionId,
+          });
+        } catch {
+          await this.rejectUpload(intent.story_id, intentId, intent.object_key, object.versionId);
+          throw new ServiceUnavailableException({ code: "STORIES_STORAGE_TAG_ROLLBACK_FAILED" });
+        }
+        throw publishError;
+      }
       return { storyId: intent.story_id, status: "published", expiresInSeconds: 24 * 60 * 60 };
     } catch (error) {
       await this.database.transaction((client) =>
