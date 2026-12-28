@@ -74,7 +74,7 @@ export class S3StoryStorage implements StoryStoragePort {
       IfNoneMatch: input.ifNoneMatch,
       Tagging: "state=quarantine",
     });
-    const url = await getSignedUrl(this.client, command, { expiresIn: ttl });
+    const url = await getSignedUrl(this.client, command, { expiresIn: ttl, unhoistableHeaders: new Set(["x-amz-tagging"]) });
     return {
       url,
       method: "PUT",
