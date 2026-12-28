@@ -159,3 +159,12 @@ SeaweedFS 4.59 اکنون **S3 API contract candidate پاس‌شده در CI** 
 ### وضعیت provider پس از این تست‌ها
 
 SeaweedFS 4.59 از نظر S3 API، private identity isolation، presigned media flow، exact-version operations، ARM64 emulated startup و lifecycle expiry/tag-filter engine در CI آزمایش شده است و اکنون گزینه اصلی staging است. هنوز staging/production approved نیست تا scheduler خودکار، native ARM64، secret management، network isolation، restart/recovery و monitoring در محیط پایدار بررسی شوند.
+
+## تأیید نهایی پس از مستندات — ۲۸ دسامبر ۲۰۲۶
+
+آخرین head: `21fc21f548443d5fc6b40f60212859274ce524e9`. تمام پنج workflow روی همین commit با موفقیت تمام شدند:
+- Backend CI #1286 — success.
+- Android CI #1983 — success؛ artifact ID `18043306615`؛ SHA-256 artifact ZIP: `d3a27745e1b468c0c35625b910b6a2fb285c47e8d5204ebc2de15fc4c6548eb2`.
+- SeaweedFS S3 Contract #23 — success.
+- Real ClamAV Integration #20 — success.
+- SeaweedFS Lifecycle Runtime #8 — success.
