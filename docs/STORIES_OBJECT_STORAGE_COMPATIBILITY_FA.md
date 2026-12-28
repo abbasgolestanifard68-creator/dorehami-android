@@ -119,3 +119,43 @@ Backend از AWS SDK v3 استفاده می‌کند و برای انتشار ا
 
 SeaweedFS 4.59 اکنون **S3 API contract candidate پاس‌شده در CI** است، اما هنوز provider تأییدشده staging/production نیست. برای تأیید نهایی این موارد باقی است: private bucket/auth policy، اجرای واقعی lifecycle worker، ARM64 smoke test، failure/recovery behavior و تست شبکه خصوصی. هیچ credential، bucket یا سرویس ابری واقعی provision نشده است.
 
+
+## گسترش contract و lifecycle runtime — ۲۸ دسامبر ۲۰۲۶
+
+### Private bucket و presigned URL واقعی
+
+- Workflow SeaweedFS S3 Contract #21 موفق روی commit `b8427130af9c79161460ae3756aeb035781247de`.
+- S3 gateway با فایل static identity آزمایشی بالا می‌آید که هیچ identity به نام `anonymous` ندارد.
+- اثبات شد: anonymous GET رد می‌شود، کلید ناشناخته رد می‌شود، حساب app اجازه bucket-admin ندارد، و حساب app می‌تواند PUT/GET را انجام دهد.
+- presigned PUT واقعی با `If-None-Match: *` و tagging و presigned GET برای VersionId دقیق موفق است؛ replay همان grant با 412 رد می‌شود.
+- آزمون رقابت دو PUT هم‌زمان: دقیقاً یک درخواست برنده می‌شود و فقط یک نسخه ذخیره می‌ماند.
+- اصلاح SDK: در S3Client مقدارهای `requestChecksumCalculation` و `responseChecksumValidation` روی `WHEN_REQUIRED` تنظیم شدند تا presigner برای PUT بدون body در زمان امضا، Content-MD5 ناخواسته تولید نکند. این مشکل با تست واقعی کشف و برطرف شد.
+
+### ARM64
+
+- در همان workflow، binary رسمی Linux ARM64 نسخه 4.59 با SHA-256 ثابت verify شد.
+- با QEMU و یک container از معماری ARM64، `weed server -s3` اجرا شد و endpoint S3 پاسخ داد.
+- این یک emulated smoke test است؛ تست روی سخت‌افزار/VM بومی ARM64 همچنان قبل از staging نهایی لازم است.
+
+### Lifecycle runtime واقعی
+
+- Workflow: `.github/workflows/stories-seaweedfs-lifecycle.yml`
+- Run #6 موفق؛ روی SeaweedFS 4.59 رسمی و cluster موقت `weed mini` که Master/Volume/Filer/S3/Admin/Worker را بالا می‌آورد.
+- سه تست upstream رسمی اجرا و موفق شدند:
+  - `TestLifecycleVersionedBucketCreatesDeleteMarker`
+  - `TestLifecycleNoncurrentVersionExpiration`
+  - `TestLifecycleTagFilter`
+- اجرای تست‌ها 32.7 ثانیه طول کشید. بنابراین منطق واقعی expiration، noncurrent version و tag filter آزمایش شده است.
+- این تست‌ها shard را دستی از طریق `s3.lifecycle.run-shard` اجرا می‌کنند؛ زمان‌بندی خودکار روزانه و dispatch scheduler در یک staging پایدار هنوز release gate جداگانه است.
+
+### آخرین CI روی commit b8427130
+
+- Backend CI #1284: success.
+- Android CI #1981: success؛ debug APK artifact ID `18044051406`، SHA-256 فایل artifact ZIP: `ab4f3a1b4ed39529b2c5c20ad1d7a6c415fe2b627fc17a96235b12f781b15764`.
+- SeaweedFS S3 Contract #21: success، شامل private auth، presigned PUT/GET و ARM64 QEMU smoke.
+- Real ClamAV Integration #18: success.
+- SeaweedFS Lifecycle Runtime #6: success.
+
+### وضعیت provider پس از این تست‌ها
+
+SeaweedFS 4.59 از نظر S3 API، private identity isolation، presigned media flow، exact-version operations، ARM64 emulated startup و lifecycle expiry/tag-filter engine در CI آزمایش شده است و اکنون گزینه اصلی staging است. هنوز staging/production approved نیست تا scheduler خودکار، native ARM64، secret management، network isolation، restart/recovery و monitoring در محیط پایدار بررسی شوند.
