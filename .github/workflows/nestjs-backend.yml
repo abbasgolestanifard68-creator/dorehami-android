@@ -106,3 +106,11 @@ jobs:
           target: migrate
           push: false
           tags: dorehami-migrate:ci
+
+      - name: Build Sakoo PaaS production image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./backend/Dockerfile.sakoo
+          push: false
+          tags: dorehami-api-sakoo:ci
