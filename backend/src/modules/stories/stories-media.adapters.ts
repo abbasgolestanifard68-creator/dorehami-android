@@ -6,6 +6,7 @@ import {
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
+  PutObjectTaggingCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -71,6 +72,7 @@ export class S3StoryStorage implements StoryStoragePort {
       ContentType: input.contentType,
       ContentLength: input.contentLength,
       IfNoneMatch: input.ifNoneMatch,
+      Tagging: "state=quarantine",
     });
     const url = await getSignedUrl(this.client, command, { expiresIn: ttl });
     return {
@@ -79,6 +81,7 @@ export class S3StoryStorage implements StoryStoragePort {
       headers: {
         "Content-Type": input.contentType,
         "If-None-Match": input.ifNoneMatch,
+        "x-amz-tagging": "state=quarantine",
       },
       expiresAt: new Date(Date.now() + ttl * 1000),
     };
@@ -119,6 +122,18 @@ export class S3StoryStorage implements StoryStoragePort {
     }));
     if (!result.Body) throw new ServiceUnavailableException({ code: "STORIES_STORAGE_OBJECT_BODY_MISSING" });
     return result.Body.transformToByteArray();
+  }
+
+  async markVersionPublished(input: { objectKey: string; versionId: string }): Promise<void> {
+    if (!input.versionId || input.versionId === "null") {
+      throw new ServiceUnavailableException({ code: "STORIES_STORAGE_VERSION_REQUIRED" });
+    }
+    await this.client.send(new PutObjectTaggingCommand({
+      Bucket: this.bucket,
+      Key: input.objectKey,
+      VersionId: input.versionId,
+      Tagging: { TagSet: [{ Key: "state", Value: "published" }] },
+    }));
   }
 
   async createReadGrant(input: {
