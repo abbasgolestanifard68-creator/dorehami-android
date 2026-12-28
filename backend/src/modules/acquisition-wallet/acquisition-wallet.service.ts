@@ -203,9 +203,11 @@ export class AcquisitionWalletService {
     const reservedIrr = Number(row.reserved_irr);
     const pendingLedgerIrr = Number(row.pending_ledger_irr);
     const paidIrr = Number(row.paid_irr);
+    const netPositionIrr = availableLedgerIrr - reservedIrr - paidIrr;
     return {
       currency: "IRR",
-      availableIrr: Math.max(0, availableLedgerIrr - reservedIrr - paidIrr),
+      availableIrr: Math.max(0, netPositionIrr),
+      recoveryDueIrr: Math.max(0, -netPositionIrr),
       pendingIrr: pendingLedgerIrr,
       reservedIrr,
       paidIrr,
