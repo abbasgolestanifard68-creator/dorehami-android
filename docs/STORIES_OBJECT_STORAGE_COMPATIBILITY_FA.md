@@ -57,3 +57,31 @@ Backend از AWS SDK v3 استفاده می‌کند و برای انتشار ا
 - OCI versioning: https://docs.oracle.com/en-us/iaas/Content/Object/Tasks/usingversioning.htm
 
 هیچ credential، bucket، سرویس ابری یا production data در این ارزیابی استفاده نشده است.
+
+## نتیجه بررسی منابع رسمی SeaweedFS — ۲۸ دسامبر ۲۰۲۶
+
+- آخرین release رسمی مشاهده‌شده هنگام بررسی: **4.59**، منتشرشده در ۲۱ دسامبر ۲۰۲۶.
+- release رسمی فایل‌های Linux AMD64 و Linux ARM64 دارد؛ SHA-256 فایل‌های منتشرشده:
+  - linux_amd64.tar.gz: `6d4d63ecde9772b34aea4a23d159179dab050ad5d0163d2718d619c88728d8ab`
+  - linux_arm64.tar.gz: `671fec214cf7ffcd92be414524790d726f77676e874d12f7d0f58d504456bf08`
+- در source test suite نسخه 4.59، آزمون conditional write با versioning برای issue #8073 وجود دارد.
+- در source test suite نسخه 4.59، آزمون‌های Put/Get/Delete tagging روی VersionId مشخص وجود دارد.
+- مستند رسمی API، Versioning، Head/Get/Delete نسخه مشخص و object tagging را فهرست می‌کند.
+- مستند رسمی Lifecycle از Filter.Tag و NoncurrentVersionExpiration پشتیبانی اعلام می‌کند؛ با این حال این اعلام مستنداتی جای اجرای integration test واقعی را نمی‌گیرد.
+- نسخه 4.59 فقط **candidate آزمایشگاهی** است؛ نه provider تأییدشده برای staging/production.
+
+### آزمون قراردادی اضافه‌شده به مخزن
+
+- فایل: `backend/test/stories.seaweedfs.contract.spec.ts`
+- Workflow: `.github/workflows/stories-seaweedfs-contract.yml`
+- Workflow فایل رسمی 4.59 را دانلود و SHA-256 آن را verify می‌کند؛ هیچ credential واقعی یا سرویس ابری لازم نیست.
+- تست‌ها: versioning status، PUT با If-None-Match، رد replay، HEAD/GET نسخه دقیق، tagging همان VersionId، حذف نسخه قدیمی بدون حذف نسخه جاری، و round-trip تنظیم lifecycle quarantine.
+- Lifecycle در این تست فقط از نظر پذیرش/بازخوانی configuration بررسی می‌شود؛ اجرای واقعی worker و زمان‌بندی expiry هنوز release gate جداگانه است.
+- نتیجه نهایی تنها پس از اجرای سبز GitHub Actions ثبت می‌شود.
+
+منابع:
+- Release 4.59: https://github.com/seaweedfs/seaweedfs/releases/tag/4.59
+- Version-specific tagging tests: https://github.com/seaweedfs/seaweedfs/blob/4.59/test/s3/tagging/s3_tagging_versioning_test.go
+- Conditional write tests: https://github.com/seaweedfs/seaweedfs/blob/4.59/test/s3/versioning/s3_conditional_writes_test.go
+- Lifecycle feature matrix: https://github.com/seaweedfs/seaweedfs/wiki/S3-Lifecycle
+
