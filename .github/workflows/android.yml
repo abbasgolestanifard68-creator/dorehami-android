@@ -50,6 +50,9 @@ jobs:
       - name: Assemble debug APK
         run: gradle :app:assembleDebug --no-daemon
 
+      - name: Verify isolated staging variant (non-routable CI hostname)
+        run: gradle :app:testStagingUnitTest :app:assembleStaging --no-daemon -PDORAHAMI_STAGING_API_BASE=https://staging-ci.invalid
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
