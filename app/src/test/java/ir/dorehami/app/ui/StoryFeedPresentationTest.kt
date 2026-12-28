@@ -10,6 +10,7 @@ class StoryFeedPresentationTest {
         ownerDisplayName = name,
         publishedAtEpochMillis = 10L,
         expiresAtEpochMillis = 86_400_010L,
+        mediaType = "image/jpeg",
         viewedByMe = false,
     )
 
