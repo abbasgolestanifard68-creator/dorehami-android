@@ -148,7 +148,7 @@ export class SubscriptionService {
     if (!Number.isSafeInteger(eligibleAccountCount) || eligibleAccountCount <= MAP_QUALIFIED_USER_THRESHOLD) {
       throw new BadRequestException({
         code: "MAP_THRESHOLD_NOT_REACHED",
-        message: "The eligible-account count has not reached the configured threshold.",
+        message: "The eligible-account count has not exceeded the free-account limit.",
       });
     }
     if (!eligibilityPolicyVersion.trim() || eligibilityPolicyVersion.length > 64) {
