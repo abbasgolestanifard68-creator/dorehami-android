@@ -81,3 +81,17 @@
 ## وضعیت تصمیم
 
 **پیشنهاد فعلی: ابتدا staging رایگان/اعتباری روی Gerdoo یا Sakoo و ارزیابی واقعی پنل؛ هم‌زمان از پویان آی‌تی demo پنل Compose و restore بگیریم.** انتخاب نهایی بین PaaS و Compose-managed بعد از این تست‌هاست. این رویکرد احتمال نیاز به SSH/ترمینال را به حداقل می‌رساند و شاید اصلاً خرید VPS خام را حذف کند.
+
+
+## بررسی سازگاری واقعی کد فعلی با PaaS
+
+بررسی read-only شاخه استقرار نشان داد:
+
+- API در NestJS مقدار PORT را می‌خواند و روی 0.0.0.0 گوش می‌دهد؛ DATABASE_URL و REDIS_URL نیز از environment خوانده می‌شوند. در production، RATE_LIMIT_STORAGE باید redis باشد و RATE_LIMIT_KEY_SECRET حداقل ۳۲ کاراکتر داشته باشد.
+- Dockerfile فعلی چندمرحله‌ای است، اما آخرین stage آن migrate است. بنابراین PaaSهایی که بدون تعیین target آخرین stage را build می‌کنند، ممکن است به‌جای API، image مهاجرت را اجرا کنند. قبل از استفاده باید target runtime صریحاً قابل تنظیم باشد یا Dockerfile مخصوص PaaS ساخته شود.
+- runtime image فعلی tsx و فایل‌های migration را همراه ندارد؛ پس اجرای npm run migrate از داخل API container فعلی ممکن نیست. migration باید از image جداگانه/Release Job مناسب پلتفرم اجرا شود. این نکته در تصمیم بین Compose و PaaS تعیین‌کننده است.
+- healthcheck در Dockerfile فعلی به پورت 3000 اشاره می‌کند. تا وقتی PORT=3000 در پنل ثابت نگه داشته شود درست است؛ اگر provider پورت دیگری تزریق کند باید healthcheck/پیکربندی با آن تطبیق داده شود.
+- health endpoints موجودند: /v1/health/live و /v1/health/ready. readiness به اتصال دیتابیس وابسته است.
+- سرویس فعلی هنوز media/S3 integration عملیاتی ندارد؛ S3 در این مرحله فقط نیاز معماری است، نه قابلیت پیاده‌شده.
+
+**نتیجه:** هیچ ادعایی مبنی بر deploy آماده روی Gerdoo/Sakoo نمی‌کنیم. ابتدا باید یک PaaS-specific image/release workflow یا راه‌حل Compose-managed ساخته و در staging واقعی آزمایش شود. این تغییر کد/پیکربندی در PR جداگانه و پس از بررسی کامل انجام می‌شود.
