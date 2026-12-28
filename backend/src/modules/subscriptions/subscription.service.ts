@@ -12,6 +12,7 @@ import type { VerifiedPaymentCallback } from "../payments/payment-provider.types
 import type { UpsertSubscriptionPlanDto, UpdateSubscriptionPlanDto } from "./dto/upsert-subscription-plan.dto";
 
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_-]{43,128}$/;
+const MAP_QUALIFIED_USER_THRESHOLD = 200_000;
 
 type AvailabilityRow = {
   threshold_reached_at: Date | null;
@@ -140,10 +141,10 @@ export class SubscriptionService {
     eligibleAccountCount: number,
     eligibilityPolicyVersion: string,
   ): Promise<{ recorded: boolean; thresholdReachedAt: string | null }> {
-    if (!Number.isSafeInteger(eligibleAccountCount) || eligibleAccountCount < 200_000) {
+    if (!Number.isSafeInteger(eligibleAccountCount) || eligibleAccountCount <= MAP_QUALIFIED_USER_THRESHOLD) {
       throw new BadRequestException({
         code: "MAP_THRESHOLD_NOT_REACHED",
-        message: "The eligible-account count has not reached the configured threshold.",
+        message: "The eligible-account count has not exceeded the configured threshold.",
       });
     }
     if (!eligibilityPolicyVersion.trim() || eligibilityPolicyVersion.length > 64) {
