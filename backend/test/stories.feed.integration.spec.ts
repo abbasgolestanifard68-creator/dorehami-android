@@ -13,7 +13,7 @@ test("Stories feed returns only current, active, unblocked mutual friends", {
 }, async () => {
   if (!databaseUrl) return;
   const pool = new Pool({ connectionString: databaseUrl, max: 4 });
-  const suffix = randomUUID().replace(/-/g, "").slice(0, 18);
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 10);
   const usernames = ["viewer", "friend", "blocked", "stranger", "expired", "suspended"].map((name, i) => `st_${name}_${i}_${suffix}`);
   let userIds: string[] = [];
   let storyIds: string[] = [];
