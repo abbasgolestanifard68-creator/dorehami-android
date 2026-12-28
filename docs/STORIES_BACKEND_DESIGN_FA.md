@@ -117,3 +117,10 @@ A draft implementation slice is under review in PR #162. It adds migration `028_
 This is not a launch-ready Stories implementation. No upload-intent HTTP flow, S3-compatible provider adapter, private bucket/versioning verification, quarantine scanner, media authorization URL issuance, owner-only viewer endpoint, deletion worker, or staging end-to-end tests are included in this slice. The feed route returns metadata only and cannot publish stories. Android remains unconnected and must remain a placeholder until the remaining server/storage/security gates pass.
 
 Correction to the earlier dependency note: the current main branch contains a FriendsModule and friendship/block migrations; the remaining work is to reuse those live relationship records correctly in every Stories access path, not to invent a separate friend graph. Repository inspection did not locate a production-ready Stories storage/signing implementation; no bucket or scanner is provisioned.
+
+
+### Feed behavior implemented in draft PR #162
+
+The current draft API accepts `GET /v1/stories/feed?limit=20&cursor=<opaque>`. The limit is validated from 1 to 100 owner groups. Pagination is owner-group based and never splits one owner's active stories between pages. The signed cursor binds the feed snapshot, unread state, latest publication timestamp, and owner UUID. Groups are ordered unread-first, then newest latest-story timestamp, then owner UUID; stories inside a group are ordered by publication time ascending and story UUID. New stories published after the first page snapshot do not shift later pages.
+
+The feed SQL re-checks active and age-eligible viewer/owner accounts, accepted friendship, either-direction blocks, publication status, and server-time expiry on every request. The response contains no object key, version identifier, signed media URL, or viewer identity. The database migration and this feed slice remain in an unmerged draft PR pending CI and review.
