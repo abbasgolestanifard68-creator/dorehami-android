@@ -40,6 +40,10 @@ export class SubscriptionService {
            (
              threshold_event.threshold_reached_at IS NOT NULL
              AND now() >= threshold_event.threshold_reached_at + make_interval(days => policy.grace_period_days::int)
+             AND EXISTS (
+               SELECT 1 FROM subscription_plans plan
+               WHERE plan.is_active = true AND plan.price_irr IS NOT NULL
+             )
            ) AS purchase_available,
            EXISTS (
              SELECT 1
