@@ -31,5 +31,5 @@ export function recordMapThresholdCrossing(
   }
   if (!Number.isSafeInteger(qualifiedCount) || qualifiedCount < 0
       || !Number.isSafeInteger(nowMs) || nowMs < 0) throw new RangeError("Invalid count or timestamp");
-  return qualifiedCount > MAP_QUALIFIED_USER_THRESHOLD ? nowMs : null;
+  return qualifiedCount >= MAP_QUALIFIED_USER_THRESHOLD ? nowMs : null;
 }
