@@ -42,7 +42,7 @@ The scanner must decode images safely, validate magic bytes, enforce pixel/dimen
 - Atomically transition expired stories and insert one cleanup row containing story_id + object_key + exact object_version_id.
 - Delete the exact version; mark queue completion only after provider confirms deletion.
 - On failure, increment retry_count and schedule bounded exponential backoff with jitter; persist a non-sensitive error code and emit an alert.
-- Expired unconsumed upload intents and quarantine orphans are covered by the required `state=quarantine` lifecycle rule; the application also pins a version ID as soon as completion inspects it. Do not delete by key without a version ID.
+- Expired unconsumed intents are consumed by the worker; pending-scan intents with a pinned version are queued for exact-version deletion. Uploads never completed by the client have no pinned version and are removed by the required `state=quarantine` lifecycle rule. The application pins a version ID as soon as completion inspects it. Do not delete by key without a version ID.
 - Worker is invoked by a managed scheduler/cron in deployment; no scheduler or production job is configured yet.
 
 ## Required automated tests
