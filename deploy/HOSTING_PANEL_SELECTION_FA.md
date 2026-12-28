@@ -95,3 +95,37 @@
 - سرویس فعلی هنوز media/S3 integration عملیاتی ندارد؛ S3 در این مرحله فقط نیاز معماری است، نه قابلیت پیاده‌شده.
 
 **نتیجه:** هیچ ادعایی مبنی بر deploy آماده روی Gerdoo/Sakoo نمی‌کنیم. ابتدا باید یک PaaS-specific image/release workflow یا راه‌حل Compose-managed ساخته و در staging واقعی آزمایش شود. این تغییر کد/پیکربندی در PR جداگانه و پس از بررسی کامل انجام می‌شود.
+
+
+## بازبینی تکمیلی: سکو کلود نامزد اول فنی شد
+
+بررسی مستندات رسمی سکو کلود در ۲۸ دسامبر ۲۰۲۶ یک قابلیت تعیین‌کننده را روشن کرد: **Release Phase**.
+
+- Release Phase پس از ساخت image و پیش از جایگزینی نسخه فعال اجرا می‌شود؛ اگر فرمان ناموفق باشد، image جدید deploy نمی‌شود و نسخه قبلی آنلاین می‌ماند.
+- فرمان Release با همان image نهایی، envها و secretهای اپ اجرا می‌شود؛ بنابراین ابزار migration باید داخل image نهایی وجود داشته باشد.
+- timeout پیش‌فرض ۶۰۰ ثانیه و قابل تنظیم تا ۳۶۰۰ ثانیه است.
+- برای monorepo، Root Directory از کنسول روی `backend` قرار می‌گیرد و build context ریشه مخزن باقی می‌ماند؛ Dockerfile سفارشی می‌تواند فایل‌های `backend/` را COPY کند.
+- فایل `backend/sakoocloud.yaml` می‌تواند port، healthcheck و release command را تعریف کند.
+- PostgreSQL مدیریت‌شده از PostGIS پشتیبانی می‌کند و لینک کردن DB به app، `DATABASE_URL` را تزریق می‌کند.
+- TLS برای PostgreSQL باید با نام امن داخلی مطابق گواهی استفاده شود: `db-<id>-private.sakoodb.ir`. hostname تزریق‌شده پیش‌فرض، برای verify-full مناسب نیست؛ کد دورهمی برای `DATABASE_TLS_HOST` پشتیبانی افزوده است.
+- PostgreSQL backup تا هر ساعت، روی فضای ابری جداگانه، با ۳۰ روز نگهداری مستند شده است. Redis backup مدیریت‌شده ندارد؛ Redis فقط برای داده‌های بازتولیدپذیر مانند cache/session/rate-limit استفاده شود.
+
+منابع رسمی:
+- Release Phase: https://docs.sakoocloud.ir/paas/release-phase
+- Monorepo: https://docs.sakoocloud.ir/paas/monorepo
+- App configuration: https://docs.sakoocloud.ir/paas/sakoocloud-yaml
+- PostgreSQL/PostGIS: https://docs.sakoocloud.ir/dbaas/postgresql
+- TLS: https://docs.sakoocloud.ir/dbaas/dbaas-tls
+- Backups: https://docs.sakoocloud.ir/dbaas/backups
+- Pricing: https://sakoocloud.ir/pricing/
+
+### اصلاحات هزینه‌ای مهم
+
+قیمت سکو کلود مصرف‌محور است؛ هزینه نهایی فقط قیمت یک اپ نیست. باید منابع API، دیتابیس، Redis، S3، ترافیک خروجی، backup و بسته امکانات با هم محاسبه شوند. صفحه قیمت فعلی نمونه‌های ۱ vCPU/۲GB برای app را حدود ۱٬۲۵۰٬۰۰۰ تومان ماهانه و ۲ vCPU/۴GB را ۲٬۵۰۰٬۰۰۰ تومان، بدون مالیات و با فرض روشن‌بودن تمام ماه نشان می‌دهد. این ارقام فقط نرخ منابع app هستند و هزینه کل دورهمی را نشان نمی‌دهند. قیمت دیتابیس، Redis، S3 و امکانات جداست. هیچ بودجه production از این نمونه‌ها نتیجه‌گیری نشود.
+
+### وضعیت تصمیم
+
+- سکو کلود اکنون **نامزد اول فنی برای staging بدون ترمینال** است؛ نه هنوز خرید قطعی و نه تأیید production.
+- گردو کلاد و پویان آی‌تی باقی می‌مانند به‌عنوان گزینه مقایسه‌ای.
+- پیش از هر هزینه: CI کامل PR #158، حساب آزمایشی/اعتبار بدون تعهد، اثبات deploy از GitHub، Release migration، TLS verify-full، PostGIS، Redis، S3 private، logs/metrics، backup و restore واقعی.
+- همه عملیات باید از UI انجام شود؛ CLI و SSH برای مالک ممنوع در runbook.
