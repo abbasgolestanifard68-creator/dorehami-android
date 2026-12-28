@@ -28,7 +28,7 @@ test("all applied migrations have the SHA-256 of their checked-in SQL file", {
   try {
     const directory = join(process.cwd(), "database", "migrations");
     const files = (await readdir(directory))
-      .filter((name) => /^\\d+_[a-z0-9_-]+\\.sql$/.test(name))
+      .filter((name) => /^\d+_[a-z0-9_-]+\.sql$/.test(name))
       .sort();
     const result = await pool.query<{ name: string; checksum: string | null }>(
       "SELECT name, checksum FROM schema_migrations ORDER BY name",
@@ -38,7 +38,7 @@ test("all applied migrations have the SHA-256 of their checked-in SQL file", {
     for (const name of files) {
       const sql = await readFile(join(directory, name), "utf8");
       const expected = createHash("sha256").update(sql, "utf8").digest("hex");
-      assert.equal(byName.get(name), expected, `checksum mismatch for ${name}`);
+      assert.equal(byName.get(name), expected, "checksum mismatch for " + name);
     }
   } finally {
     await pool.end();
@@ -54,7 +54,6 @@ test("a second migration process waits for the PostgreSQL advisory lock", {
   const client = await pool.connect();
   let lockAcquired = false;
   let child: ReturnType<typeof spawn> | undefined;
-  let childExit: Promise<{ code: number | null; signal: NodeJS.Signals | null }> | undefined;
 
   try {
     await client.query("SELECT pg_advisory_lock($1::bigint)", [MIGRATION_ADVISORY_LOCK_KEY]);
@@ -69,12 +68,22 @@ test("a second migration process waits for the PostgreSQL advisory lock", {
         stdio: "ignore",
       },
     );
-    childExit = waitForExit(child);
+    const childExit = waitForExit(child);
 
-    // Without runner serialization the child completes immediately because the
-    // CI database has already been migrated. With the lock it must remain blocked.
-    await delay(400);
-    assert.equal(child.exitCode, null, "the second migration runner must wait for the lock");
+    // Without runner serialization the child completes because CI has already
+    // applied all migrations. With the lock it remains blocked until release.
+    await delay(1500);
+    const remainedBlocked = child.exitCode === null;
+
+    await client.query(
+      "SELECT pg_advisory_unlock($1::bigint)",
+      [MIGRATION_ADVISORY_LOCK_KEY],
+    );
+    lockAcquired = false;
+
+    const outcome = await childExit;
+    assert.equal(remainedBlocked, true, "the second migration runner must wait for the lock");
+    assert.equal(outcome.code, 0, "the waiting runner should finish after the lock is released");
   } finally {
     if (lockAcquired) {
       await client.query(
@@ -82,15 +91,8 @@ test("a second migration process waits for the PostgreSQL advisory lock", {
         [MIGRATION_ADVISORY_LOCK_KEY],
       ).catch(() => undefined);
     }
-    client.release();
-  }
-
-  try {
-    assert.ok(childExit);
-    const outcome = await childExit;
-    assert.equal(outcome.code, 0, "the waiting migration runner should finish after the lock is released");
-  } finally {
     if (child && child.exitCode === null) child.kill();
+    client.release();
     await pool.end();
   }
 });
