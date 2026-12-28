@@ -1,5 +1,7 @@
 package ir.dorehami.app.chat
 
+import kotlinx.coroutines.CancellationException
+
 enum class ConversationKind { DIRECT, GROUP }
 
 data class Conversation(val id: String, val title: String, val lastMessage: String, val timeMillis: Long, val unread: Int = 0, val kind: ConversationKind = ConversationKind.DIRECT)
@@ -25,7 +27,6 @@ interface ChatRepository {
     suspend fun send(conversationId: String, text: String): Message
 }
 
-import kotlinx.coroutines.CancellationException
 
 sealed class ChatSendResult {
     data class Sent(val message: Message) : ChatSendResult()
