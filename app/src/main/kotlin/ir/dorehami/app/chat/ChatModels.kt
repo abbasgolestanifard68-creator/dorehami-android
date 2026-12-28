@@ -24,3 +24,32 @@ interface ChatRepository {
     suspend fun messages(conversationId: String): List<Message>
     suspend fun send(conversationId: String, text: String): Message
 }
+
+import kotlinx.coroutines.CancellationException
+
+sealed class ChatSendResult {
+    data class Sent(val message: Message) : ChatSendResult()
+    data class Failed(val draft: String, val reason: String) : ChatSendResult()
+    object Empty : ChatSendResult()
+}
+
+/** Keeps the user's original draft when sending fails; cancellation propagates unchanged. */
+suspend fun trySendChatMessage(
+    repository: ChatRepository,
+    conversationId: String,
+    draft: String,
+): ChatSendResult {
+    val value = draft.trim()
+    if (value.isEmpty()) return ChatSendResult.Empty
+
+    return try {
+        ChatSendResult.Sent(repository.send(conversationId, value))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        ChatSendResult.Failed(
+            draft = draft,
+            reason = error.message?.takeIf { it.isNotBlank() } ?: "ارسال پیام انجام نشد. دوباره تلاش کنید.",
+        )
+    }
+}
