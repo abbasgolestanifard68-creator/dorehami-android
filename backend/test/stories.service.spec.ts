@@ -20,7 +20,7 @@ function makeService(rows: any[]) {
 test("feed groups all rows per owner and returns safe metadata only", async () => {
   const { service, getQuery } = makeService([
     { id: "11111111-1111-4111-8111-111111111111", owner_id: "owner-a", owner_display_name: "A", media_type: "image/jpeg", published_at: new Date("2026-12-28T10:00:00Z"), expires_at: new Date("2026-12-29T10:00:00Z"), viewed_by_me: false, latest_published_at: new Date("2026-12-28T10:00:00Z"), has_unread: true, snapshot_at: new Date("2026-12-28T11:00:00Z") },
-    { id: "22222222-2222-4222-8222-222222222222", owner_id: "owner-a", owner_display_name: "A", media_type: "image/webp", published_at: new Date("2026-12-28T09:00:00Z"), expires_at: new Date("2026-12-29T09:00:00Z"), viewed_by_me: true, latest_published_at: new Date("2026-12-28T10:00:00Z"), snapshot_at: new Date("2026-12-28T11:00:00Z") },
+    { id: "22222222-2222-4222-8222-222222222222", owner_id: "owner-a", owner_display_name: "A", media_type: "image/webp", published_at: new Date("2026-12-28T09:00:00Z"), expires_at: new Date("2026-12-29T09:00:00Z"), viewed_by_me: true, has_unread: true, latest_published_at: new Date("2026-12-28T10:00:00Z"), snapshot_at: new Date("2026-12-28T11:00:00Z") },
     { id: "33333333-3333-4333-8333-333333333333", owner_id: "owner-b", owner_display_name: "B", media_type: "image/png", published_at: new Date("2026-12-28T08:00:00Z"), expires_at: new Date("2026-12-29T08:00:00Z"), viewed_by_me: false, latest_published_at: new Date("2026-12-28T08:00:00Z"), has_unread: true, snapshot_at: new Date("2026-12-28T11:00:00Z") },
   ]);
   const result = await service.getFeed("viewer-id");
@@ -33,6 +33,8 @@ test("feed groups all rows per owner and returns safe metadata only", async () =
   assert.match(query.sql, /NOT EXISTS\s*\(\s*SELECT 1 FROM user_blocks/);
   assert.match(query.sql, /s\.expires_at > now\(\)/);
   assert.match(query.sql, /eligible_owners/);
+  assert.match(query.sql, /BOOL_OR\(NOT viewed_by_me\)/);
+  assert.match(query.sql, /ORDER BY has_unread DESC, latest_published_at DESC, owner_id ASC/);
   assert.doesNotMatch(query.sql, /object_key|object_version_id|signed_url/i);
   assert.equal(query.values[0], "viewer-id");
 });
