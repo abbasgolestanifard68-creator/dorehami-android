@@ -23,7 +23,7 @@ test("concurrent payments for separate orders extend one user's map entitlement 
          (username, date_of_birth, age_verified_at, age_policy_version, status)
        VALUES ($1, DATE '1990-01-01', now(), '18-plus-v1', 'active')
        RETURNING id\`,
-      ["entitlement_race_" + suffix.slice(0, 20)],
+      ["er_" + suffix.slice(0, 20)],
     );
     const userId = userResult.rows[0].id;
 
