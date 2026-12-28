@@ -37,7 +37,7 @@ test("all applied migrations have the SHA-256 of their checked-in SQL file", {
     const byName = new Map(result.rows.map((row) => [row.name, row.checksum]));
     for (const name of files) {
       const sql = await readFile(join(directory, name), "utf8");
-      const expected = createHash("sha256").update(sql, "utf8").digest("hex");
+      const expected = createHash("sha256").update(sql.replace(/\r\n/g, "\n"), "utf8").digest("hex");
       assert.equal(byName.get(name), expected, "checksum mismatch for " + name);
     }
   } finally {
