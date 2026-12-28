@@ -247,3 +247,19 @@ test("friends-of-friends requires the mutual friend account to be active and age
   assert.equal(mutualFriendGateChecked, true);
 });
 
+
+
+test("search by account ID returns only a safe active profile", async () => {
+  const service = serviceWithQuery(async (sql, values) => {
+    if (sql.includes("FROM users u") && sql.includes("lower(u.username)")) {
+      assert.deepEqual(values, ["friend_1", "requester"]);
+      assert.ok(sql.includes("u.id <> $2"));
+      assert.ok(sql.includes("FROM user_blocks"));
+      return { rows: [{ id: "target", username: "friend_1", firstName: "Sara", lastName: "Test" }], rowCount: 1 };
+    }
+    throw new Error("Unexpected query: " + sql);
+  });
+  assert.deepEqual(await service.searchUser("requester", "@Friend_1"), {
+    user: { id: "target", username: "friend_1", firstName: "Sara", lastName: "Test" },
+  });
+});

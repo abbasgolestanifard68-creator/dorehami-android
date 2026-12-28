@@ -126,6 +126,29 @@ export class FriendsService {
     return { requests: result.rows };
   }
 
+  async searchUser(userId: string, rawValue: string) {
+    const username = rawValue.trim().replace(/^@/, "").toLowerCase();
+    if (!/^[a-z0-9_]{3,30}$/.test(username)) {
+      throw new BadRequestException({ code: "INVALID_SEARCH_VALUE" });
+    }
+    const result = await this.db.transaction((client) => client.query(
+      `SELECT u.id, u.username, u.first_name AS "firstName", u.last_name AS "lastName"
+       FROM users u
+       WHERE lower(u.username) = $1
+         AND u.id <> $2
+         AND u.status = 'active'
+         AND u.age_verified_at IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM user_blocks b
+           WHERE (b.blocker_user_id = $2 AND b.blocked_user_id = u.id)
+              OR (b.blocker_user_id = u.id AND b.blocked_user_id = $2)
+         )
+       LIMIT 1`,
+      [username, userId],
+    ));
+    return { user: result.rows[0] ?? null };
+  }
+
   async sendRequest(userId: string, rawUsername: string) {
     const username = rawUsername.trim().toLowerCase();
     if (!username) throw new BadRequestException({ code: "INVALID_USERNAME" });
