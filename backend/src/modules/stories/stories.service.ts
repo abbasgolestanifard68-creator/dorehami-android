@@ -1,9 +1,9 @@
-import { BadRequestException, Inject, Injectable } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Inject, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { DatabaseService } from "../database/database.service";
 
-type FeedCursor = { snapshotAt: string; hasUnread: boolean; publishedAt: string; ownerId: string };
+type FeedCursor = { viewerId: string; snapshotAt: string; hasUnread: boolean; publishedAt: string; ownerId: string };
 type StoryFeedRow = {
   id: string;
   owner_id: string;
@@ -40,7 +40,7 @@ export class StoriesService {
     return payload + "." + this.sign(payload);
   }
 
-  private decodeCursor(token?: string): FeedCursor | null {
+  private decodeCursor(token: string | undefined, expectedViewerId: string): FeedCursor | null {
     if (!token) return null;
     const [payload, signature, extra] = token.split(".");
     if (!payload || !signature || extra !== undefined) {
@@ -56,11 +56,13 @@ export class StoriesService {
       const validDate = (value: unknown) => typeof value === "string" && !Number.isNaN(Date.parse(value));
       const validUuid = (value: unknown) => typeof value === "string" &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-      if (!validDate(parsed.snapshotAt) || !validDate(parsed.publishedAt) ||
+      if (typeof parsed.viewerId !== "string" || parsed.viewerId !== expectedViewerId ||
+          !validDate(parsed.snapshotAt) || !validDate(parsed.publishedAt) ||
           !validUuid(parsed.ownerId) || typeof parsed.hasUnread !== "boolean") {
         throw new Error("invalid");
       }
       return {
+        viewerId: parsed.viewerId!,
         snapshotAt: new Date(parsed.snapshotAt!).toISOString(),
         hasUnread: parsed.hasUnread,
         publishedAt: new Date(parsed.publishedAt!).toISOString(),
@@ -73,8 +75,16 @@ export class StoriesService {
 
   async getFeed(viewerId: string, rawCursor?: string, requestedLimit = 20) {
     const limit = Number.isInteger(requestedLimit) ? Math.min(100, Math.max(1, requestedLimit)) : 20;
-    const cursor = this.decodeCursor(rawCursor);
-    const result = await this.db.transaction((client) => client.query<StoryFeedRow>(
+    const cursor = this.decodeCursor(rawCursor, viewerId);
+    const result = await this.db.transaction(async (client) => {
+      const eligibleViewer = await client.query<{ id: string }>(
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR SHARE",
+        [viewerId],
+      );
+      if (eligibleViewer.rows.length === 0) {
+        throw new ForbiddenException({ code: "ACCOUNT_NOT_ELIGIBLE" });
+      }
+      return client.query<StoryFeedRow>(
       `WITH feed_snapshot AS (
          SELECT COALESCE($2::timestamptz, now()) AS snapshot_at
        ),
@@ -131,7 +141,8 @@ export class StoriesService {
        CROSS JOIN feed_snapshot fs
        ORDER BY po.owner_rank ASC, es.published_at ASC, es.id ASC`,
       [viewerId, cursor?.snapshotAt ?? null, cursor?.hasUnread ?? null, cursor?.publishedAt ?? null, cursor?.ownerId ?? null, limit + 1],
-    ));
+      );
+    });
 
     const groups = new Map<string, {
       ownerId: string;
@@ -178,7 +189,8 @@ export class StoriesService {
       items: page.map(({ ownerId, ownerDisplayName, stories }) => ({ ownerId, ownerDisplayName, stories })),
       nextCursor: hasMore && last
         ? this.encodeCursor({
-            snapshotAt: new Date(last.snapshotAt).toISOString(),
+            viewerId,
+          snapshotAt: new Date(last.snapshotAt).toISOString(),
             hasUnread: last.hasUnread,
             publishedAt: new Date(last.latestPublishedAt).toISOString(),
             ownerId: last.ownerId,
