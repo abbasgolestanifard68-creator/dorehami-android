@@ -106,6 +106,40 @@ test("SeaweedFS S3 contract: version pinning, conditional replay, exact tagging 
     assert.equal(versionsAfterReplay.Versions?.length, 1, "replay must not create another object version");
     assert.equal(versionsAfterReplay.Versions?.[0]?.VersionId, firstVersionId);
 
+    const raceKey = "race/one-winner.png";
+    const raceResults = await Promise.allSettled([
+      client.send(new PutObjectCommand({
+        Bucket: bucket,
+        Key: raceKey,
+        Body: Buffer.from("race-writer-a"),
+        IfNoneMatch: "*",
+        Tagging: "state=quarantine",
+      })),
+      client.send(new PutObjectCommand({
+        Bucket: bucket,
+        Key: raceKey,
+        Body: Buffer.from("race-writer-b"),
+        IfNoneMatch: "*",
+        Tagging: "state=quarantine",
+      })),
+    ]);
+    const raceWinners = raceResults.filter((result) => result.status === "fulfilled");
+    const raceLosers = raceResults.filter((result) => result.status === "rejected");
+    assert.equal(raceWinners.length, 1, "exactly one concurrent conditional PUT may win");
+    assert.equal(raceLosers.length, 1, "the competing conditional PUT must lose");
+    const raceError = raceLosers[0];
+    assert.ok(raceError.status === "rejected");
+    const raceFailure = raceError.reason as { name?: string; $metadata?: { httpStatusCode?: number } };
+    assert.ok(
+      raceFailure.$metadata?.httpStatusCode === 412 || raceFailure.name === "PreconditionFailed",
+      "the losing concurrent PUT must fail with 412",
+    );
+    const raceVersions = await client.send(new ListObjectVersionsCommand({
+      Bucket: bucket,
+      Prefix: raceKey,
+    }));
+    assert.equal(raceVersions.Versions?.length, 1, "concurrent replay must leave exactly one stored version");
+
     const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: replayKey }));
     assert.equal(head.VersionId, firstVersionId);
     assert.equal(head.ContentType, "image/png");
