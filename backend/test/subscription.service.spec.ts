@@ -10,7 +10,10 @@ function fakeDatabase(
 ): DatabaseService {
   return {
     transaction: async <T>(work: (client: unknown) => Promise<T>) =>
-      work({ query: handler }),
+      work({ query: async (sql: string, values?: unknown[]) => {
+        const result = await handler(sql, values);
+        return { ...result, rowCount: result.rows.length };
+      } }),
   } as unknown as DatabaseService;
 }
 
@@ -115,4 +118,46 @@ test("order creation rejects weak or malformed idempotency keys", async () => {
     () => service.createOrder("00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002", "weak-key"),
     (error: unknown) => error instanceof BadRequestException,
   );
+});
+
+
+test("verified payments serialize on the account row before locking the order and extending entitlement", async () => {
+  const statements: string[] = [];
+  const startsAt = new Date("2026-12-28T00:00:00.000Z");
+  const database = fakeDatabase(async (sql) => {
+    statements.push(sql);
+    if (sql.includes("SELECT user_id FROM subscription_orders")) return { rows: [{ user_id: "user-1" }] };
+    if (sql.includes("SELECT id FROM users WHERE id = $1 FOR UPDATE")) return { rows: [{ id: "user-1" }] };
+    if (sql.includes("SELECT id, user_id, status, amount_irr_snapshot")) {
+      return { rows: [{
+        id: "order-1",
+        user_id: "user-1",
+        status: "pending",
+        amount_irr_snapshot: "150000",
+        currency_snapshot: "IRR",
+        duration_months_snapshot: 3,
+        referral_manager_user_id: null,
+      }] };
+    }
+    if (sql.includes("SELECT GREATEST(")) return { rows: [{ starts_at: startsAt }] };
+    if (sql.includes("INSERT INTO user_entitlements")) return { rows: [{ id: "entitlement-1" }] };
+    if (sql.includes("INSERT INTO payment_transactions")) return { rows: [{ id: "transaction-1" }] };
+    return { rows: [] };
+  });
+  const service = new SubscriptionService(database, {} as PaymentProviderRegistry);
+  const result = await (service as any).applyVerifiedPayment("provider", {
+    providerOrderId: "provider-order-1",
+    transactionId: "provider-transaction-1",
+    amountIrr: 150000,
+    currency: "IRR",
+    status: "paid",
+  });
+  assert.equal(result.status, "paid");
+  const ownerLookup = statements.findIndex((sql) => sql.includes("SELECT user_id FROM subscription_orders"));
+  const userLock = statements.findIndex((sql) => sql.includes("SELECT id FROM users WHERE id = $1 FOR UPDATE"));
+  const orderLock = statements.findIndex((sql) => sql.includes("SELECT id, user_id, status, amount_irr_snapshot"));
+  const entitlementRead = statements.findIndex((sql) => sql.includes("SELECT GREATEST("));
+  assert.ok(ownerLookup >= 0 && ownerLookup < userLock);
+  assert.ok(userLock < orderLock);
+  assert.ok(orderLock < entitlementRead);
 });
