@@ -31,7 +31,7 @@ export class StoriesExpiryWorker {
          FOR UPDATE OF i, s SKIP LOCKED`,
         [batchSize],
       );
-      for (const intent of staleIntents.rows) {
+      // If no version was pinned, the private bucket quarantine lifecycle owns the orphan; never delete by key.\n      for (const intent of staleIntents.rows) {
         await client.query("UPDATE stories SET status = 'expired' WHERE id = $1 AND status IN ('upload_pending','pending_scan')", [intent.story_id]);
         await client.query("UPDATE story_upload_intents SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL", [intent.intent_id]);
         if (intent.object_version_id) {
