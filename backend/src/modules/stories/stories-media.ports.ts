@@ -48,6 +48,7 @@ export interface StoryStoragePort {
   inspectLatestVersion(input: { objectKey: string }): Promise<StoryObjectVersion>;
   readExactVersion(input: { objectKey: string; versionId: string }): Promise<Uint8Array>;
   markVersionPublished(input: { objectKey: string; versionId: string }): Promise<void>;
+  markVersionQuarantine(input: { objectKey: string; versionId: string }): Promise<void>;
   createReadGrant(input: {
     objectKey: string;
     versionId: string;
@@ -81,6 +82,7 @@ export class UnconfiguredStoryStorage implements StoryStoragePort {
   async inspectLatestVersion(): Promise<StoryObjectVersion> { return this.unavailable(); }
   async readExactVersion(): Promise<Uint8Array> { return this.unavailable(); }
   async markVersionPublished(): Promise<void> { return this.unavailable(); }
+  async markVersionQuarantine(): Promise<void> { return this.unavailable(); }
   async createReadGrant(): Promise<StoryReadGrant> { return this.unavailable(); }
   async deleteExactVersion(): Promise<void> { return this.unavailable(); }
 }
