@@ -170,9 +170,9 @@ test("withdrawals cannot be enabled until manual bank verification is confirmed"
 });
 
 test("owner activation writes enabled state and audit event after policy checks", async () => {
-  const statements: string[] = [];
-  const database = fakeDatabase(async (sql) => {
-    statements.push(sql);
+  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const database = fakeDatabase(async (sql, values) => {
+    statements.push({ sql, values });
     if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{
       withdrawals_enabled: false, min_withdrawal_irr: "1000000", max_withdrawal_irr: "500000000",
       daily_limit_irr: "2000000000", monthly_limit_irr: "1000000000", settlement_hold_days: 3,
@@ -186,7 +186,7 @@ test("owner activation writes enabled state and audit event after policy checks"
   const service = new AcquisitionWalletService(database);
   const result = await service.setWithdrawalsEnabled("00000000-0000-4000-8000-000000000004", true, true);
   assert.equal(result.withdrawalsEnabled, true);
-  assert.ok(statements.some(sql => sql.includes("acquisition.wallet.withdrawals.enabled")));
+  assert.ok(statements.some(({ sql, values }) => sql.includes("INSERT INTO audit_logs") && values?.[1] === "acquisition.wallet.withdrawals.enabled"));
 });
 
 test("owner can disable withdrawals without activation prerequisites", async () => {
