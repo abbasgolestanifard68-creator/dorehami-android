@@ -9,11 +9,23 @@ async function main() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL is required to run migrations.");
 
+  const useTls = process.env.DATABASE_SSL === "true";
+  const tlsHost = process.env.DATABASE_TLS_HOST?.trim();
+  const resolvedConnectionString = useTls && tlsHost
+    ? (() => {
+        const url = new URL(connectionString);
+        url.hostname = tlsHost;
+        url.searchParams.delete("sslmode");
+        url.searchParams.delete("sslrootcert");
+        return url.toString();
+      })()
+    : connectionString;
+
   const pool = new Pool({
-    connectionString,
+    connectionString: resolvedConnectionString,
     max: 1,
     connectionTimeoutMillis: 10000,
-    ssl: process.env.DATABASE_SSL === "true" ? { rejectUnauthorized: true } : undefined,
+    ssl: useTls ? { rejectUnauthorized: true } : undefined,
   });
 
   const client = await pool.connect();
