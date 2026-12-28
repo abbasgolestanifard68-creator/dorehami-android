@@ -145,7 +145,7 @@ export class SubscriptionService {
     eligibleAccountCount: number,
     eligibilityPolicyVersion: string,
   ): Promise<{ recorded: boolean; thresholdReachedAt: string | null }> {
-    if (!Number.isSafeInteger(eligibleAccountCount) || eligibleAccountCount < MAP_QUALIFIED_USER_THRESHOLD) {
+    if (!Number.isSafeInteger(eligibleAccountCount) || eligibleAccountCount <= MAP_QUALIFIED_USER_THRESHOLD) {
       throw new BadRequestException({
         code: "MAP_THRESHOLD_NOT_REACHED",
         message: "The eligible-account count has not reached the configured threshold.",
