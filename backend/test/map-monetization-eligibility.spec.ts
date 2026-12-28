@@ -2,9 +2,9 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { MAP_MONETIZATION_DELAY_MS as delay, mapSubscriptionAvailable, recordMapThresholdCrossing } from "../src/map-monetization/eligibility";
 
-test("crossing requires more than 200000 qualified users", () => {
-  assert.equal(recordMapThresholdCrossing(null, 200000, 1000), null);
-  assert.equal(recordMapThresholdCrossing(null, 200001, 1000), 1000);
+test("threshold is reached at 200000 qualified users", () => {
+  assert.equal(recordMapThresholdCrossing(null, 199999, 1000), null);
+  assert.equal(recordMapThresholdCrossing(null, 200000, 1000), 1000);
   assert.equal(recordMapThresholdCrossing(1000, 0, 2000), 1000);
 });
 test("availability requires elapsed seven days and admin enablement", () => {
