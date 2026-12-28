@@ -40,6 +40,7 @@ test("feed groups all rows per owner and returns safe metadata only", async () =
   assert.match(query.sql, /eligible_owners/);
   assert.match(query.sql, /sv\\.viewed_at <= fs\\.snapshot_at/);
   assert.match(query.sql, /BOOL_OR\(NOT viewed_by_me\)/);
+  assert.match(query.sql, /sv\.viewed_at <= fs\.snapshot_at/);
   assert.match(query.sql, /ORDER BY has_unread DESC, latest_published_at DESC, owner_id ASC/);
   assert.doesNotMatch(query.sql, /object_key|object_version_id|signed_url/i);
   assert.equal(query.values[0], "viewer-id");
