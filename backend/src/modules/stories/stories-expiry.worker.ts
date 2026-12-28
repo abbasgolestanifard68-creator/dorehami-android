@@ -44,7 +44,7 @@ export class StoriesExpiryWorker {
       // Reserve each row for five minutes before leaving the transaction.
       // A crashed worker therefore releases the lease automatically.
       const queue = await client.query<{
-        id: string; story_id: string; object_key: string; object_version_id: string;
+        id: string; story_id: string; object_key: string; object_version_id: string; retry_count: number;
       }>(
         `WITH due AS (
            SELECT id FROM story_cleanup_queue
@@ -56,7 +56,7 @@ export class StoriesExpiryWorker {
          UPDATE story_cleanup_queue q
          SET next_retry_at = now() + interval '5 minutes'
          FROM due WHERE q.id = due.id
-         RETURNING q.id, q.story_id, q.object_key, q.object_version_id`,
+         RETURNING q.id, q.story_id, q.object_key, q.object_version_id, q.retry_count`,
         [batchSize],
       );
       return { expiredCount: expired.rowCount ?? 0, queue: queue.rows };
@@ -90,7 +90,7 @@ export class StoriesExpiryWorker {
                  next_retry_at = now() + ($2::integer * interval '1 second'),
                  last_error_code = 'STORAGE_DELETE_FAILED'
              WHERE id = $1 AND deleted_at IS NULL`,
-            [item.id, Math.min(24 * 60 * 60, 60 * (2 ** Math.min(10, 1)))],
+            [item.id, Math.min(24 * 60 * 60, 60 * (2 ** Math.min(10, item.retry_count)))],
           ),
         );
       }
