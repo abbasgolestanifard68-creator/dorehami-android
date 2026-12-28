@@ -131,3 +131,8 @@ The feed SQL re-checks active and age-eligible viewer/owner accounts, accepted f
 The feed cursor payload now includes the authenticated `viewerId`; HMAC verification also checks exact viewer equality, so a valid cursor copied from account A is rejected for account B before any feed query. A regression test covers cross-viewer replay.
 
 The Stories route uses a scoped session guard that validates the access-token/session without globally changing other endpoints. `StoriesService` then locks and checks the viewer row (`status='active'` and `age_verified_at IS NOT NULL`) inside the feed transaction and returns `403 ACCOUNT_NOT_ELIGIBLE` when the account is not eligible. The SQL feed query repeats eligibility predicates as defense in depth. An integration test covers a suspended viewer. Other endpoints retain the existing `AccessTokenGuard` behavior.
+
+
+### Pagination consistency correction
+
+The first-page snapshot now freezes both story publication and unread-state evaluation. The `story_views` join only considers `viewed_at <= snapshotAt`; a view created between page requests therefore cannot move an already-paged owner from the unread partition to the read partition and duplicate/skip that owner on the next page. Expiry remains evaluated against current server time on every page, so expired stories are still excluded immediately. A PostgreSQL integration regression test inserts a view after page one and verifies that the already-paged owner is not repeated while the next owner remains reachable.
