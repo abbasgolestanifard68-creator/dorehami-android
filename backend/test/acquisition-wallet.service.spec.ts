@@ -37,6 +37,7 @@ test("wallet summary separates available, pending, reserved and paid amounts", a
   assert.deepEqual(await service.getWallet(manager), {
     currency: "IRR",
     availableIrr: 600000,
+    recoveryDueIrr: 0,
     pendingIrr: 100000,
     reservedIrr: 200000,
     paidIrr: 100000,
@@ -48,6 +49,53 @@ test("wallet summary separates available, pending, reserved and paid amounts", a
     settlementHoldDays: null,
     dailyLimitIrr: 2000000000,
   });
+});
+
+test("wallet summary exposes commission recovery debt after a refund follows an earlier payout", async () => {
+  const database = fakeDatabase(async (sql) => {
+    assert.match(sql, /available_at/);
+    return { rows: [{
+      available_ledger_irr: "-500",
+      pending_ledger_irr: "0",
+      gross_commission_irr: "500000",
+      withholding_irr: "50000",
+      reserved_irr: "100",
+      paid_irr: "200",
+      withdrawals_enabled: false,
+      min_withdrawal_irr: null,
+      max_withdrawal_irr: null,
+      settlement_hold_days: null,
+      daily_limit_irr: "2000000000",
+    }] };
+  });
+  const service = new AcquisitionWalletService(database);
+  const wallet = await service.getWallet(manager);
+  assert.equal(wallet.availableIrr, 0);
+  assert.equal(wallet.recoveryDueIrr, 800);
+});
+
+test("future-dated commission reversals remain pending and are not reported as collectible debt", async () => {
+  const database = fakeDatabase(async (sql) => {
+    assert.match(sql, /available_at/);
+    return { rows: [{
+      available_ledger_irr: "0",
+      pending_ledger_irr: "-500",
+      gross_commission_irr: "500000",
+      withholding_irr: "50000",
+      reserved_irr: "0",
+      paid_irr: "0",
+      withdrawals_enabled: false,
+      min_withdrawal_irr: null,
+      max_withdrawal_irr: null,
+      settlement_hold_days: null,
+      daily_limit_irr: "2000000000",
+    }] };
+  });
+  const service = new AcquisitionWalletService(database);
+  const wallet = await service.getWallet(manager);
+  assert.equal(wallet.availableIrr, 0);
+  assert.equal(wallet.recoveryDueIrr, 0);
+  assert.equal(wallet.pendingIrr, -500);
 });
 
 test("withdrawal creation serializes on manager row and records a pending request atomically", async () => {
@@ -170,9 +218,11 @@ test("withdrawals cannot be enabled until manual bank verification is confirmed"
 });
 
 test("owner activation writes enabled state and audit event after policy checks", async () => {
-  const statements: Array<{ sql: string; values?: unknown[] }> = [];
+  const statements: string[] = [];
+  const auditActions: unknown[] = [];
   const database = fakeDatabase(async (sql, values) => {
-    statements.push({ sql, values });
+    statements.push(sql);
+    if (sql.includes("INSERT INTO audit_logs")) auditActions.push(values?.[1]);
     if (sql.includes("SELECT withdrawals_enabled")) return { rows: [{
       withdrawals_enabled: false, min_withdrawal_irr: "1000000", max_withdrawal_irr: "500000000",
       daily_limit_irr: "2000000000", monthly_limit_irr: "1000000000", settlement_hold_days: 3,
@@ -186,7 +236,8 @@ test("owner activation writes enabled state and audit event after policy checks"
   const service = new AcquisitionWalletService(database);
   const result = await service.setWithdrawalsEnabled("00000000-0000-4000-8000-000000000004", true, true);
   assert.equal(result.withdrawalsEnabled, true);
-  assert.ok(statements.some(({ sql, values }) => sql.includes("INSERT INTO audit_logs") && values?.[1] === "acquisition.wallet.withdrawals.enabled"));
+  assert.ok(statements.some(sql => sql.includes("INSERT INTO audit_logs")));
+  assert.ok(auditActions.includes("acquisition.wallet.withdrawals.enabled"));
 });
 
 test("owner can disable withdrawals without activation prerequisites", async () => {
