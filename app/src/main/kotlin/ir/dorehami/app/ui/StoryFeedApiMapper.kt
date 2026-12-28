@@ -13,10 +13,10 @@ fun parseStoryFeedResponse(json: JSONObject): StoryFeedPage? {
     return try {
         if (!json.has("nextCursor")) return null
         val groups = json.getJSONArray("items")
-        val nextCursor = if (json.isNull("nextCursor")) {
-            null
-        } else {
-            json.getString("nextCursor").takeIf { it.isNotBlank() && it.length <= 512 } ?: return null
+        val nextCursor = when (val rawCursor = json.opt("nextCursor")) {
+            JSONObject.NULL -> null
+            is String -> rawCursor.takeIf { it.isNotBlank() && it.length <= 512 } ?: return null
+            else -> return null
         }
         val entries = mutableListOf<StoryFeedEntry>()
         for (groupIndex in 0 until groups.length()) {
