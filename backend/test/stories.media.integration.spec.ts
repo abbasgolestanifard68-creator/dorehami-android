@@ -65,7 +65,7 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
   const database = new DatabaseService(config);
   const storage = new FakeStoryStorage(png, "image/png");
   const scanner = new FakeStoryScanner("image/png", digest);
-  let storyId: string | null = null;
+  const storyIds: string[] = [];
   try {
     await pool.query(
       "INSERT INTO users (id, username, age_verified_at, age_policy_version) VALUES ($1, $2, now(), 'test')",
@@ -73,7 +73,7 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
     );
     const media = new StoriesMediaService(database, storage, scanner);
     const intent = await media.createUploadIntent(userId, { mediaType: "image/png", sizeBytes: png.byteLength });
-    storyId = intent.storyId;
+    storyIds.push(intent.storyId);
     assert.equal(intent.uploadMethod, "PUT");
     assert.ok(intent.uploadExpiresAt);
 
@@ -82,7 +82,7 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
 
     const published = await pool.query(
       "SELECT status, object_version_id, expires_at = published_at + interval '24 hours' AS exact_expiry FROM stories WHERE id = $1",
-      [storyId],
+      [intent.storyId],
     );
     assert.equal(published.rows[0].status, "published");
     assert.equal(published.rows[0].object_version_id, "test-version-1");
@@ -119,13 +119,13 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
       [infectedIntent.storyId],
     );
     assert.equal(rejectedQueue.rows[0].done, true);
-    storyId = infectedIntent.storyId;
+    storyIds.push(infectedIntent.storyId);
   } finally {
-    if (storyId) {
-      await pool.query("DELETE FROM story_cleanup_queue WHERE story_id = $1", [storyId]);
-      await pool.query("DELETE FROM story_upload_intents WHERE story_id = $1", [storyId]);
-      await pool.query("DELETE FROM story_views WHERE story_id = $1", [storyId]);
-      await pool.query("DELETE FROM stories WHERE id = $1", [storyId]);
+    for (const id of storyIds) {
+      await pool.query("DELETE FROM story_cleanup_queue WHERE story_id = $1", [id]);
+      await pool.query("DELETE FROM story_upload_intents WHERE story_id = $1", [id]);
+      await pool.query("DELETE FROM story_views WHERE story_id = $1", [id]);
+      await pool.query("DELETE FROM stories WHERE id = $1", [id]);
     }
     await pool.query("DELETE FROM users WHERE id = $1", [userId]);
     await database.onModuleDestroy();
