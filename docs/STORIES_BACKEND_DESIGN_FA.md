@@ -14,7 +14,7 @@
 
 1. The repository has authenticated NestJS APIs, PostgreSQL migrations, and an implemented `FriendsModule`/`FriendsService` backed by `friendship_requests` and `user_blocks`. The module is registered in `AppModule`.
 2. `FriendsService.listFriends` already filters accepted relationships, inactive accounts, and blocks in either direction. Stories must reuse the same tables and re-check relationship/block state on every feed/media read; do not create a second friendship graph.
-3. No Stories module/controller/service or Stories storage adapter is currently implemented. No S3-compatible signer, private bucket, object-versioning configuration, or ClamAV scanner was found in the backend source. The support-attachment schema explicitly says upload remains disabled until secure storage and malware scanning are configured.
+3. A first read-only `StoriesModule` and authenticated `GET /v1/stories/feed` implementation now exists in dependent Draft PR #164. It is closed by default unless `STORIES_ENABLED=true`; do not enable it before all remaining gates pass. No upload-intent API, completion/media/viewer/delete routes, Stories storage adapter, S3-compatible signer, private bucket, object-versioning configuration, or ClamAV scanner was found in the backend source. The support-attachment schema explicitly says upload remains disabled until secure storage and malware scanning are configured.
 4. Therefore no existing malware scanning/signature validation can be reused as a Stories security boundary. Initial release remains image-only (JPEG, PNG, WebP) and must fail closed until a dedicated quarantine/scanner integration is configured and tested.
 5. The current Android Stories surface is a navigation placeholder; no live story service is active.
 
@@ -49,7 +49,7 @@
 
 All routes require AccessTokenGuard and DTO validation.
 
-- GET /stories/feed
+- GET /stories/feed (read-only route implemented in Draft PR #164; disabled by default)
   - Returns only published, unexpired stories for which the caller has a current mutual relationship with the owner.
   - Grouped by owner, with safe metadata only: story id, owner display fields, publishedAt, expiresAt, media type, viewedByMe.
   - No storage key, object version, signed URL, or viewer list in feed response.
