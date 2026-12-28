@@ -168,10 +168,21 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
     BackHandler(onBack=onBack)
     var messages by remember { mutableStateOf<List<Message>>(emptyList()) }
     var text by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var sendError by remember { mutableStateOf<String?>(null) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var loadRetry by remember { mutableIntStateOf(0) }
     val scope=rememberCoroutineScope()
     val listState=rememberLazyListState()
 
-    LaunchedEffect(conversation.id) { messages=repo.messages(conversation.id) }
+    LaunchedEffect(conversation.id, loadRetry) {
+        try {
+            messages = repo.messages(conversation.id)
+            loadError = null
+        } catch (error: Exception) {
+            loadError = error.message ?: "دریافت پیام‌ها ناموفق بود."
+        }
+    }
     LaunchedEffect(messages.size) { if(messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
@@ -199,7 +210,16 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
             contentPadding=PaddingValues(horizontal=14.dp,vertical=16.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp),
         ) {
-            if(messages.isEmpty()) {
+            if (loadError != null) {
+                item {
+                    Box(Modifier.fillParentMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(loadError!!, color = MaterialTheme.colorScheme.error)
+                            TextButton(onClick = { loadRetry++ }) { Text("تلاش دوباره") }
+                        }
+                    }
+                }
+            } else if(messages.isEmpty()) {
                 item {
                     Box(Modifier.fillParentMaxSize(),contentAlignment=Alignment.Center) {
                         Column(horizontalAlignment=Alignment.CenterHorizontally) {
@@ -211,6 +231,14 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                     }
                 }
             } else items(messages,key={it.id}) { MessageBubble(it) }
+        }
+        if (sendError != null) {
+            Text(
+                sendError!!,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
         Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=3.dp) {
             Row(
@@ -226,15 +254,28 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    enabled=text.isNotBlank(),
+                    enabled=text.isNotBlank() && !sending,
                     onClick={
                         val value=text.trim()
-                        text=""
-                        scope.launch { messages=messages+repo.send(conversation.id,value) }
+                        if (value.isNotEmpty() && !sending) {
+                            sending = true
+                            sendError = null
+                            scope.launch {
+                                try {
+                                    val sent = repo.send(conversation.id, value)
+                                    messages = messages + sent
+                                    text = ""
+                                } catch (error: Exception) {
+                                    sendError = error.message ?: "ارسال پیام ناموفق بود؛ متن پیام حفظ شد."
+                                } finally {
+                                    sending = false
+                                }
+                            }
+                        }
                     },
                     shape=RoundedCornerShape(16.dp),
                     contentPadding=PaddingValues(horizontal=16.dp,vertical=14.dp),
-                ) { Text("ارسال") }
+                ) { Text(if (sending) "…" else "ارسال") }
             }
         }
     }
