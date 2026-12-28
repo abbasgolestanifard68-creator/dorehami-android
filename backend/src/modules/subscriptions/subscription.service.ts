@@ -7,6 +7,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { MAP_QUALIFIED_USER_THRESHOLD } from "../../map-monetization/eligibility";
 import { PaymentProviderRegistry } from "../payments/payment-provider.registry";
 import type { VerifiedPaymentCallback } from "../payments/payment-provider.types";
 import type { UpsertSubscriptionPlanDto, UpdateSubscriptionPlanDto } from "./dto/upsert-subscription-plan.dto";
@@ -140,7 +141,7 @@ export class SubscriptionService {
     eligibleAccountCount: number,
     eligibilityPolicyVersion: string,
   ): Promise<{ recorded: boolean; thresholdReachedAt: string | null }> {
-    if (!Number.isSafeInteger(eligibleAccountCount) || eligibleAccountCount < 200_000) {
+    if (!Number.isSafeInteger(eligibleAccountCount) || eligibleAccountCount < MAP_QUALIFIED_USER_THRESHOLD) {
       throw new BadRequestException({
         code: "MAP_THRESHOLD_NOT_REACHED",
         message: "The eligible-account count has not reached the configured threshold.",
