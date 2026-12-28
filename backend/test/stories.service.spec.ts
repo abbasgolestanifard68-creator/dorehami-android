@@ -1,16 +1,21 @@
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, ForbiddenException } from "@nestjs/common";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { StoriesService } from "../src/modules/stories/stories.service";
 import type { DatabaseService } from "../src/modules/database/database.service";
 import type { ConfigService } from "@nestjs/config";
 
-function makeService(rows: any[]) {
+function makeService(rows: any[], viewerEligible = true) {
   let seenSql = "";
   let seenValues: unknown[] = [];
   const database = {
     transaction: async (work: (client: any) => Promise<unknown>) => work({
-      query: async (sql: string, values: unknown[]) => { seenSql = sql; seenValues = values; return { rows }; },
+      query: async (sql: string, values: unknown[]) => {
+        seenSql = sql;
+        seenValues = values;
+        if (sql.includes("FOR SHARE")) return { rows: viewerEligible ? [{ id: values[0] }] : [] };
+        return { rows };
+      },
     }),
   } as unknown as DatabaseService;
   const config = { getOrThrow: () => "test-only-cursor-signing-secret-32chars" } as unknown as ConfigService;
@@ -66,6 +71,19 @@ test("feed pagination is by complete owner groups with a signed snapshot cursor"
   assert.equal(query.values[2], true);
   assert.equal(typeof query.values[3], "string");
   assert.match(String(query.values[4]), /^[0-9a-f-]{36}$/i);
+
+  await assert.rejects(
+    () => service.getFeed("different-viewer", result.nextCursor!),
+    (error: unknown) => error instanceof BadRequestException && error.getStatus() === 400,
+  );
+});
+
+test("ineligible viewers receive the documented 403 response", async () => {
+  const { service } = makeService([], false);
+  await assert.rejects(
+    () => service.getFeed("suspended-viewer"),
+    (error: unknown) => error instanceof ForbiddenException && error.getStatus() === 403,
+  );
 });
 
 test("feed rejects tampered cursors before database access", async () => {
