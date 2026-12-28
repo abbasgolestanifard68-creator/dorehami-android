@@ -19,10 +19,10 @@ test("concurrent payments for separate orders extend one user's map entitlement 
   try {
     const suffix = randomUUID().replace(/-/g, "");
     const userResult = await pool.query<{ id: string }>(
-      \`INSERT INTO users
+      `INSERT INTO users
          (username, date_of_birth, age_verified_at, age_policy_version, status)
        VALUES ($1, DATE '1990-01-01', now(), '18-plus-v1', 'active')
-       RETURNING id\`,
+       RETURNING id`,
       ["er_" + suffix.slice(0, 20)],
     );
     const userId = userResult.rows[0].id;
@@ -39,12 +39,12 @@ test("concurrent payments for separate orders extend one user's map entitlement 
       const providerOrderId = "order_" + suffix + "_" + index;
       const idempotencyKey = "test_subscription_idempotency_" + suffix + "_" + index;
       const inserted = await pool.query<{ id: string }>(
-        \`INSERT INTO subscription_orders
+        `INSERT INTO subscription_orders
            (user_id, plan_id, plan_key_snapshot, duration_months_snapshot,
             amount_irr_snapshot, currency_snapshot, idempotency_key,
             payment_provider, provider_order_id)
          VALUES ($1, $2, $3, $4, 1500000, 'IRR', $5, $6, $7)
-         RETURNING id\`,
+         RETURNING id`,
         [userId, plan.id, plan.plan_key, plan.duration_months, idempotencyKey, providerKey, providerOrderId],
       );
       orders.push({ id: inserted.rows[0].id, providerOrderId, transactionId: "txn_" + suffix + "_" + index });
@@ -100,11 +100,11 @@ test("concurrent payments for separate orders extend one user's map entitlement 
       expires_at: Date;
       duration_is_three_months: boolean;
     }>(
-      \`SELECT source_order_id, starts_at, expires_at,
+      `SELECT source_order_id, starts_at, expires_at,
               expires_at = starts_at + interval '3 months' AS duration_is_three_months
        FROM user_entitlements
        WHERE user_id = $1 AND source_order_id = ANY($2::uuid[])
-       ORDER BY starts_at ASC\`,
+       ORDER BY starts_at ASC`,
       [userId, orders.map((order) => order.id)],
     );
 
@@ -118,9 +118,9 @@ test("concurrent payments for separate orders extend one user's map entitlement 
     );
 
     const transactions = await pool.query<{ count: string }>(
-      \`SELECT COUNT(*)::text AS count
+      `SELECT COUNT(*)::text AS count
        FROM payment_transactions
-       WHERE provider = $1 AND order_id = ANY($2::uuid[]) AND status = 'verified'\`,
+       WHERE provider = $1 AND order_id = ANY($2::uuid[]) AND status = 'verified'`,
       [providerKey, orders.map((order) => order.id)],
     );
     assert.equal(transactions.rows[0].count, "2");
