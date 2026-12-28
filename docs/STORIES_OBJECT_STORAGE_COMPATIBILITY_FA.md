@@ -85,3 +85,37 @@ Backend از AWS SDK v3 استفاده می‌کند و برای انتشار ا
 - Conditional write tests: https://github.com/seaweedfs/seaweedfs/blob/4.59/test/s3/versioning/s3_conditional_writes_test.go
 - Lifecycle feature matrix: https://github.com/seaweedfs/seaweedfs/wiki/S3-Lifecycle
 
+
+## نتیجه اجرای آزمایشگاه disposable — ۲۸ دسامبر ۲۰۲۶
+
+### SeaweedFS S3 API contract
+
+- Candidate دقیق: SeaweedFS **4.59**، فایل Linux AMD64 با SHA-256 ثابت در workflow.
+- Workflow: `.github/workflows/stories-seaweedfs-contract.yml`
+- Test: `backend/test/stories.seaweedfs.contract.spec.ts`
+- GitHub Actions run ID: `52276657974` — **success** روی commit `7882dc74c6d86194df1b05cbb82e233cf4ab8b6d`.
+- آزمون‌ها: Versioning، VersionId، conditional PUT، replay rejection، رقابت دو PUT هم‌زمان (فقط یک برنده)، HEAD/GET نسخه دقیق، tagging نسخه دقیق، حذف نسخه قدیمی بدون حذف نسخه جاری و lifecycle configuration round-trip.
+- CI روی AMD64 اجرا شده است؛ وجود binary رسمی ARM64 بررسی شده اما smoke test روی ARM64 هنوز اجرا نشده است.
+- این workflow از auth policy واقعی برای bucket خصوصی استفاده نمی‌کند؛ private/anonymous access control هنوز release gate جداگانه است.
+
+### ClamAV real integration
+
+- Workflow: `.github/workflows/stories-clamav-integration.yml`
+- Test: `backend/test/stories.clamav.integration.spec.ts`
+- Image: `clamav/clamav-debian:1.5.5@sha256:cae7b04f62d66416f2355847b4b300df1d6c18244a15cc6ec1733665eafac9a4`
+- GitHub Actions run ID: `52276657927` — **success** روی همان commit.
+- یک PNG مصنوعی سالم از مسیر کامل Sharp + ClamAV عبور کرد؛ EICAR از طریق TCP/INSTREAM واقعی ارسال و آلوده تشخیص داده شد.
+- EICAR عمداً تصویر معتبر نیست؛ بنابراین در تست، adapter TCP ضدویروس مستقیماً بررسی می‌شود، در حالی که مسیر عمومی scan() فایل‌های تصویری نامعتبر را پیش از ClamAV رد می‌کند.
+
+### محدودیت مهم Lifecycle در SeaweedFS
+
+- قبول و بازخوانی XML rule در contract test اثبات شده، اما اجرای واقعی expiry هنوز اثبات نشده است.
+- Lifecycle در SeaweedFS فقط با S3 gateway اجرا نمی‌شود؛ برای scheduler خودکار، سرویس‌های `weed admin` و `weed worker` باید متصل باشند.
+- اجرای دستی آزمایشی از طریق `weed shell` و فرمان `s3.lifecycle.run-shard` امکان‌پذیر است؛ worker زمان‌بندی‌شده به‌طور پیش‌فرض روزانه اجرا می‌شود.
+- تا زمان تست واقعی worker، metrics و حذف object/version، lifecycle نباید به‌عنوان کنترل پاک‌سازی تأییدشده محسوب شود.
+- cleanup worker خود دورهمی و exact-VersionId deletion همچنان مسیر اصلی حذف است؛ provider lifecycle فقط لایه دفاعی ثانویه خواهد بود.
+
+### وضعیت پذیرش
+
+SeaweedFS 4.59 اکنون **S3 API contract candidate پاس‌شده در CI** است، اما هنوز provider تأییدشده staging/production نیست. برای تأیید نهایی این موارد باقی است: private bucket/auth policy، اجرای واقعی lifecycle worker، ARM64 smoke test، failure/recovery behavior و تست شبکه خصوصی. هیچ credential، bucket یا سرویس ابری واقعی provision نشده است.
+
