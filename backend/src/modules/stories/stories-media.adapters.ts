@@ -25,6 +25,10 @@ import type {
 const MAX_IMAGE_PIXELS = 40_000_000;
 const SCAN_CHUNK_BYTES = 64 * 1024;
 
+/**
+ * Uses the official AWS SDK/presigner. The bucket must remain private and versioned;
+ * conditional PUT prevents replayed grants from silently overwriting the same key.
+ */
 export class S3StoryStorage implements StoryStoragePort {
   private readonly client: S3Client;
   private readonly bucket: string;
