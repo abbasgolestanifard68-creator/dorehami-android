@@ -41,7 +41,7 @@ test("feed unread ordering stays stable when a view is recorded between cursor p
       `INSERT INTO stories
          (owner_user_id, status, object_key, object_version_id, media_type, size_bytes, created_at, published_at, expires_at)
        SELECT owner_id, 'published', object_key, 'v1', 'image/jpeg', 100,
-              now() - interval '2 hours', now() - ord * interval '1 minute', now() + interval '22 hours'
+              now() - interval '2 hours', now() - ord * interval '1 minute', (now() - ord * interval '1 minute') + interval '24 hours'
        FROM unnest($1::uuid[], $2::text[]) WITH ORDINALITY AS items(owner_id, object_key, ord)
        RETURNING id, owner_user_id`,
       [ownerIds, objectKeys],
