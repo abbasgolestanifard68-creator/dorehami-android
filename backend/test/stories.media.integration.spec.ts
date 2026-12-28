@@ -122,6 +122,23 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
       [infectedIntent.storyId],
     );
     assert.equal(rejectedQueue.rows[0].done, true);
+
+    const staleIntent = await media.createUploadIntent(userId, { mediaType: "image/png", sizeBytes: png.byteLength });
+    storyIds.push(staleIntent.storyId);
+    await pool.query(
+      `UPDATE stories SET status = 'pending_scan', object_version_id = 'test-version-1' WHERE id = $1`,
+      [staleIntent.storyId],
+    );
+    await pool.query(
+      "UPDATE story_upload_intents SET expires_at = now() - interval '1 minute' WHERE id = $1",
+      [staleIntent.uploadIntentId],
+    );
+    const staleCleanup = await worker.runBatch(10);
+    assert.equal(staleCleanup.staleIntents, 1);
+    assert.equal(staleCleanup.deleted, 1);
+    const staleStory = await pool.query("SELECT status, deleted_at IS NOT NULL AS cleaned FROM stories WHERE id = $1", [staleIntent.storyId]);
+    assert.equal(staleStory.rows[0].status, "expired");
+    assert.equal(staleStory.rows[0].cleaned, true);
   } finally {
     for (const id of storyIds) {
       await pool.query("DELETE FROM story_cleanup_queue WHERE story_id = $1", [id]);
