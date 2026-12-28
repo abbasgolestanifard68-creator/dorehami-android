@@ -4,6 +4,7 @@ import { DatabaseService } from "../database/database.service";
 import { STORY_STORAGE, type StoryStoragePort } from "./stories-media.ports";
 
 const MAX_BATCH_SIZE = 200;
+const MAX_DELETE_RETRIES = 20;
 
 @Injectable()
 export class StoriesExpiryWorker {
@@ -110,7 +111,7 @@ export class StoriesExpiryWorker {
         deleted += 1;
       } catch {
         failed += 1;
-        const retryLimitReached = item.retry_count >= 20;
+        const retryLimitReached = item.retry_count + 1 >= MAX_DELETE_RETRIES;
         const retryDelaySeconds = Math.min(24 * 60 * 60, 60 * (2 ** Math.min(10, item.retry_count)) + randomInt(0, 30));
         await this.database.transaction((client) =>
           client.query(
