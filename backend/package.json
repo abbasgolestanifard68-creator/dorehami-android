@@ -17,20 +17,23 @@
     "cleanup:stories": "tsx scripts/cleanup-stories.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1197.0",
+    "@aws-sdk/s3-request-presigner": "3.1197.0",
     "@nestjs/common": "12.6.3",
     "@nestjs/config": "12.1.1",
     "@nestjs/core": "12.6.3",
     "@nestjs/platform-express": "12.6.3",
     "@nestjs/swagger": "12.1.2",
     "@nestjs/throttler": "6.8.0",
+    "argon2": "0.44.0",
     "class-transformer": "0.5.1",
     "class-validator": "0.14.2",
     "helmet": "8.1.0",
     "pg": "8.16.3",
+    "redis": "5.8.3",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
-    "argon2": "0.44.0",
-    "redis": "5.8.3"
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@nestjs/cli": "12.0.15",
