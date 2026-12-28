@@ -62,11 +62,30 @@ jobs:
       - name: Install locked dependencies
         working-directory: backend
         run: npm ci --no-audit --no-fund
-      - name: Apply migrations twice (idempotency)
-        working-directory: backend
+      - name: Apply migrations concurrently (advisory lock) and verify idempotency
         run: |
-          npm run migrate
-          npm run migrate
+          (cd backend && npm run migrate) &
+          first=$!
+          (cd backend && npm run migrate) &
+          second=$!
+          wait "$first"
+          wait "$second"
+          (cd backend && npm run migrate)
+      - name: Verify migration checksums and reject modified applied files
+        run: |
+          missing_checksums=$(psql "$DATABASE_URL" -Atc "SELECT count(*) FROM schema_migrations WHERE checksum IS NULL")
+          test "$missing_checksums" = "0"
+          migration_file="$(find backend/database/migrations -maxdepth 1 -name '001_*.sql' -print -quit)"
+          backup="$RUNNER_TEMP/$(basename "$migration_file")"
+          cp "$migration_file" "$backup"
+          trap 'cp "$backup" "$migration_file"' EXIT
+          printf '\n-- checksum tamper probe\n' >> "$migration_file"
+          if (cd backend && npm run migrate); then
+            echo "Migration runner accepted a modified applied migration."
+            exit 1
+          fi
+          cp "$backup" "$migration_file"
+          trap - EXIT
       - name: Verify database schema
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users'), to_regclass('public.sessions'), to_regclass('public.audit_logs'), to_regclass('public.auth_device_challenges'), to_regclass('public.user_device_credentials'), to_regclass('public.schema_migrations'), to_regclass('public.user_locations');"
