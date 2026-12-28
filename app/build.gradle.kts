@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Base64
 
 val stagingApiBase = providers.gradleProperty("DORAHAMI_STAGING_API_BASE").orElse("").get().trimEnd('/')
@@ -91,7 +92,7 @@ android {
 val validateStagingApiBase = tasks.register("validateStagingApiBase") {
     doLast {
         val configured = providers.gradleProperty("DORAHAMI_STAGING_API_BASE").orNull?.trim().orEmpty()
-        val uri = runCatching { java.net.URI(configured) }.getOrNull()
+        val uri = runCatching { URI(configured) }.getOrNull()
         require(
             uri != null &&
                 uri.scheme.equals("https", ignoreCase = true) &&
