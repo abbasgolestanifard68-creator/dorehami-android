@@ -15,7 +15,9 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
+  security-events: write
 
 concurrency:
   group: android-ci-${{ github.workflow }}-${{ github.ref }}
@@ -24,6 +26,8 @@ concurrency:
 jobs:
   verify:
     name: Unit tests and debug APK
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -44,6 +48,24 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      - name: Generate Gradle dependency lockfile
+        run: |
+          gradle :app:dependencies --configuration debugRuntimeClasspath --write-locks --no-daemon
+          gradle :app:dependencies --configuration releaseRuntimeClasspath --write-locks --no-daemon
+          gradle :app:dependencies --configuration debugUnitTestRuntimeClasspath --write-locks --no-daemon
+          gradle :app:dependencies --configuration releaseUnitTestRuntimeClasspath --write-locks --no-daemon
+
+      - name: Verify committed dependency lockfile is up to date
+        run: git diff --exit-code -- app/gradle.lockfile
+
+      - name: Upload generated Gradle dependency lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: dorehami-gradle-lockfile
+          path: app/gradle.lockfile
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest --no-daemon
 
@@ -57,3 +79,16 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+  osv-scan:
+    name: Scan Android Gradle lockfile against OSV
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.8.1
+    with:
+      scan-args: |-
+        --lockfile=./app/gradle.lockfile
+      upload-sarif: true
+      fail-on-vuln: true
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
