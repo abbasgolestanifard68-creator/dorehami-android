@@ -157,6 +157,22 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
       [retryIntent.storyId],
     );
     storage.failDeletes = true;
+    const firstRetry = await worker.runBatch(10);
+    assert.equal(firstRetry.failed, 1);
+    const scheduledRetry = await pool.query(
+      `SELECT retry_count, last_error_code,
+              next_retry_at BETWEEN now() + interval '55 seconds' AND now() + interval '90 seconds' AS backoff_scheduled
+       FROM story_cleanup_queue WHERE story_id = $1`,
+      [retryIntent.storyId],
+    );
+    assert.equal(scheduledRetry.rows[0].retry_count, 1);
+    assert.equal(scheduledRetry.rows[0].last_error_code, "STORAGE_DELETE_FAILED");
+    assert.equal(scheduledRetry.rows[0].backoff_scheduled, true);
+
+    await pool.query(
+      "UPDATE story_cleanup_queue SET retry_count = 19, next_retry_at = now() - interval '1 minute' WHERE story_id = $1",
+      [retryIntent.storyId],
+    );
     const retryLimit = await worker.runBatch(10);
     assert.equal(retryLimit.failed, 1);
     const exhausted = await pool.query(
