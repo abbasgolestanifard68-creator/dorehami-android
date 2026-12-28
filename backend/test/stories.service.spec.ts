@@ -41,15 +41,17 @@ test("feed pagination emits a signed opaque cursor when more rows exist", async 
     published_at: new Date(Date.UTC(2026, 11, 28, 10, 0, 0) - index * 1000),
     expires_at: new Date(Date.UTC(2026, 11, 29, 10, 0, 0) - index * 1000), viewed_by_me: false,
   }));
-  const { service } = makeService(rows);
+  const { service, getQuery } = makeService(rows);
   const result = await service.getFeed("viewer-id");
   assert.equal(result.items[0].stories.length, 30);
   assert.ok(result.nextCursor);
-  const nextPage = await service.getFeed("viewer-id", result.nextCursor!);
-  assert.ok(nextPage.items.length >= 0);
+  await service.getFeed("viewer-id", result.nextCursor!);
+  const query = getQuery();
+  assert.equal(typeof query.values[1], "string");
+  assert.match(String(query.values[2]), /^[0-9a-f-]{36}$/i);
 });
 
 test("feed rejects tampered cursors before database access", async () => {
   const { service } = makeService([]);
-  await assert.rejects(() => service.getFeed("viewer-id", "eyJpZCI6ImZha2UifQ.bad-signature"), (error: unknown) => typeof error === "object" && error !== null && "status" in error && error.status === 400);
+  await assert.rejects(() => service.getFeed("viewer-id", "eyJpZCI6ImZha2UifQ.bad-signature"), (error: unknown) => typeof error === "object" && error !== null && "getStatus" in error && typeof error.getStatus === "function" && error.getStatus() === 400);
 });
