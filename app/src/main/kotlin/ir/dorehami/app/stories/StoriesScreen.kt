@@ -39,6 +39,8 @@ fun StoriesScreen(store: SessionStore) {
     var uploading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
+    var nextCursor by remember { mutableStateOf<String?>(null) }
+    var loadingMore by remember { mutableStateOf(false) }
     var mediaUrl by remember { mutableStateOf<String?>(null) }
     var mediaBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var mediaLoading by remember { mutableStateOf(false) }
@@ -48,8 +50,9 @@ fun StoriesScreen(store: SessionStore) {
             loading = true
             error = null
             val result = repository.feed()
-            groups = result.first
-            error = result.second?.message
+            groups = result.groups
+            nextCursor = result.nextCursor
+            error = result.error?.message
             loading = false
         }
     }
@@ -163,6 +166,27 @@ fun StoriesScreen(store: SessionStore) {
                                 }
                                 Text(if (group.stories.any { !it.viewedByMe }) "●" else "○", color = MaterialTheme.colorScheme.primary)
                             }
+                        }
+                    }
+                    if (nextCursor != null) {
+                        item {
+                            TextButton(
+                                onClick = {
+                                    val cursor = nextCursor ?: return@TextButton
+                                    scope.launch {
+                                        loadingMore = true
+                                        val page = repository.feed(cursor)
+                                        if (page.error != null) error = page.error.message
+                                        else {
+                                            groups = groups + page.groups
+                                            nextCursor = page.nextCursor
+                                        }
+                                        loadingMore = false
+                                    }
+                                },
+                                enabled = !loadingMore,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text(if (loadingMore) "در حال دریافت…" else "نمایش استوری‌های بیشتر") }
                         }
                     }
                 }
