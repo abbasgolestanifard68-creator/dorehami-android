@@ -1,3 +1,4 @@
+import { BadRequestException } from "@nestjs/common";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { StoriesService } from "../src/modules/stories/stories.service";
@@ -53,5 +54,5 @@ test("feed pagination emits a signed opaque cursor when more rows exist", async 
 
 test("feed rejects tampered cursors before database access", async () => {
   const { service } = makeService([]);
-  await assert.rejects(() => service.getFeed("viewer-id", "eyJpZCI6ImZha2UifQ.bad-signature"), (error: unknown) => typeof error === "object" && error !== null && "getStatus" in error && typeof error.getStatus === "function" && error.getStatus() === 400);
+  await assert.rejects(() => service.getFeed("viewer-id", "eyJpZCI6ImZha2UifQ.bad-signature"), (error: unknown) => error instanceof BadRequestException && error.getStatus() === 400);
 });
