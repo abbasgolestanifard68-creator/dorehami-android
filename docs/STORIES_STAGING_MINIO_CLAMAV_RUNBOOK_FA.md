@@ -134,3 +134,30 @@
 
 تا تکمیل این موارد، Stories خاموش می‌ماند و هیچ زیرساخت یا هزینه‌ای ایجاد نمی‌شود.
 
+
+## نتیجه نهایی تست‌های disposable — ۲۸ دسامبر ۲۰۲۶
+
+### تأییدهای انجام‌شده
+- SeaweedFS S3 Contract #21: private identities بدون anonymous، رد دسترسی anonymous و key ناشناخته، least-privilege app identity، presigned PUT/GET، conditional replay، concurrent PUT race، exact VersionId HEAD/GET/tagging/delete و lifecycle rule round-trip: **success**.
+- SeaweedFS ARM64 smoke: binary رسمی 4.59 با checksum ثابت در QEMU اجرا شد و S3 endpoint پاسخ داد. این تست emulated است؛ native ARM64 هنوز لازم است.
+- SeaweedFS Lifecycle Runtime #6: سه تست upstream رسمی موفق:
+  - `TestLifecycleVersionedBucketCreatesDeleteMarker`
+  - `TestLifecycleNoncurrentVersionExpiration`
+  - `TestLifecycleTagFilter`
+  تست‌ها در cluster موقت `weed mini` اجرا شدند که Admin و Worker را نیز بالا می‌آورد. shard با فرمان دستی اجرا شد؛ زمان‌بندی خودکار scheduler هنوز باید در staging پایدار تأیید شود.
+- ClamAV Integration #18: image رسمی Debian 1.5.5 با digest ثابت؛ PNG سالم از مسیر عمومی و EICAR از TCP/INSTREAM: **success**.
+- Backend CI #1284 و Android CI #1981: هر دو **success**.
+
+### نکته امضای PUT
+در آزمون presigned PUT، AWS SDK در حالت پیش‌فرض checksum ناخواسته تولید می‌کرد و SeaweedFS پاسخ BadDigest می‌داد. S3Client در adapter روی `requestChecksumCalculation: WHEN_REQUIRED` و `responseChecksumValidation: WHEN_REQUIRED` تنظیم شد؛ پس از آن presigned PUT و replay واقعی موفق شدند. این تنظیم در adapter اصلی نیز اعمال شده است.
+
+### گیت‌های باقی‌مانده پیش از provisioning staging
+- [ ] اجرای scheduler خودکار روزانه و تأیید dispatch/metrics در محیط پایدار؛ تست فعلی اجرای دستی shard را پوشش می‌دهد.
+- [ ] اجرای native روی VM/سخت‌افزار ARM64؛ QEMU smoke به‌تنهایی کافی نیست.
+- [ ] مدیریت امن secretها، محدودیت شبکه، TLS و عدم دسترسی عمومی به bucket.
+- [ ] restart/recovery پس از قطع storage یا worker و بررسی queue/retryهای exact-version.
+- [ ] بررسی پایش/هشدار و security review مستقل.
+- [ ] تأیید جداگانه مالک پیش از ساخت staging.
+
+هیچ bucket واقعی، credential واقعی یا سرویس ابری ساخته نشده است. Feature flags همچنان خاموش‌اند و هیچ merge یا deployment انجام نشده است.
+
