@@ -1,3 +1,4 @@
+import { ForbiddenException } from "@nestjs/common";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -80,6 +81,12 @@ test("Stories feed returns only current, active, unblocked mutual friends", {
       assert.deepEqual(feed.items.map((group) => group.ownerId), [friend]);
       assert.equal(feed.items[0].stories.length, 1);
       assert.equal(feed.items[0].stories[0].mediaType, "image/jpeg");
+
+      await pool.query("UPDATE users SET status = 'suspended' WHERE id = $1", [viewer]);
+      await assert.rejects(
+        () => service.getFeed(viewer),
+        (error: unknown) => error instanceof ForbiddenException && error.getStatus() === 403,
+      );
     } finally {
       await database.onModuleDestroy();
     }
