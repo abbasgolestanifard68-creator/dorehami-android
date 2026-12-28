@@ -13,7 +13,7 @@ on:
     paths:
       - 'backend/**'
       - 'docs/STORIES_OBJECT_STORAGE_COMPATIBILITY_FA.md'
-      - 'docs/STORIES_STAGING_MINIO_CLAMAV_RUNBOOK_FA.yml'
+      - 'docs/STORIES_STAGING_MINIO_CLAMAV_RUNBOOK_FA.md'
       - '.github/workflows/stories-seaweedfs-lifecycle.yml'
   workflow_dispatch:
 
