@@ -12,7 +12,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createHash } from "node:crypto";
 import { createConnection } from "node:net";
-import sharp from "sharp";
+import sharp, { type Metadata } from "sharp";
 import type {
   StoryMediaType,
   StoryObjectVersion,
@@ -206,7 +206,7 @@ export class ClamAvStoryScanner implements StoryScannerPort {
       };
     }
 
-    let metadata: sharp.Metadata;
+    let metadata: Metadata;
     try {
       const image = sharp(input.bytes, { failOn: "error", limitInputPixels: MAX_IMAGE_PIXELS });
       metadata = await image.metadata();
