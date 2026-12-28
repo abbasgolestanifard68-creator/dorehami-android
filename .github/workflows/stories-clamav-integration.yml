@@ -52,7 +52,7 @@ jobs:
           for attempt in range(180):
               try:
                   with socket.create_connection(("127.0.0.1", 3310), timeout=2) as sock:
-                      sock.sendall(b"zPING\\0")
+                      sock.sendall(b"zPING\0")
                       response = sock.recv(32)
                       if b"PONG" in response:
                           print("ClamAV daemon is ready")
