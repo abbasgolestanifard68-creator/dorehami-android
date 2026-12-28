@@ -46,10 +46,28 @@ jobs:
           echo "6d4d63ecde9772b34aea4a23d159179dab050ad5d0163d2718d619c88728d8ab  /tmp/seaweedfs/seaweedfs.tar.gz" | sha256sum --check
           tar -xzf /tmp/seaweedfs/seaweedfs.tar.gz -C /tmp/seaweedfs
           test -x /tmp/seaweedfs/weed
+      - name: Configure private S3 identities (no anonymous identity)
+        run: |
+          cat > /tmp/seaweedfs/s3.json <<'JSON'
+          {
+            "identities": [
+              {
+                "name": "dorehami-ci-admin",
+                "credentials": [{"accessKey": "dorehami-ci-admin", "secretKey": "dorehami-ci-admin-secret"}],
+                "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+              },
+              {
+                "name": "dorehami-ci-app",
+                "credentials": [{"accessKey": "dorehami-ci-app", "secretKey": "dorehami-ci-app-secret"}],
+                "actions": ["Read", "List", "Tagging", "Write"]
+              }
+            ]
+          }
+          JSON
       - name: Start disposable SeaweedFS S3 gateway
         run: |
           mkdir -p /tmp/seaweedfs-data
-          /tmp/seaweedfs/weed server -s3 -dir=/tmp/seaweedfs-data -ip=127.0.0.1 \
+          /tmp/seaweedfs/weed server -s3 -s3.config=/tmp/seaweedfs/s3.json -dir=/tmp/seaweedfs-data -ip=127.0.0.1 \
             > /tmp/seaweedfs/seaweedfs.log 2>&1 &
           echo $! > /tmp/seaweedfs/seaweedfs.pid
           for attempt in $(seq 1 60); do
