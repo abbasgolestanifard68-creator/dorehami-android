@@ -77,7 +77,7 @@ export class StoriesExpiryWorker {
             [item.id],
           );
           await client.query(
-            "UPDATE stories SET deleted_at = now() WHERE id = $1 AND status IN ('expired','deleted')",
+            "UPDATE stories SET deleted_at = now() WHERE id = $1 AND status IN ('expired','deleted','rejected')",
             [item.story_id],
           );
         });
