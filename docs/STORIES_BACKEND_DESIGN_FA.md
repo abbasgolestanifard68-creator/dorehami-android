@@ -124,3 +124,10 @@ Correction to the earlier dependency note: the current main branch contains a Fr
 The current draft API accepts `GET /v1/stories/feed?limit=20&cursor=<opaque>`. The limit is validated from 1 to 100 owner groups. Pagination is owner-group based and never splits one owner's active stories between pages. The signed cursor binds the feed snapshot, unread state, latest publication timestamp, and owner UUID. Groups are ordered unread-first, then newest latest-story timestamp, then owner UUID; stories inside a group are ordered by publication time ascending and story UUID. New stories published after the first page snapshot do not shift later pages.
 
 The feed SQL re-checks active and age-eligible viewer/owner accounts, accepted friendship, either-direction blocks, publication status, and server-time expiry on every request. The response contains no object key, version identifier, signed media URL, or viewer identity. The database migration and this feed slice remain in an unmerged draft PR pending CI and review.
+
+
+### Security review closure — cursor binding and eligibility response
+
+The feed cursor payload now includes the authenticated `viewerId`; HMAC verification also checks exact viewer equality, so a valid cursor copied from account A is rejected for account B before any feed query. A regression test covers cross-viewer replay.
+
+The Stories route uses a scoped session guard that validates the access-token/session without globally changing other endpoints. `StoriesService` then locks and checks the viewer row (`status='active'` and `age_verified_at IS NOT NULL`) inside the feed transaction and returns `403 ACCOUNT_NOT_ELIGIBLE` when the account is not eligible. The SQL feed query repeats eligibility predicates as defense in depth. An integration test covers a suspended viewer. Other endpoints retain the existing `AccessTokenGuard` behavior.
