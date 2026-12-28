@@ -11,7 +11,7 @@ import { Pool, type PoolClient } from "pg";
 const MIGRATION_ADVISORY_LOCK_KEY = 20261228;
 
 function sha256(content: string): string {
-  return createHash("sha256").update(content, "utf8").digest("hex");
+  return createHash("sha256").update(content.replace(/\r\n/g, "\n"), "utf8").digest("hex");
 }
 
 async function applyMigrations(client: PoolClient): Promise<void> {
