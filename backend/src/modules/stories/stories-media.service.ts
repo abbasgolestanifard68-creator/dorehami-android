@@ -131,19 +131,19 @@ export class StoriesMediaService {
       const object = await this.storage.inspectLatestVersion({ objectKey: intent.object_key });
       if (!object.versionId || object.contentLength !== Number(intent.expected_size_bytes) ||
           object.contentType !== intent.expected_media_type) {
-        await this.rejectUpload(intent.story_id, intentId);
+        await this.rejectUpload(intent.story_id, intentId, intent.object_key, object.versionId);
         throw new BadRequestException({ code: "STORY_UPLOAD_OBJECT_MISMATCH" });
       }
       const bytes = await this.storage.readExactVersion({ objectKey: intent.object_key, versionId: object.versionId });
       if (bytes.byteLength !== Number(intent.expected_size_bytes) || bytes.byteLength > MAX_BYTES) {
-        await this.rejectUpload(intent.story_id, intentId);
+        await this.rejectUpload(intent.story_id, intentId, intent.object_key, object.versionId);
         throw new BadRequestException({ code: "STORY_UPLOAD_SIZE_MISMATCH" });
       }
       const actualType = detectImageType(bytes);
       const digest = createHash("sha256").update(bytes).digest("hex");
       if (actualType !== intent.expected_media_type ||
           (object.checksumSha256 && !safeDigestEqual(object.checksumSha256.toLowerCase(), digest))) {
-        await this.rejectUpload(intent.story_id, intentId);
+        await this.rejectUpload(intent.story_id, intentId, intent.object_key, object.versionId);
         throw new BadRequestException({ code: "STORY_UPLOAD_CONTENT_MISMATCH" });
       }
 
@@ -153,14 +153,14 @@ export class StoriesMediaService {
         expectedSha256: digest,
       });
       if (scan.verdict !== "clean") {
-        await this.rejectUpload(intent.story_id, intentId);
+        await this.rejectUpload(intent.story_id, intentId, intent.object_key, object.versionId);
         throw new BadRequestException({ code: "STORY_MEDIA_REJECTED" });
       }
       if (scan.detectedMediaType !== intent.expected_media_type || !safeDigestEqual(scan.sha256.toLowerCase(), digest) ||
           !Number.isInteger(scan.width) || !Number.isInteger(scan.height) ||
           scan.width < 1 || scan.height < 1 || scan.width > MAX_IMAGE_DIMENSION ||
           scan.height > MAX_IMAGE_DIMENSION || scan.width * scan.height > MAX_IMAGE_PIXELS) {
-        await this.rejectUpload(intent.story_id, intentId);
+        await this.rejectUpload(intent.story_id, intentId, intent.object_key, object.versionId);
         throw new BadRequestException({ code: "STORY_MEDIA_VALIDATION_FAILED" });
       }
 
@@ -191,10 +191,27 @@ export class StoriesMediaService {
     }
   }
 
-  private async rejectUpload(storyId: string, intentId: string): Promise<void> {
+  private async rejectUpload(
+    storyId: string,
+    intentId: string,
+    objectKey?: string,
+    versionId?: string,
+  ): Promise<void> {
     await this.database.transaction(async (client) => {
-      await client.query("UPDATE stories SET status = 'rejected' WHERE id = $1 AND status IN ('upload_pending','pending_scan','scanning')", [storyId]);
+      await client.query(
+        `UPDATE stories SET status = 'rejected',
+           object_version_id = COALESCE($2, object_version_id)
+         WHERE id = $1 AND status IN ('upload_pending','pending_scan','scanning')`,
+        [storyId, versionId ?? null],
+      );
       await client.query("UPDATE story_upload_intents SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL", [intentId]);
+      if (objectKey && versionId) {
+        await client.query(
+          `INSERT INTO story_cleanup_queue (story_id, object_key, object_version_id)
+           VALUES ($1, $2, $3) ON CONFLICT (story_id) DO NOTHING`,
+          [storyId, objectKey, versionId],
+        );
+      }
     });
   }
 
