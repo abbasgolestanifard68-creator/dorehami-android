@@ -19,6 +19,6 @@ export class StoriesController {
     @Req() request: AuthenticatedRequest,
     @Query(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })) query: StoryFeedQueryDto,
   ) {
-    return this.stories.getFeed(request.auth!.userId, query.cursor);
+    return this.stories.getFeed(request.auth!.userId, query.cursor, query.limit);
   }
 }
