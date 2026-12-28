@@ -45,7 +45,7 @@ test("plans remain hidden before the immutable purchase opening time", async () 
   assert.equal(queries, 1, "plan catalog must not be queried before purchase opens");
 });
 
-test("threshold cannot be recorded below 200,000 eligible accounts", async () => {
+test("threshold cannot be recorded below the shared 200,000-account policy", async () => {
   const database = fakeDatabase(async () => {
     throw new Error("database must not be queried");
   });
