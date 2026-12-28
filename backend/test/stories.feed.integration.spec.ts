@@ -24,7 +24,8 @@ test("Stories feed returns only current, active, unblocked mutual friends", {
        RETURNING id, username`,
       [usernames],
     );
-    userIds = users.rows.map((row) => row.id);
+    const userByName = new Map(users.rows.map((row) => [row.username, row.id]));
+    userIds = usernames.map((username) => userByName.get(username)!);
     assert.equal(userIds.length, 6);
     const [viewer, friend, blocked, stranger, expired, suspended] = userIds;
 
