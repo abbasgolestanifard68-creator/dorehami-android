@@ -3,6 +3,7 @@ export interface AppEnvironment extends Record<string, unknown> {
   PORT: number;
   DATABASE_URL?: string;
   DATABASE_SSL: boolean;
+  DATABASE_TLS_HOST?: string;
   TRUST_PROXY: boolean;
   TRUST_PROXY_HOPS: number;
   DB_POOL_MAX: number;
@@ -41,6 +42,7 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
   if (!["development", "test", "production"].includes(nodeEnv)) throw new Error("NODE_ENV must be development, test, or production");
   const databaseUrl = typeof input.DATABASE_URL === "string" && input.DATABASE_URL.trim() ? input.DATABASE_URL.trim() : undefined;
   if (nodeEnv === "production" && !databaseUrl) throw new Error("DATABASE_URL is required in production");
+  const databaseTlsHost = typeof input.DATABASE_TLS_HOST === "string" && input.DATABASE_TLS_HOST.trim() ? input.DATABASE_TLS_HOST.trim() : undefined;
   const rateLimitStorage = (input.RATE_LIMIT_STORAGE ?? (nodeEnv === "production" ? "redis" : "memory")) as string;
   if (rateLimitStorage !== "memory" && rateLimitStorage !== "redis") throw new Error("RATE_LIMIT_STORAGE must be memory or redis");
   const redisUrl = typeof input.REDIS_URL === "string" && input.REDIS_URL.trim() ? input.REDIS_URL.trim() : undefined;
@@ -66,6 +68,7 @@ export function validateEnvironment(input: Record<string, unknown>): AppEnvironm
     PORT: parseInteger(input.PORT, 3000, "PORT", 1, 65535),
     DATABASE_URL: databaseUrl,
     DATABASE_SSL: parseBoolean(input.DATABASE_SSL, nodeEnv === "production", "DATABASE_SSL"),
+    DATABASE_TLS_HOST: databaseTlsHost,
     TRUST_PROXY: parseBoolean(input.TRUST_PROXY, false, "TRUST_PROXY"),
     TRUST_PROXY_HOPS: parseInteger(input.TRUST_PROXY_HOPS, input.TRUST_PROXY === true || input.TRUST_PROXY === "true" ? 1 : 0, "TRUST_PROXY_HOPS", 0, 5),
     DB_POOL_MAX: parseInteger(input.DB_POOL_MAX, 10, "DB_POOL_MAX", 1, 50),
