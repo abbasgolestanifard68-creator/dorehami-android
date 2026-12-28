@@ -90,8 +90,8 @@ object Api {
             headers.forEach { (name, value) ->
                 if (name.isNotBlank() && value.isNotBlank() &&
                     !name.equals("Authorization", ignoreCase = true) &&
-                    !name.contains("\\r") && !name.contains("\\n") &&
-                    !value.contains("\\r") && !value.contains("\\n")) {
+                    !name.contains("\r") && !name.contains("\n") &&
+                    !value.contains("\r") && !value.contains("\n")) {
                     builder.header(name, value)
                 }
             }
