@@ -4,6 +4,7 @@ import { StoriesAccessTokenGuard } from "./stories-access-token.guard";
 import { StoriesController } from "./stories.controller";
 import { StoriesService } from "./stories.service";
 import { StoriesMediaService } from "./stories-media.service";
+import { StoriesExpiryWorker } from "./stories-expiry.worker";
 import {
   STORY_SCANNER,
   STORY_STORAGE,
@@ -17,10 +18,11 @@ import {
   providers: [
     StoriesService,
     StoriesMediaService,
+    StoriesExpiryWorker,
     StoriesAccessTokenGuard,
     { provide: STORY_STORAGE, useClass: UnconfiguredStoryStorage },
     { provide: STORY_SCANNER, useClass: UnconfiguredStoryScanner },
   ],
-  exports: [StoriesService, StoriesMediaService],
+  exports: [StoriesService, StoriesMediaService, StoriesExpiryWorker],
 })
 export class StoriesModule {}
