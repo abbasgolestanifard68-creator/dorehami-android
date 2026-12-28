@@ -352,6 +352,29 @@ export class SubscriptionService {
     }
 
     return this.database.transaction(async (client) => {
+      // Multiple distinct orders for one user may be paid at the same time.
+      // Lock the user first, then re-read and lock this order. This serializes
+      // entitlement extension per user so concurrent callbacks cannot both
+      // observe the same MAX(expires_at) and create overlapping periods.
+      const orderLocator = await client.query<{ id: string; user_id: string }>(
+        `SELECT id, user_id
+         FROM subscription_orders
+         WHERE payment_provider = $1 AND provider_order_id = $2`,
+        [providerKey, payment.providerOrderId],
+      );
+      const locator = orderLocator.rows[0];
+      if (!locator) {
+        throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND", message: "The payment order was not found." });
+      }
+
+      const userLock = await client.query<{ id: string }>(
+        "SELECT id FROM users WHERE id = $1 FOR UPDATE",
+        [locator.user_id],
+      );
+      if (!userLock.rows[0]) {
+        throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND", message: "The payment order was not found." });
+      }
+
       const orderResult = await client.query<{
         id: string;
         user_id: string;
@@ -364,11 +387,14 @@ export class SubscriptionService {
         `SELECT id, user_id, status, amount_irr_snapshot, currency_snapshot, duration_months_snapshot,
                 referral_manager_user_id
          FROM subscription_orders
-         WHERE payment_provider = $1 AND provider_order_id = $2
+         WHERE id = $1 AND payment_provider = $2 AND provider_order_id = $3
          FOR UPDATE`,
-        [providerKey, payment.providerOrderId],
+        [locator.id, providerKey, payment.providerOrderId],
       );
       const order = orderResult.rows[0];
+      if (!order) {
+        throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND", message: "The payment order was not found." });
+      }
       if (!order) throw new NotFoundException({ code: "SUBSCRIPTION_ORDER_NOT_FOUND", message: "The payment order was not found." });
       if (order.status === "paid") return { status: "paid", duplicate: true };
       if (order.status === "payment_failed") return { status: "payment_failed", duplicate: true };
