@@ -23,7 +23,6 @@ import ir.dorehami.app.chat.ConversationKind
 import ir.dorehami.app.data.SessionStore
 import ir.dorehami.app.net.Api
 import ir.dorehami.app.net.ApiResult
-import ir.dorehami.app.stories.StoriesScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -226,7 +225,7 @@ fun HomeScreen(
                         UtilityPlaceholder("دوستان", "رابط و API دوستان آماده‌اند؛ اتصال شبکه پس از HTTPS Staging و موفقیت E2E فعال می‌شود.", "👥")
                     }
                     utilityPage == "تماس‌ها" -> UtilityPlaceholder("تماس‌ها", "تماس صوتی و تصویری پس از تکمیل signaling، TURN و آزمون شبکه فعال می‌شود.", "📞")
-                    utilityPage == "استوری" -> StoriesScreen(store)
+                    utilityPage == "استوری" -> UtilityPlaceholder("استوری", "استوری‌ها فقط برای دوستان/مخاطبان متقابل نمایش داده می‌شوند و پس از ۲۴ ساعت منقضی خواهند شد. اتصال واقعی هنوز آماده نیست.", "⭕")
                     utilityPage == "پشتیبانی" -> UtilityPlaceholder("پشتیبانی", "گفت‌وگوی پشتیبانی و تیکت‌ها پس از اتصال سرویس عملیاتی در این بخش قرار می‌گیرند.", "🎧")
                     utilityPage == "تنظیمات" -> UtilityPlaceholder("تنظیمات", "تنظیمات حساب، حریم خصوصی و اعلان‌ها پس از اتصال به API در این بخش فعال می‌شوند.", "⚙️")
                     else -> Column(Modifier.fillMaxSize()) {
