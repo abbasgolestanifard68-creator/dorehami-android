@@ -29,3 +29,4 @@ Production migration execution requires a reviewed change, backup and explicit o
 - Applying migrations to a live database requires the normal reviewed migration, backup and explicit owner approval.
 
 - `019_user_profile_fields.sql` — نام، نام خانوادگی، جنسیت و آیدی اختیاری اینستاگرام؛ شاخص یکتایی case-insensitive برای آیدی اینستاگرام.
+- `020_stories_foundation.sql` — جداول افزایشی استوری، upload intent یک‌بارمصرف، بازدید یکتا و صف حذف نسخه‌محور؛ فقط schema است و به‌تنهایی API یا worker را فعال نمی‌کند.
