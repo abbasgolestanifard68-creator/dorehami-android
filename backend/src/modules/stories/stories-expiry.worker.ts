@@ -1,0 +1,107 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { DatabaseService } from "../database/database.service";
+import { STORY_STORAGE, type StoryStoragePort } from "./stories-media.ports";
+
+const MAX_BATCH_SIZE = 200;
+
+@Injectable()
+export class StoriesExpiryWorker {
+  constructor(
+    private readonly database: DatabaseService,
+    @Inject(STORY_STORAGE) private readonly storage: StoryStoragePort,
+  ) {}
+
+  async runBatch(requestedBatchSize = 50) {
+    const batchSize = Number.isInteger(requestedBatchSize)
+      ? Math.min(MAX_BATCH_SIZE, Math.max(1, requestedBatchSize))
+      : 50;
+
+    const claimed = await this.database.transaction(async (client) => {
+      const expired = await client.query<{ id: string; object_key: string; object_version_id: string | null }>(
+        `WITH due AS (
+           SELECT id FROM stories
+           WHERE status = 'published' AND expires_at <= now()
+           ORDER BY expires_at ASC
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED
+         )
+         UPDATE stories s SET status = 'expired'
+         FROM due WHERE s.id = due.id
+         RETURNING s.id, s.object_key, s.object_version_id`,
+        [batchSize],
+      );
+
+      for (const story of expired.rows) {
+        if (story.object_version_id) {
+          await client.query(
+            `INSERT INTO story_cleanup_queue (story_id, object_key, object_version_id)
+             VALUES ($1, $2, $3) ON CONFLICT (story_id) DO NOTHING`,
+            [story.id, story.object_key, story.object_version_id],
+          );
+        }
+      }
+
+      // Reserve each row for five minutes before leaving the transaction.
+      // A crashed worker therefore releases the lease automatically.
+      const queue = await client.query<{
+        id: string; story_id: string; object_key: string; object_version_id: string;
+      }>(
+        `WITH due AS (
+           SELECT id FROM story_cleanup_queue
+           WHERE deleted_at IS NULL AND next_retry_at <= now()
+           ORDER BY next_retry_at ASC, id ASC
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED
+         )
+         UPDATE story_cleanup_queue q
+         SET next_retry_at = now() + interval '5 minutes'
+         FROM due WHERE q.id = due.id
+         RETURNING q.id, q.story_id, q.object_key, q.object_version_id`,
+        [batchSize],
+      );
+      return { expiredCount: expired.rowCount ?? 0, queue: queue.rows };
+    });
+
+    let deleted = 0;
+    let failed = 0;
+    for (const item of claimed.queue) {
+      try {
+        await this.storage.deleteExactVersion({
+          objectKey: item.object_key,
+          versionId: item.object_version_id,
+        });
+        await this.database.transaction(async (client) => {
+          await client.query(
+            "UPDATE story_cleanup_queue SET deleted_at = now(), last_error_code = NULL WHERE id = $1 AND deleted_at IS NULL",
+            [item.id],
+          );
+          await client.query(
+            "UPDATE stories SET deleted_at = now() WHERE id = $1 AND status IN ('expired','deleted')",
+            [item.story_id],
+          );
+        });
+        deleted += 1;
+      } catch {
+        failed += 1;
+        await this.database.transaction((client) =>
+          client.query(
+            `UPDATE story_cleanup_queue
+             SET retry_count = retry_count + 1,
+                 next_retry_at = now() + ($2::integer * interval '1 second'),
+                 last_error_code = 'STORAGE_DELETE_FAILED'
+             WHERE id = $1 AND deleted_at IS NULL`,
+            [item.id, Math.min(24 * 60 * 60, 60 * (2 ** Math.min(10, 1)))],
+          ),
+        );
+      }
+    }
+
+    return {
+      expired: claimed.expiredCount,
+      attempted: claimed.queue.length,
+      deleted,
+      failed,
+      moreMayRemain: claimed.expiredCount === batchSize || claimed.queue.length === batchSize,
+    };
+  }
+}
