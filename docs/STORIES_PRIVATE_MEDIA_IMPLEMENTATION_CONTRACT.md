@@ -67,3 +67,12 @@ C. Integrate a real malware scanner and safe image decoder; prove fail-closed te
 D. Enable expiry worker on staging; run retry, duplicate-worker and restore/cleanup drills.
 E. Wire Android Stories UI to the API while feature flag remains off; run Android CI and device tests.
 F. Independent security review and owner approval; only then may merge, staging activation and production rollout be considered.
+
+
+## Implementation status — 28 December 2026
+
+- Backend PR #166 now contains authenticated upload-intent creation/completion, authorized media URL issuance, owner deletion, owner-only viewer listing, fail-closed storage/scanner ports, a cleanup worker and a CLI entrypoint.
+- A PostgreSQL integration test exercises the lifecycle using fake storage/scanner adapters. This validates application/database orchestration only; it does not prove a real provider or antivirus engine.
+- Android PR #167 contains a Compose screen, gallery image selection, bounded 10 MiB read, direct bearer-free PUT to a presigned URL, completion, feed cursor pagination and short-lived media URL display. Its Stories feature flag is intentionally false.
+- The storage and scanner implementations are deliberately unconfigured by default. This is a safe gate, not a production-ready media provider. The worker CLI must not be scheduled until exact-version storage deletion is configured and tested.
+- Outstanding external work: choose and provision a private versioned S3-compatible service and a real image malware/content scanner in an owner-approved free staging environment; implement adapters with official SDKs and committed lockfile; run provider/scanner contract tests; configure the worker schedule; complete staging E2E and security review. Only then change the Android flag and consider merge/deployment with separate owner approval.
