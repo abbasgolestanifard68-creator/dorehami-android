@@ -39,16 +39,15 @@ test("Stories feed returns only current, active, unblocked mutual friends", {
     const storyRows = await pool.query(
       `INSERT INTO stories (owner_user_id, status, object_key, object_version_id, media_type, size_bytes, published_at, expires_at)
        VALUES
-         ($1, 'published', $7, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours'),
-         ($2, 'published', $8, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours'),
-         ($3, 'published', $9, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours'),
-         ($4, 'published', $10, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours'),
-         ($5, 'published', $11, 'v1', 'image/jpeg', 100, now() - interval '25 hours', now() - interval '1 hour'),
-         ($6, 'published', $12, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours')
+         ($1, 'published', $6, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours'),
+         ($2, 'published', $7, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours'),
+         ($3, 'published', $8, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours'),
+         ($4, 'published', $9, 'v1', 'image/jpeg', 100, now() - interval '25 hours', now() - interval '1 hour'),
+         ($5, 'published', $10, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours')
        RETURNING id`,
-      [friend, blocked, stranger, expired, expired, suspended,
+      [friend, blocked, stranger, expired, suspended,
        `stories/${suffix}/friend`, `stories/${suffix}/blocked`, `stories/${suffix}/stranger`,
-       `stories/${suffix}/expired`, `stories/${suffix}/expired-duplicate`, `stories/${suffix}/suspended`],
+       `stories/${suffix}/expired`, `stories/${suffix}/suspended`],
     );
     storyIds = storyRows.rows.map((row) => row.id);
 
