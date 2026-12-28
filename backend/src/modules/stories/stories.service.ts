@@ -21,7 +21,7 @@ export class StoriesService {
   private readonly cursorSecret: string;
   private readonly pageSize = 30;
 
-  constructor(private readonly db: DatabaseService, @Inject(ConfigService) config: ConfigService) {
+  constructor(@Inject(DatabaseService) private readonly db: DatabaseService, @Inject(ConfigService) config: ConfigService) {
     this.cursorSecret = config.getOrThrow<string>("RATE_LIMIT_KEY_SECRET");
   }
 
