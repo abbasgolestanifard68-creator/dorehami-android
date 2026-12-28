@@ -61,6 +61,9 @@ export class PayoutDestinationService {
     const keyVersion = this.config.get<string>("PAYOUT_ENCRYPTION_KEY_VERSION", "v1");
 
     return this.database.transaction(async (client) => {
+      // Serialize default-destination changes for this manager to avoid racing
+      // the partial unique index when two Shebas are added concurrently.
+      await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [managerUserId]);
       await client.query(
         "UPDATE acquisition_payout_destinations SET is_default = false WHERE manager_user_id = $1 AND disabled_at IS NULL",
         [managerUserId],
