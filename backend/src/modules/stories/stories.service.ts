@@ -44,12 +44,12 @@ export class StoriesService {
     const cursor = this.decodeCursor(rawCursor);
     const result = await this.db.transaction((client) => client.query<StoryFeedRow>(
       `SELECT s.id, owner.id AS owner_id,
-         COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', owner.first_name, owner.last_name)), ''), owner.username) AS owner_display_name,
+         COALESCE(NULLIF(BTRIM(CONCAT_WS(' ', owner.first_name, owner.last_name)), ''), owner.username, 'کاربر دورهمی') AS owner_display_name,
          s.media_type, s.published_at, s.expires_at,
          (sv.viewer_user_id IS NOT NULL) AS viewed_by_me
        FROM stories s
-       JOIN users owner ON owner.id = s.owner_user_id AND owner.status = 'active'
-       JOIN users viewer ON viewer.id = $1 AND viewer.status = 'active'
+       JOIN users owner ON owner.id = s.owner_user_id AND owner.status = 'active' AND owner.age_verified_at IS NOT NULL
+       JOIN users viewer ON viewer.id = $1 AND viewer.status = 'active' AND viewer.age_verified_at IS NOT NULL
        LEFT JOIN story_views sv ON sv.story_id = s.id AND sv.viewer_user_id = viewer.id
        WHERE s.status = 'published' AND s.expires_at > now()
          AND (s.published_at, s.id) < (COALESCE($2::timestamptz, 'infinity'::timestamptz), COALESCE($3::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
