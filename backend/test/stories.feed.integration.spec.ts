@@ -13,7 +13,7 @@ test("Stories feed returns only current, active, unblocked mutual friends", {
 }, async () => {
   if (!databaseUrl) return;
   const pool = new Pool({ connectionString: databaseUrl, max: 4 });
-  const suffix = randomUUID().replace(/-/g, "").slice(0, 10);
+  const suffix = randomUUID().replace(/-/g, "").slice(0, 6);
   const usernames = [
     "viewer", "friend", "blocked_by_owner", "blocked_by_viewer",
     "stranger", "pending", "removed", "expired", "suspended",
@@ -62,7 +62,7 @@ test("Stories feed returns only current, active, unblocked mutual friends", {
          ($7, 'published', $15, 'v1', 'image/jpeg', 100, now() - interval '26 hours', now() - interval '25 hours', now() - interval '1 hour'),
          ($8, 'published', $16, 'v1', 'image/jpeg', 100, now() - interval '2 hours', now() - interval '1 hour', now() + interval '23 hours')
        RETURNING id`,
-      [friend, blockedByOwner, blockedByViewer, usernames[4] && userByName.get(usernames[4]), pending, removed, expired, suspended,
+      [friend, blockedByOwner, blockedByViewer, userByName.get(usernames[4])!, pending, removed, expired, suspended,
        `stories/${suffix}/friend`, `stories/${suffix}/blocked-by-owner`, `stories/${suffix}/blocked-by-viewer`,
        `stories/${suffix}/stranger`, `stories/${suffix}/pending`, `stories/${suffix}/removed`,
        `stories/${suffix}/expired`, `stories/${suffix}/suspended`],
