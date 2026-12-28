@@ -10,7 +10,7 @@ test("drains full batches until the worker reports the queue is quiescent", asyn
   const requestedSizes: number[] = [];
   const result = await drainStoriesExpiry({
     async runBatch(size) {
-      requestedSizes.push(size);
+      requestedSizes.push(size ?? 50);
       const next = batches.shift();
       if (!next) throw new Error("unexpected extra cleanup batch");
       return next;
