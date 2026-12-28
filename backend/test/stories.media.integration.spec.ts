@@ -65,7 +65,7 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
   const database = new DatabaseService(config);
   const storage = new FakeStoryStorage(png, "image/png");
   const scanner = new FakeStoryScanner("image/png", digest);
-  const storyIds: string[] = [];
+  const intent.storyIds: string[] = [];
   try {
     await pool.query(
       "INSERT INTO users (id, username, age_verified_at, age_policy_version) VALUES ($1, $2, now(), 'test')",
@@ -73,7 +73,7 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
     );
     const media = new StoriesMediaService(database, storage, scanner);
     const intent = await media.createUploadIntent(userId, { mediaType: "image/png", sizeBytes: png.byteLength });
-    storyIds.push(intent.storyId);
+    intent.storyIds.push(intent.intent.storyId);
     assert.equal(intent.uploadMethod, "PUT");
     assert.ok(intent.uploadExpiresAt);
 
@@ -82,25 +82,25 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
 
     const published = await pool.query(
       "SELECT status, object_version_id, expires_at = published_at + interval '24 hours' AS exact_expiry FROM stories WHERE id = $1",
-      [intent.storyId],
+      [intent.intent.storyId],
     );
     assert.equal(published.rows[0].status, "published");
     assert.equal(published.rows[0].object_version_id, "test-version-1");
     assert.equal(published.rows[0].exact_expiry, true);
 
-    const mediaGrant = await media.getMedia(userId, storyId);
+    const mediaGrant = await media.getMedia(userId, intent.storyId);
     assert.equal(mediaGrant.mediaUrl, "https://storage.invalid/read-once");
-    const views = await pool.query("SELECT count(*)::int AS count FROM story_views WHERE story_id = $1", [storyId]);
+    const views = await pool.query("SELECT count(*)::int AS count FROM story_views WHERE story_id = $1", [intent.storyId]);
     assert.equal(views.rows[0].count, 1);
 
-    const deleted = await media.deleteStory(userId, storyId);
+    const deleted = await media.deleteStory(userId, intent.storyId);
     assert.equal(deleted.deleted, true);
     const worker = new StoriesExpiryWorker(database, storage);
     const cleanup = await worker.runBatch(10);
     assert.equal(cleanup.deleted, 1);
     assert.equal(storage.deleted.length, 1);
     assert.equal(storage.deleted[0].versionId, "test-version-1");
-    const queue = await pool.query("SELECT deleted_at IS NOT NULL AS done FROM story_cleanup_queue WHERE story_id = $1", [storyId]);
+    const queue = await pool.query("SELECT deleted_at IS NOT NULL AS done FROM story_cleanup_queue WHERE story_id = $1", [intent.storyId]);
     assert.equal(queue.rows[0].done, true);
 
     const infectedMedia = new StoriesMediaService(database, storage, new InfectedStoryScanner());
@@ -108,7 +108,7 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
     await assert.rejects(() => infectedMedia.completeUpload(userId, infectedIntent.uploadIntentId));
     const rejected = await pool.query(
       "SELECT status, object_version_id FROM stories WHERE id = $1",
-      [infectedIntent.storyId],
+      [infectedIntent.intent.storyId],
     );
     assert.equal(rejected.rows[0].status, "rejected");
     assert.equal(rejected.rows[0].object_version_id, "test-version-1");
@@ -116,12 +116,12 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
     assert.equal(rejectedCleanup.deleted, 1);
     const rejectedQueue = await pool.query(
       "SELECT deleted_at IS NOT NULL AS done FROM story_cleanup_queue WHERE story_id = $1",
-      [infectedIntent.storyId],
+      [infectedIntent.intent.storyId],
     );
     assert.equal(rejectedQueue.rows[0].done, true);
-    storyIds.push(infectedIntent.storyId);
+    intent.storyIds.push(infectedIntent.intent.storyId);
   } finally {
-    for (const id of storyIds) {
+    for (const id of intent.storyIds) {
       await pool.query("DELETE FROM story_cleanup_queue WHERE story_id = $1", [id]);
       await pool.query("DELETE FROM story_upload_intents WHERE story_id = $1", [id]);
       await pool.query("DELETE FROM story_views WHERE story_id = $1", [id]);
