@@ -208,9 +208,8 @@ export class ClamAvStoryScanner implements StoryScannerPort {
 
     let metadata: Metadata;
     try {
-      const image = sharp(input.bytes, { failOn: "error", limitInputPixels: MAX_IMAGE_PIXELS });
-      metadata = await image.metadata();
-      await image.rotate().toBuffer();
+      metadata = await sharp(input.bytes, { failOn: "error", limitInputPixels: MAX_IMAGE_PIXELS }).metadata();
+      await sharp(input.bytes, { failOn: "error", limitInputPixels: MAX_IMAGE_PIXELS }).rotate().toBuffer();
     } catch {
       return {
         verdict: "infected",
