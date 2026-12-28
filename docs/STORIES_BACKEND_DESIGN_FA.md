@@ -12,8 +12,8 @@
 
 ## Existing dependencies and blockers
 
-1. The repository has authenticated NestJS APIs, PostgreSQL migrations, and a private S3-compatible object-storage signer used by report evidence.
-2. That signer requires private storage configuration and exact object version IDs. No production bucket, credentials, or ClamAV service are provisioned.
+1. The repository has authenticated NestJS APIs and PostgreSQL migrations. The current backend source inspection did not locate a production-ready S3-compatible object-storage signer or Stories storage adapter.
+2. Support evidence schema includes file scan metadata, but that is not proof of an operational malware scanner or private object-storage pipeline. No production bucket, credentials, or ClamAV service are provisioned.
 3. The backend now has a server-authoritative FriendsModule and additive friendship/block schema (`017_friendships_privacy.sql`). The feed must use accepted edges and re-check either-direction blocks on every read; pending requests and one-way relationships never qualify.
 4. Existing malware scanning/signature validation is scoped to report evidence (JPEG, PNG, WebP, PDF). It must not be assumed to safely scan video.
 5. The current mobile Stories surface is a navigation placeholder; no story service is active.
