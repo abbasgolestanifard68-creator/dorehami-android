@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { randomInt } from "node:crypto";
 import { DatabaseService } from "../database/database.service";
 import { STORY_STORAGE, type StoryStoragePort } from "./stories-media.ports";
 
@@ -83,14 +84,20 @@ export class StoriesExpiryWorker {
         deleted += 1;
       } catch {
         failed += 1;
+        const retryLimitReached = item.retry_count >= 20;
+        const retryDelaySeconds = Math.min(24 * 60 * 60, 60 * (2 ** Math.min(10, item.retry_count)) + randomInt(0, 30));
         await this.database.transaction((client) =>
           client.query(
             `UPDATE story_cleanup_queue
              SET retry_count = retry_count + 1,
-                 next_retry_at = now() + ($2::integer * interval '1 second'),
-                 last_error_code = 'STORAGE_DELETE_FAILED'
+                 next_retry_at = CASE WHEN $2::boolean
+                   THEN now() + interval '365 days'
+                   ELSE now() + ($3::integer * interval '1 second') END,
+                 last_error_code = CASE WHEN $2::boolean
+                   THEN 'STORAGE_DELETE_RETRY_LIMIT'
+                   ELSE 'STORAGE_DELETE_FAILED' END
              WHERE id = $1 AND deleted_at IS NULL`,
-            [item.id, Math.min(24 * 60 * 60, 60 * (2 ** Math.min(10, item.retry_count)))],
+            [item.id, retryLimitReached, retryDelaySeconds],
           ),
         );
       }
