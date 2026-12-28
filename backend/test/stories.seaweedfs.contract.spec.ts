@@ -94,7 +94,7 @@ test("SeaweedFS S3 contract: private access, version pinning, replay, tagging an
       ContentLength: originalBytes.length,
       IfNoneMatch: "*",
       Tagging: "state=quarantine",
-    }), { expiresIn: 60 });
+    }), { expiresIn: 60, unhoistableHeaders: new Set(["x-amz-tagging"]) });
     const firstUpload = await fetch(signedUploadUrl, {
       method: "PUT",
       headers: {
@@ -145,7 +145,7 @@ test("SeaweedFS S3 contract: private access, version pinning, replay, tagging an
         "If-None-Match": "*",
         "x-amz-tagging": "state=quarantine",
       },
-      body: Buffer.from("replayed-overwrite"),
+      body: originalBytes,
     });
     assert.equal(replayResponse.status, 412, "replaying the signed conditional upload must be rejected with 412");
 
