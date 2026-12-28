@@ -96,3 +96,41 @@
 - تست فعلی lifecycle فقط ذخیره و بازخوانی rule مربوط به tag quarantine را بررسی می‌کند؛ رفتار زمان‌بندی و حذف واقعی lifecycle هنوز باید در مرحله بعد جداگانه آزمایش شود.
 - هیچ تغییری در feature flagها اعمال نشده؛ `STORIES_ENABLED=false` و `USE_STORIES_API=false` باقی می‌مانند.
 
+
+## CI واقعی و الزامات worker در SeaweedFS — ۲۸ دسامبر ۲۰۲۶
+
+### تست‌های رایگان و disposable
+
+- Workflow ذخیره‌سازی: `.github/workflows/stories-seaweedfs-contract.yml` با SeaweedFS 4.59 و SHA-256 فایل رسمی.
+- Workflow ضدویروس: `.github/workflows/stories-clamav-integration.yml` با image رسمی و digest ثابت:
+  `clamav/clamav-debian:1.5.5@sha256:cae7b04f62d66416f2355847b4b300df1d6c18244a15cc6ec1733665eafac9a4`.
+- آزمون ClamAV یک PNG سالم را از مسیر عمومی scanner عبور می‌دهد و EICAR را از طریق TCP/INSTREAM واقعی بررسی می‌کند.
+- آخرین اجرای تأییدشده: SeaweedFS contract run `52276657974` و ClamAV integration run `52276657927`، هر دو موفق.
+- این آزمون‌ها هیچ bucket واقعی، credential واقعی یا داده کاربر ندارند.
+
+### Lifecycle در SeaweedFS: پیش‌نیاز عملیاتی
+
+نکته مهم: **فقط S3 gateway برای اجرای Lifecycle کافی نیست.**
+
+- برای scheduler خودکار، سرویس `weed admin` و حداقل یک `weed worker` باید به cluster متصل باشند؛ job lifecycle به‌طور پیش‌فرض روزانه اجرا می‌شود.
+- در آزمایش دستی می‌توان از `weed shell -master=<master-host:9333>` استفاده کرد و سپس فرمان زیر را اجرا کرد:
+  `s3.lifecycle.run-shard -shards 0-15 -s3 <s3-grpc-host:18333> -events 0 -refresh 1s -runtime 10s`
+- این فرمان فقط برای smoke test/عیب‌یابی دستی است؛ جای scheduler پایدار production را نمی‌گیرد.
+- metrics مربوط به dispatch باید پایش شود:
+  `SeaweedFS_s3_lifecycle_dispatch_total{bucket="dorehami-stories"}`
+- فقط زمانی rule quarantine را فعال کن که worker واقعاً اجرا شده، dispatch موفق ثبت شده و حذف نسخه‌های quarantine بدون حذف نسخه‌های published آزمایش شده باشد.
+- در contract CI فعلی فقط lifecycle rule ثبت و بازخوانی می‌شود؛ worker واقعی و زمان‌بندی expiry هنوز در CI اجرا نشده‌اند.
+- cleanup worker داخلی دورهمی با `npm run cleanup:stories` و حذف exact VersionId مسیر اصلی پاک‌سازی است؛ Lifecycle فقط دفاع ثانویه خواهد بود.
+
+### گیت‌های باقی‌مانده پیش از staging
+
+- [ ] تست private bucket و رد anonymous access با auth policy واقعی.
+- [ ] اجرای `weed admin` و `weed worker` در شبکه آزمایشی.
+- [ ] تست واقعی lifecycle quarantine و noncurrent versions؛ published version باید باقی بماند.
+- [ ] بررسی metrics و retry behavior در worker.
+- [ ] ARM64 smoke test روی binary رسمی SeaweedFS.
+- [ ] تست restart/recovery و پاک‌سازی پس از قطع موقت worker یا storage.
+- [ ] تأیید مستقل مالک پیش از provisioning staging.
+
+تا تکمیل این موارد، Stories خاموش می‌ماند و هیچ زیرساخت یا هزینه‌ای ایجاد نمی‌شود.
+
