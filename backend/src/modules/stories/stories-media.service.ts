@@ -205,7 +205,7 @@ export class StoriesMediaService {
         [viewerId],
       );
       if (!viewer.rows[0]) throw new ForbiddenException({ code: "ACCOUNT_NOT_ELIGIBLE" });
-      const result = await client.query<{ object_key: string; object_version_id: string }>(
+      const result = await client.query<{ object_key: string; object_version_id: string; owner_user_id: string }>(
         `SELECT s.object_key, s.object_version_id
          FROM stories s
          JOIN users owner ON owner.id = s.owner_user_id
@@ -226,10 +226,6 @@ export class StoriesMediaService {
       );
       const row = result.rows[0];
       if (!row) throw new NotFoundException({ code: "STORY_NOT_FOUND" });
-      await client.query(
-        "INSERT INTO story_views (story_id, viewer_user_id) VALUES ($1, $2) ON CONFLICT (story_id, viewer_user_id) DO NOTHING",
-        [storyId, viewerId],
-      );
       return row;
     });
     const grant = await this.storage.createReadGrant({
@@ -241,6 +237,14 @@ export class StoriesMediaService {
         !Number.isFinite(grant.expiresAt.getTime()) || grant.expiresAt.getTime() <= Date.now() ||
         grant.expiresAt.getTime() > Date.now() + READ_GRANT_TTL_SECONDS * 1000) {
       throw new ServiceUnavailableException({ code: "STORIES_STORAGE_INVALID_READ_GRANT" });
+    }
+    if (authorized.owner_user_id !== viewerId) {
+      await this.database.transaction((client) =>
+        client.query(
+          "INSERT INTO story_views (story_id, viewer_user_id) VALUES ($1, $2) ON CONFLICT (story_id, viewer_user_id) DO NOTHING",
+          [storyId, viewerId],
+        ),
+      );
     }
     return { mediaUrl: grant.url, expiresAt: grant.expiresAt.toISOString() };
   }
