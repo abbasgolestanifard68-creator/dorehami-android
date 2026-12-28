@@ -7,8 +7,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * پیاده‌سازی بر اساس پیش‌نویس docs/API_CONTRACT.md؛ همهٔ مسیرها و نام فیلدها باید با بک‌اند تأیید شوند.
- * هنوز در اپ فعال نیست (Config.USE_FAKE_CHAT = true).
+ * پیاده‌سازی بر اساس docs/API_CONTRACT.md. در build انتشار فقط پس از HTTPS staging و E2E کامل
+ * با Config.USE_CHAT_API فعال می‌شود؛ پیش از آن UnavailableChatRepository استفاده می‌شود.
  */
 class ApiChatRepository(private val store: SessionStore) : ChatRepository {
 
