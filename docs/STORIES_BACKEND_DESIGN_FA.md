@@ -47,7 +47,7 @@
 
 ## API contract
 
-All routes require AccessTokenGuard and DTO validation.
+All routes require a valid authenticated session and DTO validation. The current Stories feed uses the scoped StoriesAccessTokenGuard so account eligibility can be reported as 403 ACCOUNT_NOT_ELIGIBLE; other modules retain AccessTokenGuard.
 
 - GET /stories/feed
   - Returns only published, unexpired stories for which the caller has a current mutual relationship with the owner.
@@ -121,7 +121,7 @@ Correction to the earlier dependency note: the current main branch contains a Fr
 
 ### Feed behavior implemented in draft PR #162
 
-The current draft API accepts `GET /v1/stories/feed?limit=20&cursor=<opaque>`. The limit is validated from 1 to 100 owner groups. Pagination is owner-group based and never splits one owner's active stories between pages. The signed cursor binds the feed snapshot, unread state, latest publication timestamp, and owner UUID. Groups are ordered unread-first, then newest latest-story timestamp, then owner UUID; stories inside a group are ordered by publication time ascending and story UUID. New stories published after the first page snapshot do not shift later pages.
+The current draft API accepts `GET /v1/stories/feed?limit=20&cursor=<opaque>`. The limit is validated from 1 to 100 owner groups. Pagination is owner-group based and never splits one owner's active stories between pages. The signed cursor binds the authenticated viewer, feed snapshot, unread state, latest publication timestamp, and owner UUID. Groups are ordered unread-first, then newest latest-story timestamp, then owner UUID; stories inside a group are ordered by publication time ascending and story UUID. New stories published after the first page snapshot do not shift later pages. View records are also evaluated only when viewed_at <= snapshotAt, so views created between pages do not reorder the same cursor snapshot. Expired stories remain excluded using current server time.
 
 The feed SQL re-checks active and age-eligible viewer/owner accounts, accepted friendship, either-direction blocks, publication status, and server-time expiry on every request. The response contains no object key, version identifier, signed media URL, or viewer identity. The database migration and this feed slice remain in an unmerged draft PR pending CI and review.
 
