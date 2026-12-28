@@ -1,3 +1,4 @@
+import { URL } from "node:url";
 import { Inject, Injectable, OnModuleDestroy, ServiceUnavailableException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Pool, PoolClient } from "pg";
@@ -7,13 +8,16 @@ export class DatabaseService implements OnModuleDestroy {
   private readonly pool: Pool | null;
 
   constructor(@Inject(ConfigService) config: ConfigService) {
-    const connectionString = config.get<string>("DATABASE_URL");
+    const rawConnectionString = config.get<string>("DATABASE_URL");
+    const databaseSsl = config.get<boolean>("DATABASE_SSL", false);
+    const tlsHost = config.get<string>("DATABASE_TLS_HOST");
+    const connectionString = rawConnectionString ? resolveDatabaseConnectionString(rawConnectionString, databaseSsl, tlsHost) : undefined;
     this.pool = connectionString ? new Pool({
       connectionString,
       max: config.get<number>("DB_POOL_MAX", 10),
       connectionTimeoutMillis: 3000,
       idleTimeoutMillis: 30000,
-      ssl: config.get<boolean>("DATABASE_SSL", false) ? { rejectUnauthorized: true } : undefined,
+      ssl: databaseSsl ? { rejectUnauthorized: true } : undefined,
     }) : null;
   }
 
@@ -50,4 +54,16 @@ export class DatabaseService implements OnModuleDestroy {
   async onModuleDestroy(): Promise<void> {
     await this.pool?.end();
   }
+}
+
+
+function resolveDatabaseConnectionString(connectionString: string, useTls: boolean, tlsHost?: string): string {
+  if (!useTls || !tlsHost) return connectionString;
+  const url = new URL(connectionString);
+  url.hostname = tlsHost;
+  // node-postgres lets URI sslmode override the explicit ssl object. Keep TLS
+  // policy in code so certificate and hostname verification cannot be bypassed.
+  url.searchParams.delete("sslmode");
+  url.searchParams.delete("sslrootcert");
+  return url.toString();
 }
