@@ -165,6 +165,11 @@ export class StoriesMediaService {
         throw new BadRequestException({ code: "STORY_MEDIA_VALIDATION_FAILED" });
       }
 
+      await this.storage.markVersionPublished({
+        objectKey: intent.object_key,
+        versionId: object.versionId,
+      });
+
       await this.database.transaction(async (client) => {
         const locked = await client.query(
           `SELECT i.id FROM story_upload_intents i
