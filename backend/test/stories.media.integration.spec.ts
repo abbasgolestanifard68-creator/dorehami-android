@@ -44,6 +44,12 @@ class FakeStoryScanner {
   }
 }
 
+class InfectedStoryScanner {
+  async scan(): Promise<StoryScanResult> {
+    return { verdict: "infected", detectedMediaType: "image/png", width: 1, height: 1, sha256: createHash("sha256").update(png).digest("hex") };
+  }
+}
+
 test("Stories private media lifecycle publishes only clean exact versions and cleans exact versions", {
   skip: !databaseUrl,
 }, async () => {
@@ -96,6 +102,24 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
     assert.equal(storage.deleted[0].versionId, "test-version-1");
     const queue = await pool.query("SELECT deleted_at IS NOT NULL AS done FROM story_cleanup_queue WHERE story_id = $1", [storyId]);
     assert.equal(queue.rows[0].done, true);
+
+    const infectedMedia = new StoriesMediaService(database, storage, new InfectedStoryScanner());
+    const infectedIntent = await infectedMedia.createUploadIntent(userId, { mediaType: "image/png", sizeBytes: png.byteLength });
+    await assert.rejects(() => infectedMedia.completeUpload(userId, infectedIntent.uploadIntentId));
+    const rejected = await pool.query(
+      "SELECT status, object_version_id FROM stories WHERE id = $1",
+      [infectedIntent.storyId],
+    );
+    assert.equal(rejected.rows[0].status, "rejected");
+    assert.equal(rejected.rows[0].object_version_id, "test-version-1");
+    const rejectedCleanup = await worker.runBatch(10);
+    assert.equal(rejectedCleanup.deleted, 1);
+    const rejectedQueue = await pool.query(
+      "SELECT deleted_at IS NOT NULL AS done FROM story_cleanup_queue WHERE story_id = $1",
+      [infectedIntent.storyId],
+    );
+    assert.equal(rejectedQueue.rows[0].done, true);
+    storyId = infectedIntent.storyId;
   } finally {
     if (storyId) {
       await pool.query("DELETE FROM story_cleanup_queue WHERE story_id = $1", [storyId]);
