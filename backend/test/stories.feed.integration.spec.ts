@@ -38,13 +38,13 @@ test("Stories feed returns only current, active, unblocked mutual friends", {
     await pool.query("UPDATE users SET status = 'suspended' WHERE id = $1", [suspended]);
 
     const storyRows = await pool.query(
-      `INSERT INTO stories (owner_user_id, status, object_key, object_version_id, media_type, size_bytes, published_at, expires_at)
+      `INSERT INTO stories (owner_user_id, status, object_key, object_version_id, media_type, size_bytes, created_at, published_at, expires_at)
        VALUES
-         ($1, 'published', $6, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours'),
-         ($2, 'published', $7, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours'),
-         ($3, 'published', $8, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours'),
-         ($4, 'published', $9, 'v1', 'image/jpeg', 100, now() - interval '25 hours', now() - interval '1 hour'),
-         ($5, 'published', $10, 'v1', 'image/jpeg', 100, now() - interval '1 hour', now() + interval '23 hours')
+         ($1, 'published', $6, 'v1', 'image/jpeg', 100, now() - interval '2 hours', now() - interval '1 hour', now() + interval '23 hours'),
+         ($2, 'published', $7, 'v1', 'image/jpeg', 100, now() - interval '2 hours', now() - interval '1 hour', now() + interval '23 hours'),
+         ($3, 'published', $8, 'v1', 'image/jpeg', 100, now() - interval '2 hours', now() - interval '1 hour', now() + interval '23 hours'),
+         ($4, 'published', $9, 'v1', 'image/jpeg', 100, now() - interval '26 hours', now() - interval '25 hours', now() - interval '1 hour'),
+         ($5, 'published', $10, 'v1', 'image/jpeg', 100, now() - interval '2 hours', now() - interval '1 hour', now() + interval '23 hours')
        RETURNING id`,
       [friend, blocked, stranger, expired, suspended,
        `stories/${suffix}/friend`, `stories/${suffix}/blocked`, `stories/${suffix}/stranger`,
