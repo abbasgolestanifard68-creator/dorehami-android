@@ -152,7 +152,7 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
     );
     await pool.query(
       `INSERT INTO story_cleanup_queue (story_id, object_key, object_version_id, retry_count, next_retry_at)
-       SELECT id, object_key, 'retry-version-1', 19, now() - interval '1 minute'
+       SELECT id, object_key, 'retry-version-1', 0, now() - interval '1 minute'
        FROM stories WHERE id = $1`,
       [retryIntent.storyId],
     );
