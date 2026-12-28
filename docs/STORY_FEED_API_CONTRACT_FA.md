@@ -1,6 +1,6 @@
 # قرارداد API فید استوری دورهمی
 
-**وضعیت:** قرارداد پیشنهادی برای پیاده‌سازی؛ هنوز endpoint اجرایی یا اتصال Staging وجود ندارد.
+**وضعیت:** قرارداد فید در PR draft #162 پیاده‌سازی اولیه شده است؛ هنوز ادغام، انتشار یا اتصال Staging انجام نشده. این سند همچنان قرارداد رسانه/آپلود و معیار پذیرش کامل است.
 
 ## اصول محصول و دسترسی
 
@@ -56,14 +56,19 @@
 - `400 INVALID_CURSOR` یا `INVALID_LIMIT`: ورودی صفحه‌بندی نامعتبر است.
 - `503 DATABASE_NOT_CONFIGURED` یا `DATABASE_UNAVAILABLE`: زیرساخت داده آماده نیست.
 
-## نقاطی که هنوز نیازمند پیاده‌سازی سرور هستند
+## وضعیت پیاده‌سازی و موارد باقی‌مانده
 
-1. migration افزایشی برای جدول استوری، وضعیت مشاهده و ایندکس‌های انقضا/مالک.
-2. سرویس NestJS و کنترلر محافظت‌شده با `AccessTokenGuard`.
-3. بررسی رابطه متقابل و block در همان query/transaction سازگار با قواعد موجود.
-4. cursor امضاشده/opaque متصل به snapshot؛ helper فعلی offset فقط برای snapshot ثابت است و به‌تنهایی cursor API محسوب نمی‌شود.
-5. آپلود امن رسانه، اعتبارسنجی باینری/MIME/حجم و ذخیره‌سازی خصوصی؛ این مرحله به provider و زیرساخت رسانه نیاز دارد.
-6. آزمون PostgreSQL برای انقضا، صفحه‌بندی، تغییر رابطه/مسدودسازی هم‌زمان و عدم افشای رسانه.
+در PR draft #162، migration افزایشی `028_stories_core.sql`، ماژول NestJS و endpoint احراز هویت‌شده `GET /v1/stories/feed` اضافه شده‌اند. فید فقط روابط accepted را می‌پذیرد، هر دو جهت block را بررسی می‌کند، وضعیت active و سن تأییدشده را کنترل می‌کند، انقضا را با زمان سرور می‌سنجد و پاسخ را بدون object key/version/signed URL نگه می‌دارد. cursor امضاشده HMAC به snapshot و ترتیب گروه‌ها متصل است؛ صفحه‌بندی گروه صاحب را نصف نمی‌کند. این تغییر هنوز Draft است و CI نهایی باید تأیید شود.
+
+موارد باقی‌مانده برای تکمیل سرور:
+
+1. provider ذخیره‌سازی خصوصی S3-compatible با versioning و presigned PUT/GET، پس از انتخاب و پیکربندی میزبان و bucket.
+2. upload-intent و completion idempotent، بررسی HEAD دقیق version/size/checksum و تشخیص امضای واقعی فایل.
+3. quarantine و اسکن malware؛ fail-closed در زمان قطعی scanner، به‌علاوه decode/re-encode و حذف metadata تصویر.
+4. media authorization با بازبینی رابطه و block در هر درخواست، URL کوتاه‌عمر حداکثر ۶۰ ثانیه و `Cache-Control: private, no-store`.
+5. viewer list فقط برای مالک، حذف نرم، صف حذف exact-version و worker retryable با alerting.
+6. آزمون‌های PostgreSQL و E2E برای replay، owner substitution، حذف رابطه، block دوطرفه، expiry بدون worker، scanner/storage outage و cleanup retry.
+7. اتصال Android به repository/API پشت feature flag خاموش تا عبور کامل از staging gates.
 
 ## وضعیت Android
 
