@@ -92,11 +92,17 @@ export class MapService {
     }
 
     return this.database.transaction(async (client) => {
-      const account = await client.query(
-        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL",
+      // Serialize every map-location lifecycle operation on the account row.
+      // Revocation remains available even if the account is no longer active.
+      const account = await client.query<{ id: string; status: string; age_verified_at: Date | null }>(
+        "SELECT id, status, age_verified_at FROM users WHERE id = $1 FOR UPDATE",
         [userId],
       );
-      if (!account.rowCount) throw new NotFoundException({ code: "ACCOUNT_NOT_AVAILABLE" });
+      const accountRow = account.rows[0];
+      if (!accountRow) throw new NotFoundException({ code: "ACCOUNT_NOT_AVAILABLE" });
+      if (input.enabled && (accountRow.status !== "active" || !accountRow.age_verified_at)) {
+        throw new NotFoundException({ code: "ACCOUNT_NOT_AVAILABLE" });
+      }
 
       if (input.enabled) {
         await client.query(
@@ -107,8 +113,8 @@ export class MapService {
           [userId, input.consentVersion],
         );
         await client.query(
-          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'map.location.consent.enabled', 'user', $1::text, $2::jsonb)",
-          [userId, JSON.stringify({ consentVersion: input.consentVersion, foregroundOnly: true })],
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1::uuid, 'map.location.consent.enabled', 'user', $2::text, $3::jsonb)",
+          [userId, userId, JSON.stringify({ consentVersion: input.consentVersion, foregroundOnly: true })],
         );
         return { locationSharingEnabled: true, consentVersion: input.consentVersion };
       }
@@ -120,8 +126,8 @@ export class MapService {
       const deleted = await client.query("DELETE FROM user_locations WHERE user_id = $1 RETURNING user_id", [userId]);
       if (revoked.rowCount || deleted.rowCount) {
         await client.query(
-          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'map.location.consent.revoked', 'user', $1::text, '{}'::jsonb)",
-          [userId],
+          "INSERT INTO audit_logs (actor_user_id, action, target_type, target_id, metadata) VALUES ($1::uuid, 'map.location.consent.revoked', 'user', $2::text, '{}'::jsonb)",
+          [userId, userId],
         );
       }
       return { locationSharingEnabled: false };
@@ -149,8 +155,16 @@ export class MapService {
     }
 
     return this.database.transaction(async (client) => {
+      // Lock order is always user -> consent -> location. setConsent(false)
+      // takes the same user lock before revoking consent and deleting presence.
+      const account = await client.query(
+        "SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE",
+        [userId],
+      );
+      if (!account.rowCount) throw new NotFoundException({ code: "ACCOUNT_NOT_AVAILABLE" });
+
       const consent = await client.query(
-        "SELECT 1 FROM user_map_location_consents WHERE user_id = $1 AND revoked_at IS NULL",
+        "SELECT 1 FROM user_map_location_consents WHERE user_id = $1 AND revoked_at IS NULL FOR UPDATE",
         [userId],
       );
       if (!consent.rowCount) {
@@ -193,6 +207,8 @@ export class MapService {
 
   async clearLocation(userId: string) {
     const result = await this.database.transaction(async (client) => {
+      // Serialize foreground cleanup with any in-flight location update.
+      await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
       const deleted = await client.query("DELETE FROM user_locations WHERE user_id = $1 RETURNING user_id", [userId]);
       if (deleted.rowCount) {
         await client.query(

@@ -35,6 +35,9 @@ test("location consent can always be revoked and current presence is deleted", a
     transaction: async (work: (client: { query: (sql: string, values?: unknown[]) => Promise<any> }) => Promise<unknown>) =>
       work({ query: async (sql: string) => {
         calls.push(sql);
+        if (sql.includes("FROM users")) {
+          return { rows: [{ id: userId, status: "suspended", age_verified_at: null }], rowCount: 1 };
+        }
         return { rows: [], rowCount: 1 };
       } }),
   };
@@ -143,4 +146,39 @@ test("map updates are denied after purchase opens when no entitlement exists", a
     service.setConsent(userId, { enabled: true, consentVersion: "1.0" }),
     (error: unknown) => error instanceof ForbiddenException,
   );
+});
+
+
+test("consent revocation and location writes share the account lock", async () => {
+  const calls: string[] = [];
+  const database = {
+    transaction: async (work: (client: { query: (sql: string, values?: unknown[]) => Promise<any> }) => Promise<unknown>) =>
+      work({ query: async (sql: string) => {
+        calls.push(sql);
+        if (sql.includes("RETURNING expires_at")) return { rows: [{ expires_at: new Date(Date.now() + 120_000) }], rowCount: 1 };
+        return { rows: [{}], rowCount: 1 };
+      } }),
+  };
+  const subscriptions = { getAvailability: async () => ({ purchaseAvailable: false, hasActiveSubscription: false }) };
+  const service = new MapService(database as any, subscriptions as any);
+
+  await service.updateLocation(userId, {
+    latitude: 35.6892, longitude: 51.3890, accuracyMeters: 20,
+    observedAt: new Date().toISOString(), foreground: true,
+  });
+  const accountLockIndex = calls.findIndex((sql) => sql.includes("FROM users") && sql.includes("FOR UPDATE"));
+  const consentLockIndex = calls.findIndex((sql) => sql.includes("FROM user_map_location_consents") && sql.includes("FOR UPDATE"));
+  const locationWriteIndex = calls.findIndex((sql) => sql.includes("INSERT INTO user_locations"));
+  assert.ok(accountLockIndex >= 0);
+  assert.ok(consentLockIndex > accountLockIndex);
+  assert.ok(locationWriteIndex > consentLockIndex);
+
+  calls.length = 0;
+  await service.setConsent(userId, { enabled: false });
+  const revokeAccountLockIndex = calls.findIndex((sql) => sql.includes("FROM users") && sql.includes("FOR UPDATE"));
+  const revokeIndex = calls.findIndex((sql) => sql.includes("UPDATE user_map_location_consents"));
+  const deleteIndex = calls.findIndex((sql) => sql.includes("DELETE FROM user_locations"));
+  assert.ok(revokeAccountLockIndex >= 0);
+  assert.ok(revokeIndex > revokeAccountLockIndex);
+  assert.ok(deleteIndex > revokeIndex);
 });
