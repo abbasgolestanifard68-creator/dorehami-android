@@ -224,7 +224,7 @@ export class StoriesMediaService {
       );
       if (!viewer.rows[0]) throw new ForbiddenException({ code: "ACCOUNT_NOT_ELIGIBLE" });
       const result = await client.query<{ object_key: string; object_version_id: string; owner_user_id: string }>(
-        `SELECT s.object_key, s.object_version_id
+        `SELECT s.object_key, s.object_version_id, s.owner_user_id
          FROM stories s
          JOIN users owner ON owner.id = s.owner_user_id
            AND owner.status = 'active' AND owner.age_verified_at IS NOT NULL
