@@ -161,3 +161,13 @@
 
 هیچ bucket واقعی، credential واقعی یا سرویس ابری ساخته نشده است. Feature flags همچنان خاموش‌اند و هیچ merge یا deployment انجام نشده است.
 
+
+## تأیید نهایی CI روی آخرین head — ۲۸ دسامبر ۲۰۲۶
+
+Head `21fc21f548443d5fc6b40f60212859274ce524e9`:
+- Backend CI #1286: success.
+- Android CI #1983: success؛ artifact ID `18043306615`؛ SHA-256 ZIP: `d3a27745e1b468c0c35625b910b6a2fb285c47e8d5204ebc2de15fc4c6548eb2`.
+- SeaweedFS S3 Contract #23: success.
+- Real ClamAV Integration #20: success.
+- SeaweedFS Lifecycle Runtime #8: success.
+
