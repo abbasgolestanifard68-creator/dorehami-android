@@ -11,6 +11,7 @@ class StoryFeedUiStateTest {
         ownerDisplayName = "دوست",
         publishedAtEpochMillis = 100L,
         expiresAtEpochMillis = 86_400_100L,
+        mediaType = "image/jpeg",
         viewedByMe = false,
     )
 
@@ -35,3 +36,11 @@ class StoryFeedUiStateTest {
         assertNotSame(source, state.entries)
     }
 }
+
+
+    @Test fun pageStatePreservesOpaqueCursorForLoadMore() {
+        val page = StoryFeedPage(listOf(sample), "opaque-next-cursor")
+        val state = storyFeedPageUiState(false, page, false) as StoryFeedUiState.Content
+        assertEquals(listOf(sample), state.entries)
+        assertEquals("opaque-next-cursor", state.nextCursor)
+    }

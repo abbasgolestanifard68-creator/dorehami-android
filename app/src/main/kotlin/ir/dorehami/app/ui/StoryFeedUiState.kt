@@ -7,13 +7,20 @@ data class StoryFeedEntry(
     val ownerDisplayName: String,
     val publishedAtEpochMillis: Long,
     val expiresAtEpochMillis: Long,
+    val mediaType: String,
     val viewedByMe: Boolean,
+)
+
+/** One server page. The cursor is opaque and must be sent back unchanged. */
+data class StoryFeedPage(
+    val entries: List<StoryFeedEntry>,
+    val nextCursor: String?,
 )
 
 sealed interface StoryFeedUiState {
     data object Loading : StoryFeedUiState
     data object Empty : StoryFeedUiState
-    data class Content(val entries: List<StoryFeedEntry>) : StoryFeedUiState
+    data class Content(val entries: List<StoryFeedEntry>, val nextCursor: String? = null) : StoryFeedUiState
     data object Unavailable : StoryFeedUiState
 }
 
@@ -27,4 +34,16 @@ fun storyFeedUiState(
     hasError || entries == null -> StoryFeedUiState.Unavailable
     entries.isEmpty() -> StoryFeedUiState.Empty
     else -> StoryFeedUiState.Content(entries.toList())
+}
+
+/** Preserves the server cursor for a future "load more" action. */
+fun storyFeedPageUiState(
+    isLoading: Boolean,
+    page: StoryFeedPage?,
+    hasError: Boolean,
+): StoryFeedUiState = when {
+    isLoading -> StoryFeedUiState.Loading
+    hasError || page == null -> StoryFeedUiState.Unavailable
+    page.entries.isEmpty() -> StoryFeedUiState.Empty
+    else -> StoryFeedUiState.Content(page.entries.toList(), page.nextCursor)
 }
