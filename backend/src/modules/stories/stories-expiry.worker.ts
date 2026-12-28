@@ -8,7 +8,7 @@ const MAX_BATCH_SIZE = 200;
 @Injectable()
 export class StoriesExpiryWorker {
   constructor(
-    private readonly database: DatabaseService,
+    @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(STORY_STORAGE) private readonly storage: StoryStoragePort,
   ) {}
 
