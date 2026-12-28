@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS stories (
   published_at timestamptz,
   expires_at timestamptz,
   deleted_at timestamptz,
-  CHECK (status <> 'published' OR (object_version_id IS NOT NULL AND published_at IS NOT NULL AND expires_at = published_at + interval '24 hours'))
+  UNIQUE (id, owner_user_id, object_key),
+  CHECK (status <> 'published' OR (object_version_id IS NOT NULL AND published_at IS NOT NULL AND expires_at IS NOT NULL AND expires_at = published_at + interval '24 hours'))
 );
 CREATE INDEX IF NOT EXISTS idx_stories_owner_status_created ON stories (owner_user_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_stories_feed_owner_expiry ON stories (owner_user_id, published_at DESC, id DESC) WHERE status = 'published';
@@ -22,7 +23,7 @@ CREATE INDEX IF NOT EXISTS idx_stories_expiry ON stories (expires_at) WHERE stat
 
 CREATE TABLE IF NOT EXISTS story_upload_intents (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  story_id uuid NOT NULL UNIQUE REFERENCES stories(id) ON DELETE RESTRICT,
+  story_id uuid NOT NULL UNIQUE,
   owner_user_id uuid NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
   expected_media_type varchar(32) NOT NULL CHECK (expected_media_type IN ('image/jpeg','image/png','image/webp')),
   expected_size_bytes bigint NOT NULL CHECK (expected_size_bytes > 0 AND expected_size_bytes <= 10485760),
@@ -30,7 +31,8 @@ CREATE TABLE IF NOT EXISTS story_upload_intents (
   expires_at timestamptz NOT NULL,
   consumed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  CHECK (expires_at > created_at AND expires_at <= created_at + interval '5 minutes')
+  CHECK (expires_at > created_at AND expires_at <= created_at + interval '5 minutes'),
+  FOREIGN KEY (story_id, owner_user_id, object_key) REFERENCES stories(id, owner_user_id, object_key) ON DELETE RESTRICT
 );
 CREATE INDEX IF NOT EXISTS idx_story_upload_intents_expiry ON story_upload_intents (expires_at) WHERE consumed_at IS NULL;
 
