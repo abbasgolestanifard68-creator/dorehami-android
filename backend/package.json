@@ -30,7 +30,10 @@
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "argon2": "0.44.0",
-    "redis": "5.8.3"
+    "redis": "5.8.3",
+    "@aws-sdk/client-s3": "latest",
+    "@aws-sdk/s3-request-presigner": "latest",
+    "sharp": "latest"
   },
   "devDependencies": {
     "@nestjs/cli": "12.0.15",
