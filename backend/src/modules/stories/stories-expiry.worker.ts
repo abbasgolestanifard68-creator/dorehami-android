@@ -18,6 +18,31 @@ export class StoriesExpiryWorker {
       : 50;
 
     const claimed = await this.database.transaction(async (client) => {
+      const staleIntents = await client.query<{
+        intent_id: string; story_id: string; object_key: string; object_version_id: string | null;
+      }>(
+        `SELECT i.id AS intent_id, s.id AS story_id, s.object_key, s.object_version_id
+         FROM story_upload_intents i
+         JOIN stories s ON s.id = i.story_id
+         WHERE i.consumed_at IS NULL AND i.expires_at <= now()
+           AND s.status IN ('upload_pending','pending_scan')
+         ORDER BY i.expires_at ASC
+         LIMIT $1
+         FOR UPDATE OF i, s SKIP LOCKED`,
+        [batchSize],
+      );
+      for (const intent of staleIntents.rows) {
+        await client.query("UPDATE stories SET status = 'expired' WHERE id = $1 AND status IN ('upload_pending','pending_scan')", [intent.story_id]);
+        await client.query("UPDATE story_upload_intents SET consumed_at = now() WHERE id = $1 AND consumed_at IS NULL", [intent.intent_id]);
+        if (intent.object_version_id) {
+          await client.query(
+            `INSERT INTO story_cleanup_queue (story_id, object_key, object_version_id)
+             VALUES ($1, $2, $3) ON CONFLICT (story_id) DO NOTHING`,
+            [intent.story_id, intent.object_key, intent.object_version_id],
+          );
+        }
+      }
+
       const expired = await client.query<{ id: string; object_key: string; object_version_id: string | null }>(
         `WITH due AS (
            SELECT id FROM stories
@@ -60,7 +85,7 @@ export class StoriesExpiryWorker {
          RETURNING q.id, q.story_id, q.object_key, q.object_version_id, q.retry_count`,
         [batchSize],
       );
-      return { expiredCount: expired.rowCount ?? 0, queue: queue.rows };
+      return { expiredCount: expired.rowCount ?? 0, staleIntentCount: staleIntents.rowCount ?? 0, queue: queue.rows };
     });
 
     let deleted = 0;
@@ -105,10 +130,11 @@ export class StoriesExpiryWorker {
 
     return {
       expired: claimed.expiredCount,
+      staleIntents: claimed.staleIntentCount,
       attempted: claimed.queue.length,
       deleted,
       failed,
-      moreMayRemain: claimed.expiredCount === batchSize || claimed.queue.length === batchSize,
+      moreMayRemain: claimed.expiredCount === batchSize || claimed.staleIntentCount === batchSize || claimed.queue.length === batchSize,
     };
   }
 }
