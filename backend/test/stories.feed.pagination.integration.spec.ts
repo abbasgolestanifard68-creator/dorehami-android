@@ -62,7 +62,7 @@ test("feed unread ordering stays stable when a view is recorded between cursor p
 
       const firstOwnerStoryId = insertedStories.rows.find((row) => row.owner_user_id === ownerIds[0])!.id;
       await pool.query(
-        "INSERT INTO story_views (story_id, viewer_user_id, viewed_at) VALUES ($1, $2, now())",
+        "INSERT INTO story_views (story_id, viewer_user_id, viewed_at) VALUES ($1, $2, clock_timestamp())",
         [firstOwnerStoryId, viewerId],
       );
 
