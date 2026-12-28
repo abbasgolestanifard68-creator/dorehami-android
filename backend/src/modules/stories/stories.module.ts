@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { AuthModule } from "../auth/auth.module";
+import { DatabaseModule } from "../database/database.module";
 import { StoriesAccessTokenGuard } from "./stories-access-token.guard";
 import { StoriesController } from "./stories.controller";
 import { StoriesService } from "./stories.service";
@@ -13,7 +14,7 @@ import {
 } from "./stories-media.ports";
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, DatabaseModule],
   controllers: [StoriesController],
   providers: [
     StoriesService,
