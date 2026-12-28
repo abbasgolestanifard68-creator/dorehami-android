@@ -23,6 +23,7 @@ const png = Buffer.from(
 
 class FakeStoryStorage implements StoryStoragePort {
   deleted: Array<{ objectKey: string; versionId: string }> = [];
+  failDeletes = false;
   constructor(private readonly bytes: Uint8Array, private readonly mediaType: StoryMediaType) {}
   async createUploadGrant(): Promise<StoryUploadGrant> {
     return { url: "https://storage.invalid/upload-once", method: "PUT", headers: { "content-type": this.mediaType }, expiresAt: new Date(Date.now() + 120_000) };
@@ -36,7 +37,10 @@ class FakeStoryStorage implements StoryStoragePort {
   async createReadGrant(): Promise<StoryReadGrant> {
     return { url: "https://storage.invalid/read-once", expiresAt: new Date(Date.now() + 30_000) };
   }
-  async deleteExactVersion(input: { objectKey: string; versionId: string }): Promise<void> { this.deleted.push(input); }
+  async deleteExactVersion(input: { objectKey: string; versionId: string }): Promise<void> {
+    if (this.failDeletes) throw new Error("synthetic storage delete failure");
+    this.deleted.push(input);
+  }
 }
 
 class FakeStoryScanner {
@@ -139,6 +143,32 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
     const staleStory = await pool.query("SELECT status, deleted_at IS NOT NULL AS cleaned FROM stories WHERE id = $1", [staleIntent.storyId]);
     assert.equal(staleStory.rows[0].status, "expired");
     assert.equal(staleStory.rows[0].cleaned, true);
+
+    const retryIntent = await media.createUploadIntent(userId, { mediaType: "image/png", sizeBytes: png.byteLength });
+    storyIds.push(retryIntent.storyId);
+    await pool.query(
+      "UPDATE stories SET status = 'rejected', object_version_id = 'retry-version-1' WHERE id = $1",
+      [retryIntent.storyId],
+    );
+    await pool.query(
+      `INSERT INTO story_cleanup_queue (story_id, object_key, object_version_id, retry_count, next_retry_at)
+       SELECT id, object_key, 'retry-version-1', 19, now() - interval '1 minute'
+       FROM stories WHERE id = $1`,
+      [retryIntent.storyId],
+    );
+    storage.failDeletes = true;
+    const retryLimit = await worker.runBatch(10);
+    assert.equal(retryLimit.failed, 1);
+    const exhausted = await pool.query(
+      `SELECT retry_count, last_error_code,
+              next_retry_at > now() + interval '300 days' AS parked_for_manual_review
+       FROM story_cleanup_queue WHERE story_id = $1`,
+      [retryIntent.storyId],
+    );
+    assert.equal(exhausted.rows[0].retry_count, 20);
+    assert.equal(exhausted.rows[0].last_error_code, "STORAGE_DELETE_RETRY_LIMIT");
+    assert.equal(exhausted.rows[0].parked_for_manual_review, true);
+    storage.failDeletes = false;
   } finally {
     for (const id of storyIds) {
       await pool.query("DELETE FROM story_cleanup_queue WHERE story_id = $1", [id]);
