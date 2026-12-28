@@ -136,6 +136,18 @@ export class S3StoryStorage implements StoryStoragePort {
     }));
   }
 
+  async markVersionQuarantine(input: { objectKey: string; versionId: string }): Promise<void> {
+    if (!input.versionId || input.versionId === "null") {
+      throw new ServiceUnavailableException({ code: "STORIES_STORAGE_VERSION_REQUIRED" });
+    }
+    await this.client.send(new PutObjectTaggingCommand({
+      Bucket: this.bucket,
+      Key: input.objectKey,
+      VersionId: input.versionId,
+      Tagging: { TagSet: [{ Key: "state", Value: "quarantine" }] },
+    }));
+  }
+
   async createReadGrant(input: {
     objectKey: string;
     versionId: string;
