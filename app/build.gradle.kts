@@ -1,7 +1,7 @@
 import java.util.Base64
 
 val stagingApiBase = providers.gradleProperty("DORAHAMI_STAGING_API_BASE").orElse("").get().trimEnd('/')
-val stagingApiBaseLiteral = "\"\${stagingApiBase.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+val stagingApiBaseLiteral = "\"" + stagingApiBase + "\""
 
 plugins {
     id("com.android.application")
