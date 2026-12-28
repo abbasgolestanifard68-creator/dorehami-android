@@ -26,6 +26,7 @@ import ir.dorehami.app.net.ApiResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 private enum class HomeSection(val title: String) {
     PRIVATE("چت خصوصی"), GROUPS("گروه‌ها"), TICKETS("تیکت‌ها")
@@ -52,8 +53,36 @@ fun HomeScreen(
     var subscriptionAvailable by rememberSaveable { mutableStateOf(false) }
     var walletAvailable by rememberSaveable { mutableStateOf(false) }
     var financeAvailable by rememberSaveable { mutableStateOf(false) }
+    var chatLaunchError by remember { mutableStateOf<String?>(null) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    fun startDirectChat(userId: String) {
+        scope.launch {
+            chatLaunchError = null
+            try {
+                when (val result = Api.postAuthed(
+                    "/messaging/direct",
+                    JSONObject().put("recipientUserId", userId),
+                    store,
+                )) {
+                    is ApiResult.Ok -> {
+                        val conversationId = result.json.optString("conversationId")
+                        val conversation = repo.conversations().firstOrNull { it.id == conversationId }
+                        if (conversation != null) {
+                            open = conversation
+                            utilityPage = null
+                        } else {
+                            chatLaunchError = "گفت‌وگو ایجاد شد، اما دریافت اطلاعات آن ممکن نشد. فهرست گفتگوها را تازه‌سازی کنید."
+                        }
+                    }
+                    is ApiResult.Fail -> chatLaunchError = result.message.ifBlank { "شروع گفت‌وگو انجام نشد." }
+                }
+            } catch (_: Exception) {
+                chatLaunchError = "شروع گفت‌وگو انجام نشد. اتصال به سرور را بررسی کنید."
+            }
+        }
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     var isForeground by remember { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
 
@@ -221,7 +250,7 @@ fun HomeScreen(
                     utilityPage == "اشتراک" -> SubscriptionScreen(store)
                     utilityPage == "کیف پول" -> AcquisitionWalletScreen(store)
                     utilityPage == "مدیریت مالی" -> AdminAcquisitionFinanceScreen(store)
-                    utilityPage == "دوستان" -> if (Config.USE_FRIENDS_API) FriendsScreen(store) else {
+                    utilityPage == "دوستان" -> if (Config.USE_FRIENDS_API) FriendsScreen(store, canStartDirectChat = !Config.USE_FAKE_CHAT, onStartDirectChat = ::startDirectChat) else {
                         UtilityPlaceholder("دوستان", "رابط و API دوستان آماده‌اند؛ اتصال شبکه پس از HTTPS Staging و موفقیت E2E فعال می‌شود.", "👥")
                     }
                     utilityPage == "تماس‌ها" -> UtilityPlaceholder("تماس‌ها", "تماس صوتی و تصویری پس از تکمیل signaling، TURN و آزمون شبکه فعال می‌شود.", "📞")
@@ -243,6 +272,15 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (chatLaunchError != null) {
+        AlertDialog(
+            onDismissRequest = { chatLaunchError = null },
+            title = { Text("شروع گفت‌وگوی خصوصی") },
+            text = { Text(chatLaunchError!!) },
+            confirmButton = { TextButton(onClick = { chatLaunchError = null }) { Text("متوجه شدم") } },
+        )
     }
 
     if (confirmBiometricRemoval) {
