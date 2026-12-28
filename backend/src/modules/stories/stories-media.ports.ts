@@ -43,6 +43,7 @@ export interface StoryStoragePort {
     contentType: StoryMediaType;
     contentLength: number;
     expiresInSeconds: number;
+    ifNoneMatch: "*";
   }): Promise<StoryUploadGrant>;
   inspectLatestVersion(input: { objectKey: string }): Promise<StoryObjectVersion>;
   readExactVersion(input: { objectKey: string; versionId: string }): Promise<Uint8Array>;
