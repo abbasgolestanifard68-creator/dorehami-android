@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "tsx --test test/*.spec.ts",
     "migrate": "tsx scripts/migrate.ts",
-    "cleanup:refresh-replays": "tsx scripts/cleanup-refresh-token-replays.ts"
+    "cleanup:refresh-replays": "tsx scripts/cleanup-refresh-token-replays.ts",
+    "migrate:production": "node scripts/migrate.production.mjs"
   },
   "dependencies": {
     "@nestjs/common": "12.6.3",

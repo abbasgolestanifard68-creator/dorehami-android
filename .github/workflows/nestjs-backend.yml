@@ -63,11 +63,16 @@ jobs:
       - name: Install locked dependencies
         working-directory: backend
         run: npm ci --no-audit --no-fund
-      - name: Apply migrations twice (idempotency)
+      - name: Apply TypeScript migrations twice (idempotency)
         working-directory: backend
         run: |
           npm run migrate
           npm run migrate
+      - name: Apply production JavaScript migrations twice (idempotency)
+        working-directory: backend
+        run: |
+          npm run migrate:production
+          npm run migrate:production
       - name: Verify database schema
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.users'), to_regclass('public.sessions'), to_regclass('public.audit_logs'), to_regclass('public.auth_device_challenges'), to_regclass('public.user_device_credentials'), to_regclass('public.schema_migrations'), to_regclass('public.user_locations');"
@@ -106,3 +111,11 @@ jobs:
           target: migrate
           push: false
           tags: dorehami-migrate:ci
+
+      - name: Build Sakoo PaaS production image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./backend/Dockerfile.sakoo
+          push: false
+          tags: dorehami-api-sakoo:ci

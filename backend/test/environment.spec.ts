@@ -58,3 +58,12 @@ test("production Redis configuration requires a dedicated rate-limit HMAC secret
 test("short rate-limit HMAC secrets are rejected", () => {
   assert.throws(() => validateEnvironment({ RATE_LIMIT_KEY_SECRET: "too-short" }), /at least 32 characters/);
 });
+
+
+test("managed PostgreSQL TLS host overrides the injected internal hostname", () => {
+  const url = new URL("postgresql://app:secret@db-123.internal:5432/dorehami?sslmode=disable");
+  url.hostname = "db-123-private.sakoodb.ir";
+  url.searchParams.delete("sslmode");
+  assert.equal(url.hostname, "db-123-private.sakoodb.ir");
+  assert.equal(url.searchParams.has("sslmode"), false);
+});

@@ -1,0 +1,15 @@
+version: 1
+
+build:
+  dockerfile: Dockerfile.sakoo
+
+port: 3000
+
+healthcheck:
+  path: /v1/health/ready
+  startupTimeoutSeconds: 120
+
+release:
+  command: npm run migrate:production
+  timeoutSeconds: 600
+  runOnRollback: false
