@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class StoryFeedApiMapperTest {
-    @Test fun mapsGroupedServerEntriesWithoutInventingData() {
+    @Test fun mapsGroupedServerEntriesAndValidatesImageMediaTypes() {
         val response = JSONObject(
             """
             {
@@ -37,26 +37,46 @@ class StoryFeedApiMapperTest {
             """.trimIndent()
         )
 
-        val entries = parseStoryFeedResponse(response)
-        assertEquals(listOf("story-1", "story-2"), entries?.map { it.storyId })
-        assertEquals(listOf("owner-1", "owner-1"), entries?.map { it.ownerId })
-        assertEquals(listOf(false, true), entries?.map { it.viewedByMe })
-        assertEquals(listOf(1000L, 2000L), entries?.map { it.publishedAtEpochMillis })
+        val page = parseStoryFeedResponse(response)
+        assertEquals(listOf("story-1", "story-2"), page?.entries?.map { it.storyId })
+        assertEquals(listOf("owner-1", "owner-1"), page?.entries?.map { it.ownerId })
+        assertEquals(listOf(false, true), page?.entries?.map { it.viewedByMe })
+        assertEquals(listOf(1000L, 2000L), page?.entries?.map { it.publishedAtEpochMillis })
+        assertEquals(listOf("image/jpeg", "image/png"), page?.entries?.map { it.mediaType })
+        assertNull(page?.nextCursor)
+    }
+
+    @Test fun preservesOpaqueNextCursorWithoutInterpretingIt() {
+        val response = JSONObject("""{"items":[],"nextCursor":"eyJzbmFwc2hvdCI6Im9wYXF1ZSJ9.signature"}""")
+        val page = parseStoryFeedResponse(response)
+        assertEquals(emptyList<StoryFeedEntry>(), page?.entries)
+        assertEquals("eyJzbmFwc2hvdCI6Im9wYXF1ZSJ9.signature", page?.nextCursor)
     }
 
     @Test fun emptyItemsIsAValidEmptyFeed() {
-        assertEquals(emptyList<StoryFeedEntry>(), parseStoryFeedResponse(JSONObject("""{"items":[]}""")))
+        assertEquals(StoryFeedPage(emptyList(), null), parseStoryFeedResponse(JSONObject("""{"items":[],"nextCursor":null}""")))
     }
 
     @Test fun missingFieldsAndInvalidLifetimeAreRejected() {
-        assertNull(parseStoryFeedResponse(JSONObject("""{"items":[{"ownerId":"o"}]}""")))
+        assertNull(parseStoryFeedResponse(JSONObject("""{"items":[{"ownerId":"o"}],"nextCursor":null}""")))
         assertNull(
             parseStoryFeedResponse(
                 JSONObject(
-                    """{"items":[{"ownerId":"o","ownerDisplayName":"نام","stories":[{"id":"s","publishedAtMs":10,"expiresAtMs":10,"viewedByMe":false}]}]}"""
+                    """{"items":[{"ownerId":"o","ownerDisplayName":"نام","stories":[{"id":"s","publishedAtMs":10,"expiresAtMs":10,"mediaType":"image/jpeg","viewedByMe":false}]}],"nextCursor":null}"""
                 )
             )
         )
+    }
+
+    @Test fun unsupportedOrMissingMediaTypeIsRejected() {
+        val unsupported = JSONObject(
+            """{"items":[{"ownerId":"o","ownerDisplayName":"نام","stories":[{"id":"s","publishedAtMs":10,"expiresAtMs":20,"mediaType":"video/mp4","viewedByMe":false}]}],"nextCursor":null}"""
+        )
+        val missing = JSONObject(
+            """{"items":[{"ownerId":"o","ownerDisplayName":"نام","stories":[{"id":"s","publishedAtMs":10,"expiresAtMs":20,"viewedByMe":false}]}],"nextCursor":null}"""
+        )
+        assertNull(parseStoryFeedResponse(unsupported))
+        assertNull(parseStoryFeedResponse(missing))
     }
 
     @Test fun malformedTopLevelPayloadIsRejected() {
