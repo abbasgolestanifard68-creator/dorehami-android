@@ -26,8 +26,46 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 
 private const val MAX_STORY_BYTES = 10 * 1024 * 1024
+
+private fun decodeStoryBitmap(url: String): androidx.compose.ui.graphics.ImageBitmap? {
+    require(url.startsWith("https://")) { "استوری باید از نشانی امن دریافت شود." }
+
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    val boundsConnection = URL(url).openConnection() as? HttpsURLConnection
+        ?: throw IllegalArgumentException("نشانی تصویر امن نیست.")
+    boundsConnection.connectTimeout = 10_000
+    boundsConnection.readTimeout = 15_000
+    boundsConnection.instanceFollowRedirects = false
+    try {
+        if (boundsConnection.responseCode !in 200..299) return null
+        boundsConnection.inputStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+    } finally {
+        boundsConnection.disconnect()
+    }
+
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sampleSize = 1
+    while (bounds.outWidth / sampleSize > 1600 || bounds.outHeight / sampleSize > 1600) {
+        sampleSize *= 2
+    }
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    val imageConnection = URL(url).openConnection() as? HttpsURLConnection
+        ?: throw IllegalArgumentException("نشانی تصویر امن نیست.")
+    imageConnection.connectTimeout = 10_000
+    imageConnection.readTimeout = 15_000
+    imageConnection.instanceFollowRedirects = false
+    try {
+        if (imageConnection.responseCode !in 200..299) return null
+        return imageConnection.inputStream.use {
+            BitmapFactory.decodeStream(it, null, options)?.asImageBitmap()
+        }
+    } finally {
+        imageConnection.disconnect()
+    }
+}
 
 @Composable
 fun StoriesScreen(store: SessionStore) {
@@ -64,13 +102,7 @@ fun StoriesScreen(store: SessionStore) {
         mediaLoading = true
         mediaBitmap = null
         mediaBitmap = withContext(Dispatchers.IO) {
-            runCatching {
-                require(url.startsWith("https://"))
-                URL(url).openConnection().apply {
-                    connectTimeout = 10_000
-                    readTimeout = 15_000
-                }.getInputStream().use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
-            }.getOrNull()
+            runCatching { decodeStoryBitmap(url) }.getOrNull()
         }
         mediaLoading = false
     }
