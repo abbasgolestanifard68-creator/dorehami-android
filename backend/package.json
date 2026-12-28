@@ -14,7 +14,7 @@
     "test": "tsx --test test/*.spec.ts",
     "migrate": "tsx scripts/migrate.ts",
     "cleanup:refresh-replays": "tsx scripts/cleanup-refresh-token-replays.ts",
-    "cleanup:stories": "tsx scripts/cleanup-stories.ts"
+    "cleanup:stories": "node dist/cli/cleanup-stories.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1197.0",
