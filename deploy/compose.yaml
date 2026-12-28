@@ -80,7 +80,7 @@ services:
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:?Set the API domain after DNS is pointed to this server}
-      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL for TLS certificate notices in the stack UI}
     ports:
       - "80:80"
       - "443:443"
