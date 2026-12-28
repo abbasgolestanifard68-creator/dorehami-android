@@ -45,6 +45,19 @@ test("plans remain hidden before the immutable purchase opening time", async () 
   assert.equal(queries, 1, "plan catalog must not be queried before purchase opens");
 });
 
+test("availability requires an administrator-enabled priced plan after the grace period", async () => {
+  const database = fakeDatabase(async (sql) => {
+    assert.match(sql, /subscription_plans plan/);
+    assert.match(sql, /plan\.is_active = true AND plan\.price_irr IS NOT NULL/);
+    return { rows: [availabilityRow(false)] };
+  });
+  const service = new SubscriptionService(database, {} as PaymentProviderRegistry);
+  assert.deepEqual(
+    await service.getAvailability("00000000-0000-4000-8000-000000000001"),
+    { purchaseAvailable: false, hasActiveSubscription: false },
+  );
+});
+
 test("threshold cannot be recorded below the shared 200,000-account policy", async () => {
   const database = fakeDatabase(async () => {
     throw new Error("database must not be queried");
