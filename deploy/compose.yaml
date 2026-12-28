@@ -33,10 +33,7 @@ services:
     networks: [private]
 
   migrate:
-    build:
-      context: ../backend
-      dockerfile: Dockerfile
-      target: migrate
+    image: ghcr.io/abbasgolestanifard68-creator/dorehami-migrate:latest
     restart: "no"
     environment:
       NODE_ENV: production
@@ -48,10 +45,7 @@ services:
     networks: [private]
 
   api:
-    build:
-      context: ../backend
-      dockerfile: Dockerfile
-      target: runtime
+    image: ghcr.io/abbasgolestanifard68-creator/dorehami-api:latest
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -86,6 +80,7 @@ services:
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:?Set the API domain after DNS is pointed to this server}
+      ACME_EMAIL: ${ACME_EMAIL:-}
     ports:
       - "80:80"
       - "443:443"
