@@ -171,3 +171,14 @@ Head `21fc21f548443d5fc6b40f60212859274ce524e9`:
 - Real ClamAV Integration #20: success.
 - SeaweedFS Lifecycle Runtime #8: success.
 
+
+## تکمیل Worker و اجرای batchهای محدود — ۲۸ دسامبر ۲۰۲۶
+
+- CLI پاکسازی اکنون با `drainStoriesExpiry` چند batch را تا خالی شدن کارهای آماده اجرا می‌کند، نه فقط یک batch.
+- مقدار پیش‌فرض هر batch برابر 50 و حداکثر 200 است؛ `STORIES_EXPIRY_BATCH_SIZE` قابل تنظیم است.
+- سقف پیش‌فرض هر اجرای CLI برابر 20 batch است؛ `STORIES_EXPIRY_MAX_BATCHES` در بازه 1 تا 100 قابل تنظیم است. بنابراین هر invocation محدود می‌ماند و اجرای بسیار طولانی ایجاد نمی‌کند.
+- خروجی JSON مجموع expired، staleIntents، attempted، deleted، failed، تعداد batch و moreMayRemain را گزارش می‌کند.
+- exit codeها: 0 موفق و صف آماده خالی؛ 1 خطای راه‌اندازی/اجرای CLI؛ 2 حداقل یک حذف storage شکست خورده و retry زمان‌بندی شده؛ 3 سقف batchها پر شده و کار آمادهٔ بیشتری ممکن است باقی مانده باشد.
+- تست‌های runner پوشش می‌دهند: تخلیه چند batch تا quiescence، توقف امن در سقف و گزارش باقی‌ماندن کار، و جمع‌بندی شکست‌ها.
+- سقف تلاش حذف اکنون دقیقاً 20 تلاش است؛ پس از شکست تلاش بیستم، رکورد برای بررسی دستی با فاصلهٔ طولانی park می‌شود. تست integration با retry_count=19 این مرز را روی PostgreSQL بررسی می‌کند.
+- scheduler دائمی هنوز به staging پایدار نیاز دارد. زمان‌بندی را نباید به GitHub Actions یا سرویس عمومی وصل کرد تا زمانی که شبکه خصوصی، credentials و DB endpoint واقعی تعریف و تأیید نشده‌اند. تا آن زمان CLI فقط در CI با داده‌های موقت و در محیط کنترل‌شده قابل آزمایش است.
