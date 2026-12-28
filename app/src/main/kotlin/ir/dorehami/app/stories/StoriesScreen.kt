@@ -42,6 +42,8 @@ fun StoriesScreen(store: SessionStore) {
     var nextCursor by remember { mutableStateOf<String?>(null) }
     var loadingMore by remember { mutableStateOf(false) }
     var mediaUrl by remember { mutableStateOf<String?>(null) }
+    var selectedStories by remember { mutableStateOf<List<StoryItem>>(emptyList()) }
+    var currentStoryIndex by remember { mutableIntStateOf(0) }
     var mediaBitmap by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var mediaLoading by remember { mutableStateOf(false) }
 
@@ -60,6 +62,7 @@ fun StoriesScreen(store: SessionStore) {
     LaunchedEffect(mediaUrl) {
         val url = mediaUrl ?: return@LaunchedEffect
         mediaLoading = true
+        mediaBitmap = null
         mediaBitmap = withContext(Dispatchers.IO) {
             runCatching {
                 require(url.startsWith("https://"))
@@ -143,14 +146,18 @@ fun StoriesScreen(store: SessionStore) {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(groups, key = { it.ownerId }) { group ->
                         Card(
-                            onClick = { group.stories.lastOrNull()?.let { story ->
-                                scope.launch {
-                                    when (val result = repository.mediaUrl(story.id)) {
-                                        is ApiResult.Ok -> mediaUrl = result.json.optString("mediaUrl").takeIf(String::isNotBlank)
-                                        is ApiResult.Fail -> error = result.message
+                            onClick = {
+                                selectedStories = group.stories
+                                currentStoryIndex = 0
+                                group.stories.firstOrNull()?.let { story ->
+                                    scope.launch {
+                                        when (val result = repository.mediaUrl(story.id)) {
+                                            is ApiResult.Ok -> mediaUrl = result.json.optString("mediaUrl").takeIf(String::isNotBlank)
+                                            is ApiResult.Fail -> error = result.message
+                                        }
                                     }
                                 }
-                            } },
+                            },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -195,13 +202,52 @@ fun StoriesScreen(store: SessionStore) {
     }
 
     if (mediaUrl != null) {
-        Dialog(onDismissRequest = { mediaUrl = null; mediaBitmap = null }) {
+        Dialog(onDismissRequest = { mediaUrl = null; mediaBitmap = null; selectedStories = emptyList() }) {
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                Box(Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 560.dp), contentAlignment = Alignment.Center) {
-                    when {
-                        mediaLoading -> CircularProgressIndicator()
-                        mediaBitmap != null -> Image(mediaBitmap!!, contentDescription = "استوری", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
-                        else -> Text("نمایش تصویر ناموفق بود.")
+                Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        selectedStories.forEachIndexed { index, _ ->
+                            LinearProgressIndicator(
+                                progress = { if (index < currentStoryIndex) 1f else if (index == currentStoryIndex && !mediaLoading) 1f else 0f },
+                                modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
+                            )
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().heightIn(min = 260.dp, max = 520.dp), contentAlignment = Alignment.Center) {
+                        when {
+                            mediaLoading -> CircularProgressIndicator()
+                            mediaBitmap != null -> Image(mediaBitmap!!, contentDescription = "استوری", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
+                            else -> Text("نمایش تصویر ناموفق بود.")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(
+                            enabled = currentStoryIndex > 0 && !mediaLoading,
+                            onClick = {
+                                val index = currentStoryIndex - 1
+                                currentStoryIndex = index
+                                scope.launch {
+                                    when (val result = repository.mediaUrl(selectedStories[index].id)) {
+                                        is ApiResult.Ok -> mediaUrl = result.json.optString("mediaUrl").takeIf(String::isNotBlank)
+                                        is ApiResult.Fail -> error = result.message
+                                    }
+                                }
+                            },
+                        ) { Text("قبلی") }
+                        Text("${currentStoryIndex + 1} / ${selectedStories.size}", style = MaterialTheme.typography.labelMedium)
+                        TextButton(
+                            enabled = currentStoryIndex < selectedStories.lastIndex && !mediaLoading,
+                            onClick = {
+                                val index = currentStoryIndex + 1
+                                currentStoryIndex = index
+                                scope.launch {
+                                    when (val result = repository.mediaUrl(selectedStories[index].id)) {
+                                        is ApiResult.Ok -> mediaUrl = result.json.optString("mediaUrl").takeIf(String::isNotBlank)
+                                        is ApiResult.Fail -> error = result.message
+                                    }
+                                }
+                            },
+                        ) { Text("بعدی") }
                     }
                 }
             }
