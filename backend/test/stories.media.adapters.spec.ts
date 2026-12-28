@@ -3,11 +3,18 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer, type AddressInfo } from "node:net";
 import { ClamAvStoryScanner } from "../src/modules/stories/stories-media.adapters";
+import sharp from "sharp";
 
-const png = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=",
-  "base64",
-);
+async function validPng(): Promise<Buffer> {
+  return sharp({
+    create: {
+      width: 1,
+      height: 1,
+      channels: 4,
+      background: { r: 12, g: 34, b: 56, alpha: 1 },
+    },
+  }).png().toBuffer();
+}
 
 async function withClamAvReply(reply: string, run: (port: number) => Promise<void>): Promise<void> {
   const server = createServer((socket) => {
@@ -32,6 +39,7 @@ function scannerFor(port: number): ClamAvStoryScanner {
 }
 
 test("ClamAV adapter reports clean only after image decode and clean scanner verdict", async () => {
+  const png = await validPng();
   await withClamAvReply("stream: OK", async (port) => {
     const digest = createHash("sha256").update(png).digest("hex");
     const result = await scannerFor(port).scan({
@@ -48,6 +56,7 @@ test("ClamAV adapter reports clean only after image decode and clean scanner ver
 });
 
 test("ClamAV adapter rejects infected content", async () => {
+  const png = await validPng();
   await withClamAvReply("stream: Eicar-Test-Signature FOUND", async (port) => {
     const digest = createHash("sha256").update(png).digest("hex");
     const result = await scannerFor(port).scan({
