@@ -85,3 +85,14 @@
 - [ ] فقط پس از همه موارد بالا، مالک جداگانه STORIES_ENABLED=true و Android USE_STORIES_API=true را تأیید کند.
 
 تا آن زمان feature flagها خاموش، adapterها fail-closed و هیچ محتوای واقعی کاربر در این مسیر آزمایش نشود.
+
+## ارزیابی SeaweedFS و اجرای contract test — ۲۸ دسامبر ۲۰۲۶
+
+- نسخه رسمی 4.59 برای بررسی آزمایشگاهی انتخاب شد؛ release رسمی Linux AMD64 و ARM64 دارد.
+- فایل AMD64 در GitHub Actions با SHA-256 ثابت verify می‌شود؛ تست‌ها روی سرویس disposable اجرا می‌شوند و هیچ staging یا production credential ندارند.
+- Workflow جدید: `.github/workflows/stories-seaweedfs-contract.yml`
+- تست قراردادی: `backend/test/stories.seaweedfs.contract.spec.ts`
+- این انتخاب هنوز به معنی تأیید provider نیست. فقط پس از سبز شدن contract test و بررسی مستقل lifecycle/runtime، SeaweedFS می‌تواند برای staging بررسی شود.
+- تست فعلی lifecycle فقط ذخیره و بازخوانی rule مربوط به tag quarantine را بررسی می‌کند؛ رفتار زمان‌بندی و حذف واقعی lifecycle هنوز باید در مرحله بعد جداگانه آزمایش شود.
+- هیچ تغییری در feature flagها اعمال نشده؛ `STORIES_ENABLED=false` و `USE_STORIES_API=false` باقی می‌مانند.
+
