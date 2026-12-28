@@ -83,6 +83,7 @@ export class StoriesMediaService {
         contentType: input.mediaType,
         contentLength: input.sizeBytes,
         expiresInSeconds: UPLOAD_GRANT_TTL_SECONDS,
+        ifNoneMatch: "*",
       });
       if (grant.method !== "PUT" || !(grant.url.startsWith("https://") || grant.url.startsWith("http://localhost")) ||
           !Number.isFinite(grant.expiresAt.getTime()) || grant.expiresAt.getTime() <= Date.now() ||
