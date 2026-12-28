@@ -3,11 +3,24 @@ import { AuthModule } from "../auth/auth.module";
 import { StoriesAccessTokenGuard } from "./stories-access-token.guard";
 import { StoriesController } from "./stories.controller";
 import { StoriesService } from "./stories.service";
+import { StoriesMediaService } from "./stories-media.service";
+import {
+  STORY_SCANNER,
+  STORY_STORAGE,
+  UnconfiguredStoryScanner,
+  UnconfiguredStoryStorage,
+} from "./stories-media.ports";
 
 @Module({
   imports: [AuthModule],
   controllers: [StoriesController],
-  providers: [StoriesService, StoriesAccessTokenGuard],
-  exports: [StoriesService],
+  providers: [
+    StoriesService,
+    StoriesMediaService,
+    StoriesAccessTokenGuard,
+    { provide: STORY_STORAGE, useClass: UnconfiguredStoryStorage },
+    { provide: STORY_SCANNER, useClass: UnconfiguredStoryScanner },
+  ],
+  exports: [StoriesService, StoriesMediaService],
 })
 export class StoriesModule {}
