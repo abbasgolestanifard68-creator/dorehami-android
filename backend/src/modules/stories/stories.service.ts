@@ -3,7 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { DatabaseService } from "../database/database.service";
 
-type FeedCursor = { snapshotAt: string; publishedAt: string; ownerId: string };
+type FeedCursor = { snapshotAt: string; hasUnread: boolean; publishedAt: string; ownerId: string };
 type StoryFeedRow = {
   id: string;
   owner_id: string;
@@ -12,18 +12,21 @@ type StoryFeedRow = {
   published_at: Date;
   expires_at: Date;
   viewed_by_me: boolean;
+  has_unread: boolean;
   latest_published_at: Date;
   snapshot_at: Date;
 };
 
 @Injectable()
 export class StoriesService {
-  private readonly cursorSecret: string;
-  private readonly pageSize = 30;
-
-  constructor(@Inject(DatabaseService) private readonly db: DatabaseService, @Inject(ConfigService) config: ConfigService) {
+  constructor(
+    @Inject(DatabaseService) private readonly db: DatabaseService,
+    @Inject(ConfigService) config: ConfigService,
+  ) {
     this.cursorSecret = config.getOrThrow<string>("RATE_LIMIT_KEY_SECRET");
   }
+
+  private readonly cursorSecret: string;
 
   private sign(value: string): string {
     return createHmac("sha256", this.cursorSecret)
@@ -41,32 +44,35 @@ export class StoriesService {
     if (!token) return null;
     const [payload, signature, extra] = token.split(".");
     if (!payload || !signature || extra !== undefined) {
-      throw new BadRequestException({ code: "INVALID_STORY_CURSOR" });
+      throw new BadRequestException({ code: "INVALID_CURSOR" });
     }
     const expected = Buffer.from(this.sign(payload));
     const actual = Buffer.from(signature);
     if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
-      throw new BadRequestException({ code: "INVALID_STORY_CURSOR" });
+      throw new BadRequestException({ code: "INVALID_CURSOR" });
     }
     try {
       const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Partial<FeedCursor>;
       const validDate = (value: unknown) => typeof value === "string" && !Number.isNaN(Date.parse(value));
       const validUuid = (value: unknown) => typeof value === "string" &&
         /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
-      if (!validDate(parsed.snapshotAt) || !validDate(parsed.publishedAt) || !validUuid(parsed.ownerId)) {
+      if (!validDate(parsed.snapshotAt) || !validDate(parsed.publishedAt) ||
+          !validUuid(parsed.ownerId) || typeof parsed.hasUnread !== "boolean") {
         throw new Error("invalid");
       }
       return {
         snapshotAt: new Date(parsed.snapshotAt!).toISOString(),
+        hasUnread: parsed.hasUnread,
         publishedAt: new Date(parsed.publishedAt!).toISOString(),
         ownerId: parsed.ownerId!,
       };
     } catch {
-      throw new BadRequestException({ code: "INVALID_STORY_CURSOR" });
+      throw new BadRequestException({ code: "INVALID_CURSOR" });
     }
   }
 
-  async getFeed(viewerId: string, rawCursor?: string) {
+  async getFeed(viewerId: string, rawCursor?: string, requestedLimit = 20) {
+    const limit = Number.isInteger(requestedLimit) ? Math.min(100, Math.max(1, requestedLimit)) : 20;
     const cursor = this.decodeCursor(rawCursor);
     const result = await this.db.transaction((client) => client.query<StoryFeedRow>(
       `WITH feed_snapshot AS (
@@ -102,26 +108,29 @@ export class StoriesService {
            )
        ),
        eligible_owners AS (
-         SELECT owner_id, owner_display_name, MAX(published_at) AS latest_published_at
+         SELECT owner_id, owner_display_name, MAX(published_at) AS latest_published_at,
+           BOOL_OR(NOT viewed_by_me) AS has_unread
          FROM eligible_stories
          GROUP BY owner_id, owner_display_name
        ),
        ranked_owners AS (
-         SELECT owner_id, owner_display_name, latest_published_at,
-           ROW_NUMBER() OVER (ORDER BY latest_published_at DESC, owner_id DESC) AS owner_rank
+         SELECT owner_id, owner_display_name, latest_published_at, has_unread,
+           ROW_NUMBER() OVER (ORDER BY has_unread DESC, latest_published_at DESC, owner_id ASC) AS owner_rank
          FROM eligible_owners
-         WHERE $3::timestamptz IS NULL
-            OR (latest_published_at, owner_id) < ($3::timestamptz, $4::uuid)
+         WHERE $3::boolean IS NULL
+            OR has_unread < $3::boolean
+            OR (has_unread = $3::boolean AND latest_published_at < $4::timestamptz)
+            OR (has_unread = $3::boolean AND latest_published_at = $4::timestamptz AND owner_id > $5::uuid)
        ),
        page_owners AS (
-         SELECT * FROM ranked_owners WHERE owner_rank <= $5
+         SELECT * FROM ranked_owners WHERE owner_rank <= $6
        )
-       SELECT es.*, po.latest_published_at, fs.snapshot_at
+       SELECT es.*, po.latest_published_at, po.has_unread, fs.snapshot_at
        FROM eligible_stories es
        JOIN page_owners po ON po.owner_id = es.owner_id
        CROSS JOIN feed_snapshot fs
-       ORDER BY po.owner_rank ASC, es.published_at DESC, es.id DESC`,
-      [viewerId, cursor?.snapshotAt ?? null, cursor?.publishedAt ?? null, cursor?.ownerId ?? null, this.pageSize + 1],
+       ORDER BY po.owner_rank ASC, es.published_at ASC, es.id ASC`,
+      [viewerId, cursor?.snapshotAt ?? null, cursor?.hasUnread ?? null, cursor?.publishedAt ?? null, cursor?.ownerId ?? null, limit + 1],
     ));
 
     const groups = new Map<string, {
@@ -129,6 +138,7 @@ export class StoriesService {
       ownerDisplayName: string;
       latestPublishedAt: Date;
       snapshotAt: Date;
+      hasUnread: boolean;
       stories: Array<{
         id: string;
         mediaType: string;
@@ -146,6 +156,7 @@ export class StoriesService {
           ownerDisplayName: row.owner_display_name,
           latestPublishedAt: row.latest_published_at,
           snapshotAt: row.snapshot_at,
+          hasUnread: row.has_unread,
           stories: [],
         };
         groups.set(row.owner_id, group);
@@ -160,14 +171,15 @@ export class StoriesService {
     }
 
     const allGroups = [...groups.values()];
-    const hasMore = allGroups.length > this.pageSize;
-    const page = allGroups.slice(0, this.pageSize);
+    const hasMore = allGroups.length > limit;
+    const page = allGroups.slice(0, limit);
     const last = page.at(-1);
     return {
       items: page.map(({ ownerId, ownerDisplayName, stories }) => ({ ownerId, ownerDisplayName, stories })),
       nextCursor: hasMore && last
         ? this.encodeCursor({
             snapshotAt: new Date(last.snapshotAt).toISOString(),
+            hasUnread: last.hasUnread,
             publishedAt: new Date(last.latestPublishedAt).toISOString(),
             ownerId: last.ownerId,
           })
