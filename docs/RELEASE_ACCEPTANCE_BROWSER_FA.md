@@ -41,6 +41,8 @@
 
 این آزمون‌ها در runnerهای موقت و با داده synthetic اجرا شده‌اند. SeaweedFS 4.59 نامزد آزمایشگاهی پاس‌شده است؛ هنوز provider تأییدشده برای staging پایدار یا production نیست.
 
+نکته ادغام: workflow مربوط به Stories SeaweedFS Lifecycle Runtime در شاخه کاری قبلاً اجرا شد و Run #24 روی head `223f0eac7c9f7b55658a7efccb1fae26fac65601` موفق بود. اما `main` ابتدا آن workflow را در commit `1e8bf8c5f4fd4f3d155e1eeecd879da2dd3bff1b` اضافه و سپس در `c8f8869157bc45c93eef629fdef417e0bf9e547b` صریحاً revert کرده است. برای احترام به این تصمیم، فایل workflow از merge candidate حذف شد؛ PR #166 آن را دوباره به main برنمی‌گرداند. اجرای قبلی صرفاً شاهد یک‌باره CI است و به‌معنی وجود آزمون خودکار Lifecycle پس از ادغام نیست.
+
 ### Stories Android و نسخه ۰٫۸٫۰
 - Android CI #2016 و #2027 موفق بوده‌اند؛ #2027 شامل انتخاب source چت در Debug/Release و سه تست unit آن است.
 - نسخه محصول 0.8.0 و versionCode 8.
