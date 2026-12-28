@@ -182,3 +182,14 @@ Head `21fc21f548443d5fc6b40f60212859274ce524e9`:
 - تست‌های runner پوشش می‌دهند: تخلیه چند batch تا quiescence، توقف امن در سقف و گزارش باقی‌ماندن کار، و جمع‌بندی شکست‌ها.
 - سقف تلاش حذف اکنون دقیقاً 20 تلاش است؛ پس از شکست تلاش بیستم، رکورد برای بررسی دستی با فاصلهٔ طولانی park می‌شود. تست integration با retry_count=19 این مرز را روی PostgreSQL بررسی می‌کند.
 - scheduler دائمی هنوز به staging پایدار نیاز دارد. زمان‌بندی را نباید به GitHub Actions یا سرویس عمومی وصل کرد تا زمانی که شبکه خصوصی، credentials و DB endpoint واقعی تعریف و تأیید نشده‌اند. تا آن زمان CLI فقط در CI با داده‌های موقت و در محیط کنترل‌شده قابل آزمایش است.
+
+## CI نهایی پس از اصلاح Worker — ۲۸ دسامبر ۲۰۲۶
+
+Head نهایی `1ae865ca3aebc8a0f2e0b72e3ea269d8dba2e3cd`:
+- Backend CI #1295: **success**؛ migration idempotency، schema، typecheck، unit/integration tests و build.
+- Android CI #1992: **success**؛ unit tests، assemble debug APK و upload. Artifact ID `18043522749`؛ SHA-256 ZIP: `8b32f138791f7d0f3f59b31e26e4ad045a5cbf896edfc6b12d1bfcf04c52f3b6`.
+- SeaweedFS S3 Contract #32: **success**.
+- Real ClamAV Integration #29: **success**.
+- SeaweedFS Lifecycle Runtime #17: **success**.
+
+تست PostgreSQL جدید، پایان دقیق 20 تلاش حذف را بررسی می‌کند. تست‌های runner نیز اجرای چند batch، سقف اجرای محدود و تجمیع شکست‌ها را پوشش می‌دهند.
