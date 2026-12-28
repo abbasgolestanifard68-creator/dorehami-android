@@ -11,6 +11,7 @@ private val allowedStoryMediaTypes = setOf("image/jpeg", "image/png", "image/web
  */
 fun parseStoryFeedResponse(json: JSONObject): StoryFeedPage? {
     return try {
+        if (!json.has("nextCursor")) return null
         val groups = json.getJSONArray("items")
         val nextCursor = if (json.isNull("nextCursor")) {
             null
