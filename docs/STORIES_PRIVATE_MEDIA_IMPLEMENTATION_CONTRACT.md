@@ -22,13 +22,13 @@ Status: implementation contract and gated delivery plan. This document does not 
 ## Trusted storage adapter contract
 
 The application requires a server-side adapter implementing:
-- createUploadGrant({objectKey, contentType, contentLength, expiresInSeconds, ifNoneMatch:"*"})
+- createUploadGrant({objectKey, contentType, contentLength, expiresInSeconds, ifNoneMatch:"*"}) — must tag the uploaded version `state=quarantine`.
 - headExactObject({objectKey}) -> {versionId, contentLength, contentType, checksumSha256}
 - readExactObject({objectKey, versionId}) -> byte stream
 - createReadGrant({objectKey, versionId, expiresInSeconds})
-- deleteExactVersion({objectKey, versionId})
+- markVersionPublished({objectKey, versionId}) and markVersionQuarantine({objectKey, versionId}) — change tags on the exact immutable version only after scan outcome and publication transaction handling.\n- deleteExactVersion({objectKey, versionId})
 
-The implementation must use an official, pinned S3-compatible SDK/presigner; no handwritten SigV4. The provider must prove private-by-default access, object versioning, exact-version HEAD/GET/DELETE, checksum behavior, content-length enforcement, short-lived method-scoped presigning and conditional create (`If-None-Match: *`) so a reusable presigned PUT cannot silently create multiple versions at one key. Any unsupported conditional-write behavior is a provider blocker; older orphan versions must be swept by exact version ID. No provider has yet been provisioned or approved.
+The implementation must use an official, pinned S3-compatible SDK/presigner; no handwritten SigV4. The provider must prove private-by-default access, object versioning, exact-version HEAD/GET/DELETE/tagging, checksum behavior, content-length enforcement, short-lived method-scoped presigning and conditional create (`If-None-Match: *`) so a reusable presigned PUT cannot silently create multiple versions at one key. Configure a lifecycle rule that expires `state=quarantine` objects after a short safety window and removes their noncurrent versions; clean publication changes only the exact scanned version tag to `state=published`. Any unsupported conditional-write, version-tagging or lifecycle behavior is a provider blocker. No provider has yet been provisioned or approved.
 
 ## Scanner contract
 
@@ -42,7 +42,7 @@ The scanner must decode images safely, validate magic bytes, enforce pixel/dimen
 - Atomically transition expired stories and insert one cleanup row containing story_id + object_key + exact object_version_id.
 - Delete the exact version; mark queue completion only after provider confirms deletion.
 - On failure, increment retry_count and schedule bounded exponential backoff with jitter; persist a non-sensitive error code and emit an alert.
-- Expired unconsumed upload intents and quarantine orphans require a separate exact-prefix/version inventory sweep; do not delete by key without a version ID.
+- Expired unconsumed upload intents and quarantine orphans are covered by the required `state=quarantine` lifecycle rule; the application also pins a version ID as soon as completion inspects it. Do not delete by key without a version ID.
 - Worker is invoked by a managed scheduler/cron in deployment; no scheduler or production job is configured yet.
 
 ## Required automated tests
