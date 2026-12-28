@@ -26,6 +26,8 @@ function s3Client(endpoint: string, accessKeyId: string, secretAccessKey: string
     region: "us-east-1",
     endpoint,
     forcePathStyle: true,
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
     credentials: { accessKeyId, secretAccessKey },
     maxAttempts: 1,
   });
