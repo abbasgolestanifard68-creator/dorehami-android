@@ -30,8 +30,8 @@ test("Stories feed returns only current, active, unblocked mutual friends", {
 
     await pool.query(
       `INSERT INTO friendship_requests (requester_user_id, addressee_user_id, status, accepted_at)
-       VALUES ($1, $2, 'accepted', now()), ($1, $3, 'accepted', now())`,
-      [viewer, friend, blocked],
+       VALUES ($1, $2, 'accepted', now()), ($1, $3, 'accepted', now()), ($1, $4, 'accepted', now()), ($1, $5, 'accepted', now())`,
+      [viewer, friend, blocked, expired, suspended],
     );
     await pool.query("INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES ($1, $2)", [blocked, viewer]);
     await pool.query("UPDATE users SET status = 'suspended' WHERE id = $1", [suspended]);
