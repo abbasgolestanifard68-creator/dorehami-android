@@ -1,0 +1,110 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { ConfigService } from "@nestjs/config";
+import { Pool } from "pg";
+import { DatabaseService } from "../src/modules/database/database.service";
+import { StoriesMediaService } from "../src/modules/stories/stories-media.service";
+import { StoriesExpiryWorker } from "../src/modules/stories/stories-expiry.worker";
+import type {
+  StoryMediaType,
+  StoryObjectVersion,
+  StoryReadGrant,
+  StoryScanResult,
+  StoryStoragePort,
+  StoryUploadGrant,
+} from "../src/modules/stories/stories-media.ports";
+
+const databaseUrl = process.env.DATABASE_URL;
+const png = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l2sAAAAASUVORK5CYII=",
+  "base64",
+);
+
+class FakeStoryStorage implements StoryStoragePort {
+  deleted: Array<{ objectKey: string; versionId: string }> = [];
+  constructor(private readonly bytes: Uint8Array, private readonly mediaType: StoryMediaType) {}
+  async createUploadGrant(): Promise<StoryUploadGrant> {
+    return { url: "https://storage.invalid/upload-once", method: "PUT", headers: { "content-type": this.mediaType }, expiresAt: new Date(Date.now() + 120_000) };
+  }
+  async inspectLatestVersion(): Promise<StoryObjectVersion> {
+    return { versionId: "test-version-1", contentLength: this.bytes.byteLength, contentType: this.mediaType, checksumSha256: createHash("sha256").update(this.bytes).digest("hex") };
+  }
+  async readExactVersion(): Promise<Uint8Array> { return this.bytes; }
+  async createReadGrant(): Promise<StoryReadGrant> {
+    return { url: "https://storage.invalid/read-once", expiresAt: new Date(Date.now() + 30_000) };
+  }
+  async deleteExactVersion(input: { objectKey: string; versionId: string }): Promise<void> { this.deleted.push(input); }
+}
+
+class FakeStoryScanner {
+  constructor(private readonly mediaType: StoryMediaType, private readonly digest: string) {}
+  async scan(): Promise<StoryScanResult> {
+    return { verdict: "clean", detectedMediaType: this.mediaType, width: 1, height: 1, sha256: this.digest };
+  }
+}
+
+test("Stories private media lifecycle publishes only clean exact versions and cleans exact versions", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+  const pool = new Pool({ connectionString: databaseUrl, max: 4 });
+  const userId = randomUUID();
+  const username = `st_media_${userId.replace(/-/g, "").slice(0, 12)}`;
+  const digest = createHash("sha256").update(png).digest("hex");
+  const config = {
+    get: (key: string) => key === "DATABASE_URL" ? databaseUrl : undefined,
+    getOrThrow: () => "test-only-cursor-signing-secret-32chars",
+  } as unknown as ConfigService;
+  const database = new DatabaseService(config);
+  const storage = new FakeStoryStorage(png, "image/png");
+  const scanner = new FakeStoryScanner("image/png", digest);
+  let storyId: string | null = null;
+  try {
+    await pool.query(
+      "INSERT INTO users (id, username, age_verified_at, age_policy_version) VALUES ($1, $2, now(), 'test')",
+      [userId, username],
+    );
+    const media = new StoriesMediaService(database, storage, scanner);
+    const intent = await media.createUploadIntent(userId, { mediaType: "image/png", sizeBytes: png.byteLength });
+    storyId = intent.storyId;
+    assert.equal(intent.uploadMethod, "PUT");
+    assert.ok(intent.uploadExpiresAt);
+
+    const completed = await media.completeUpload(userId, intent.uploadIntentId);
+    assert.equal(completed.status, "published");
+
+    const published = await pool.query(
+      "SELECT status, object_version_id, expires_at = published_at + interval '24 hours' AS exact_expiry FROM stories WHERE id = $1",
+      [storyId],
+    );
+    assert.equal(published.rows[0].status, "published");
+    assert.equal(published.rows[0].object_version_id, "test-version-1");
+    assert.equal(published.rows[0].exact_expiry, true);
+
+    const mediaGrant = await media.getMedia(userId, storyId);
+    assert.equal(mediaGrant.mediaUrl, "https://storage.invalid/read-once");
+    const views = await pool.query("SELECT count(*)::int AS count FROM story_views WHERE story_id = $1", [storyId]);
+    assert.equal(views.rows[0].count, 1);
+
+    const deleted = await media.deleteStory(userId, storyId);
+    assert.equal(deleted.deleted, true);
+    const worker = new StoriesExpiryWorker(database, storage);
+    const cleanup = await worker.runBatch(10);
+    assert.equal(cleanup.deleted, 1);
+    assert.equal(storage.deleted.length, 1);
+    assert.equal(storage.deleted[0].versionId, "test-version-1");
+    const queue = await pool.query("SELECT deleted_at IS NOT NULL AS done FROM story_cleanup_queue WHERE story_id = $1", [storyId]);
+    assert.equal(queue.rows[0].done, true);
+  } finally {
+    if (storyId) {
+      await pool.query("DELETE FROM story_cleanup_queue WHERE story_id = $1", [storyId]);
+      await pool.query("DELETE FROM story_upload_intents WHERE story_id = $1", [storyId]);
+      await pool.query("DELETE FROM story_views WHERE story_id = $1", [storyId]);
+      await pool.query("DELETE FROM stories WHERE id = $1", [storyId]);
+    }
+    await pool.query("DELETE FROM users WHERE id = $1", [userId]);
+    await database.onModuleDestroy();
+    await pool.end();
+  }
+});
