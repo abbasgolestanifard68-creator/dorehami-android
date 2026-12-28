@@ -40,6 +40,8 @@ export class S3StoryStorage implements StoryStoragePort {
       region: config.getOrThrow<string>("STORIES_STORAGE_REGION"),
       endpoint: config.get<string>("STORIES_STORAGE_ENDPOINT") || undefined,
       forcePathStyle: config.get<string>("STORIES_STORAGE_FORCE_PATH_STYLE", "true") === "true",
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
       credentials: {
         accessKeyId: config.getOrThrow<string>("STORIES_STORAGE_ACCESS_KEY_ID"),
         secretAccessKey: config.getOrThrow<string>("STORIES_STORAGE_SECRET_ACCESS_KEY"),
