@@ -22,13 +22,13 @@ Status: implementation contract and gated delivery plan. This document does not 
 ## Trusted storage adapter contract
 
 The application requires a server-side adapter implementing:
-- createUploadGrant({objectKey, contentType, contentLength, expiresInSeconds})
+- createUploadGrant({objectKey, contentType, contentLength, expiresInSeconds, ifNoneMatch:"*"})
 - headExactObject({objectKey}) -> {versionId, contentLength, contentType, checksumSha256}
 - readExactObject({objectKey, versionId}) -> byte stream
 - createReadGrant({objectKey, versionId, expiresInSeconds})
 - deleteExactVersion({objectKey, versionId})
 
-The implementation must use an official, pinned S3-compatible SDK/presigner; no handwritten SigV4. The provider must prove private-by-default access, object versioning, exact-version HEAD/GET/DELETE, checksum behavior, content-length enforcement and short-lived method-scoped presigning. No provider has yet been provisioned or approved.
+The implementation must use an official, pinned S3-compatible SDK/presigner; no handwritten SigV4. The provider must prove private-by-default access, object versioning, exact-version HEAD/GET/DELETE, checksum behavior, content-length enforcement, short-lived method-scoped presigning and conditional create (`If-None-Match: *`) so a reusable presigned PUT cannot silently create multiple versions at one key. Any unsupported conditional-write behavior is a provider blocker; older orphan versions must be swept by exact version ID. No provider has yet been provisioned or approved.
 
 ## Scanner contract
 
