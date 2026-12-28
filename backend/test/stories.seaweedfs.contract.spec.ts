@@ -17,6 +17,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { randomUUID } from "node:crypto";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 const enabled = process.env.STORIES_S3_CONTRACT_TEST === "1";
 
@@ -79,19 +80,40 @@ test("SeaweedFS S3 contract: private access, version pinning, replay, tagging an
 
     const replayKey = "replay/one-upload.png";
     const originalBytes = Buffer.from("synthetic-stories-upload-v1");
-    const first = await app.send(new PutObjectCommand({
+    const signedUploadUrl = await getSignedUrl(app, new PutObjectCommand({
       Bucket: bucket,
       Key: replayKey,
-      Body: originalBytes,
       ContentType: "image/png",
+      ContentLength: originalBytes.length,
       IfNoneMatch: "*",
       Tagging: "state=quarantine",
-    }));
-    assert.ok(first.VersionId && first.VersionId !== "null", "first PUT must return an immutable VersionId");
-    const firstVersionId = first.VersionId;
+    }), { expiresIn: 60 });
+    const firstUpload = await fetch(signedUploadUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "image/png",
+        "If-None-Match": "*",
+        "x-amz-tagging": "state=quarantine",
+      },
+      body: originalBytes,
+    });
+    assert.equal(firstUpload.status, 200, "signed upload grant must accept the first private PUT");
+
+    const head = await app.send(new HeadObjectCommand({ Bucket: bucket, Key: replayKey }));
+    assert.ok(head.VersionId && head.VersionId !== "null", "signed PUT must create an immutable version");
+    const firstVersionId = head.VersionId;
 
     const anonymousRead = await fetch(`${endpoint.replace(/\/$/, "")}/${bucket}/${replayKey}`);
     assert.ok([401, 403].includes(anonymousRead.status), "anonymous HTTP reads must be denied for a stored object");
+
+    const signedReadUrl = await getSignedUrl(app, new GetObjectCommand({
+      Bucket: bucket,
+      Key: replayKey,
+      VersionId: firstVersionId,
+    }), { expiresIn: 60 });
+    const signedRead = await fetch(signedReadUrl);
+    assert.equal(signedRead.status, 200, "a short-lived signed GET must read the private exact version");
+    assert.deepEqual(Buffer.from(await signedRead.arrayBuffer()), originalBytes);
 
     await assert.rejects(
       wrongCredentials.send(new GetObjectCommand({ Bucket: bucket, Key: replayKey })),
@@ -108,22 +130,16 @@ test("SeaweedFS S3 contract: private access, version pinning, replay, tagging an
       "the app identity must not have bucket-administration privileges",
     );
 
-    await assert.rejects(
-      app.send(new PutObjectCommand({
-        Bucket: bucket,
-        Key: replayKey,
-        Body: Buffer.from("replayed-overwrite"),
-        ContentType: "image/png",
-        IfNoneMatch: "*",
-        Tagging: "state=quarantine",
-      })),
-      (error: unknown) => {
-        const candidate = error as { name?: string; $metadata?: { httpStatusCode?: number } };
-        return candidate.$metadata?.httpStatusCode === 412 ||
-          candidate.name === "PreconditionFailed";
+    const replayResponse = await fetch(signedUploadUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "image/png",
+        "If-None-Match": "*",
+        "x-amz-tagging": "state=quarantine",
       },
-      "replaying a conditional upload must be rejected with 412",
-    );
+      body: Buffer.from("replayed-overwrite"),
+    });
+    assert.equal(replayResponse.status, 412, "replaying the signed conditional upload must be rejected with 412");
 
     const versionsAfterReplay = await admin.send(new ListObjectVersionsCommand({
       Bucket: bucket,
@@ -132,7 +148,6 @@ test("SeaweedFS S3 contract: private access, version pinning, replay, tagging an
     assert.equal(versionsAfterReplay.Versions?.length, 1, "replay must not create another object version");
     assert.equal(versionsAfterReplay.Versions?.[0]?.VersionId, firstVersionId);
 
-    const head = await app.send(new HeadObjectCommand({ Bucket: bucket, Key: replayKey }));
     assert.equal(head.VersionId, firstVersionId);
     assert.equal(head.ContentType, "image/png");
     assert.equal(head.ContentLength, originalBytes.length);
