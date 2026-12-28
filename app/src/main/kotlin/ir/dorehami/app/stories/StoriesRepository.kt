@@ -21,14 +21,16 @@ data class StoryOwnerGroup(
 
 data class StoryFeed(val groups: List<StoryOwnerGroup>, val nextCursor: String?)
 
+data class StoryFeedPage(val groups: List<StoryOwnerGroup>, val nextCursor: String?, val error: ApiResult.Fail?)
+
 class StoriesRepository(private val store: SessionStore) {
-    suspend fun feed(cursor: String? = null): Pair<List<StoryOwnerGroup>, ApiResult.Fail?> {
+    suspend fun feed(cursor: String? = null): StoryFeedPage {
         val path = buildString {
             append("/stories/feed?limit=20")
             if (!cursor.isNullOrBlank()) append("&cursor=").append(java.net.URLEncoder.encode(cursor, "UTF-8"))
         }
         return when (val result = Api.getAuthed(path, store)) {
-            is ApiResult.Fail -> emptyList<StoryOwnerGroup>() to result
+            is ApiResult.Fail -> StoryFeedPage(emptyList(), null, result)
             is ApiResult.Ok -> {
                 val items = result.json.optJSONArray("items")
                 val groups = buildList {
@@ -58,7 +60,8 @@ class StoriesRepository(private val store: SessionStore) {
                         )
                     }
                 }
-                groups to null
+                val nextCursor = result.json.optString("nextCursor").takeIf { it.isNotBlank() && it != "null" }
+                StoryFeedPage(groups, nextCursor, null)
             }
         }
     }
