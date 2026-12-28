@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { DatabaseService } from "../database/database.service";
@@ -21,7 +21,7 @@ export class StoriesService {
   private readonly cursorSecret: string;
   private readonly pageSize = 30;
 
-  constructor(private readonly db: DatabaseService, config: ConfigService) {
+  constructor(private readonly db: DatabaseService, @Inject(ConfigService) config: ConfigService) {
     this.cursorSecret = config.getOrThrow<string>("RATE_LIMIT_KEY_SECRET");
   }
 
