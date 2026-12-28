@@ -43,7 +43,7 @@ function safeDigestEqual(left: string, right: string): boolean {
 @Injectable()
 export class StoriesMediaService {
   constructor(
-    private readonly database: DatabaseService,
+    @Inject(DatabaseService) private readonly database: DatabaseService,
     @Inject(STORY_STORAGE) private readonly storage: StoryStoragePort,
     @Inject(STORY_SCANNER) private readonly scanner: StoryScannerPort,
   ) {}
