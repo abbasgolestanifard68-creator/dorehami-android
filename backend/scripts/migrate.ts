@@ -29,7 +29,7 @@ async function applyMigrations(client: PoolClient): Promise<void> {
 
   const directory = join(process.cwd(), "database", "migrations");
   const migrations = (await readdir(directory))
-    .filter((name) => /^\\d+_[a-z0-9_-]+\\.sql$/.test(name))
+    .filter((name) => /^\d+_[a-z0-9_-]+\.sql$/.test(name))
     .sort();
 
   for (const name of migrations) {
@@ -49,7 +49,7 @@ async function applyMigrations(client: PoolClient): Promise<void> {
           "UPDATE schema_migrations SET checksum = $2 WHERE name = $1 AND checksum IS NULL",
           [name, checksum],
         );
-        process.stdout.write("baselined checksum " + name + "\\n");
+        process.stdout.write("baselined checksum " + name + "\n");
       } else if (recordedChecksum !== checksum) {
         throw new Error(
           `Migration checksum mismatch for ${name}. Applied migrations are immutable; create a new migration instead.`,
@@ -66,7 +66,7 @@ async function applyMigrations(client: PoolClient): Promise<void> {
         [name, checksum],
       );
       await client.query("COMMIT");
-      process.stdout.write("applied " + name + "\\n");
+      process.stdout.write("applied " + name + "\n");
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       throw error;
@@ -112,6 +112,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error: unknown) => {
-  process.stderr.write((error instanceof Error ? error.message : "Migration failed") + "\\n");
+  process.stderr.write((error instanceof Error ? error.message : "Migration failed") + "\n");
   process.exitCode = 1;
 });
