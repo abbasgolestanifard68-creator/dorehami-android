@@ -37,7 +37,7 @@ fun storyFeedUiState(
 }
 
 /** Preserves the server cursor for a future "load more" action. */
-fun storyFeedUiState(
+fun storyFeedPageUiState(
     isLoading: Boolean,
     page: StoryFeedPage?,
     hasError: Boolean,
