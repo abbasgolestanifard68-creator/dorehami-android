@@ -130,7 +130,7 @@ test("Stories private media lifecycle publishes only clean exact versions and cl
       [staleIntent.storyId],
     );
     await pool.query(
-      "UPDATE story_upload_intents SET expires_at = now() - interval '1 minute' WHERE id = $1",
+      "UPDATE story_upload_intents SET created_at = now() - interval '10 minutes', expires_at = now() - interval '9 minutes' WHERE id = $1",
       [staleIntent.uploadIntentId],
     );
     const staleCleanup = await worker.runBatch(10);
