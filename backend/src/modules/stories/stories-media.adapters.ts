@@ -124,6 +124,7 @@ export class S3StoryStorage implements StoryStoragePort {
     return result.Body.transformToByteArray();
   }
 
+  /** Promote only the scanned version; quarantine lifecycle rules must not expire published tags. */
   async markVersionPublished(input: { objectKey: string; versionId: string }): Promise<void> {
     if (!input.versionId || input.versionId === "null") {
       throw new ServiceUnavailableException({ code: "STORIES_STORAGE_VERSION_REQUIRED" });
