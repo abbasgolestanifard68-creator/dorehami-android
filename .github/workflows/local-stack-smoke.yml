@@ -1,0 +1,57 @@
+name: Local Stack Smoke Test
+
+on:
+  pull_request:
+    paths:
+      - "compose.local.yml"
+      - "backend/**"
+      - ".github/workflows/local-stack-smoke.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "compose.local.yml"
+      - "backend/**"
+      - ".github/workflows/local-stack-smoke.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-stack-smoke-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Validate Compose configuration
+        run: docker compose -f compose.local.yml config --quiet
+
+      - name: Start PostGIS, Redis and API
+        run: docker compose -f compose.local.yml up -d --wait
+
+      - name: Verify API liveness and database readiness
+        run: |
+          set -euo pipefail
+          curl --fail --retry 12 --retry-delay 5 --retry-connrefused http://127.0.0.1:3000/v1/health/live
+          curl --fail --retry 12 --retry-delay 5 --retry-connrefused http://127.0.0.1:3000/v1/health/ready
+
+      - name: Verify backend typecheck and tests
+        run: |
+          docker compose -f compose.local.yml exec -T api npm run typecheck
+          docker compose -f compose.local.yml exec -T api npm test
+
+      - name: Collect service logs on failure
+        if: failure()
+        run: docker compose -f compose.local.yml logs --no-color
+
+      - name: Stop stack
+        if: always()
+        run: docker compose -f compose.local.yml down -v

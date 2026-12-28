@@ -11,6 +11,8 @@ import { AccountRateLimitGuard } from '../../common/security/account-rate-limit.
 @Module({
   controllers: [AuthController],
   providers: [AuthService, PasswordLockoutService, PasswordHasherService, SessionService, AccessTokenGuard, DeviceCredentialService, AccountRateLimitGuard],
-  exports: [AccessTokenGuard, AccountRateLimitGuard],
+  // Export SessionService alongside the guard so feature modules that consume
+  // AccessTokenGuard can resolve its constructor dependency in Nest's module graph.
+  exports: [SessionService, AccessTokenGuard, AccountRateLimitGuard],
 })
 export class AuthModule {}

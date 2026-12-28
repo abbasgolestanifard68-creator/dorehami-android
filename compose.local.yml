@@ -1,0 +1,74 @@
+name: dorehami-local
+
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: dorehami_local
+      POSTGRES_USER: dorehami_local
+      POSTGRES_PASSWORD: dorehami_local_only
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - dorehami_local_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dorehami_local -d dorehami_local"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4.2-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    image: node:22.22.3-bookworm-slim
+    working_dir: /workspace/backend
+    command: sh -c "npm ci && npm run migrate && npm run dev"
+    environment:
+      NODE_ENV: development
+      PORT: "3000"
+      DATABASE_URL: postgresql://dorehami_local:dorehami_local_only@db:5432/dorehami_local
+      DATABASE_SSL: "false"
+      TRUST_PROXY: "false"
+      TRUST_PROXY_HOPS: "0"
+      DB_POOL_MAX: "10"
+      CORS_ORIGINS: ""
+      MIN_SUPPORTED_APP_VERSION: "0.1.0"
+      LATEST_APP_VERSION: "0.1.0"
+      ANDROID_STORE_URL: ""
+      IOS_STORE_URL: ""
+      RATE_LIMIT_STORAGE: redis
+      RATE_LIMIT_KEY_SECRET: local-only-compose-key-do-not-use-in-production
+      REDIS_URL: redis://redis:6379
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./backend:/workspace/backend
+      - dorehami_local_node_modules:/workspace/backend/node_modules
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/v1/health/live').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 90s
+    restart: unless-stopped
+
+volumes:
+  dorehami_local_db:
+  dorehami_local_node_modules:
