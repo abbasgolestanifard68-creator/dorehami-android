@@ -32,7 +32,7 @@ function s3Client(endpoint: string, accessKeyId: string, secretAccessKey: string
 
 function isAccessDenied(error: unknown): boolean {
   const candidate = error as { name?: string; $metadata?: { httpStatusCode?: number } };
-  return candidate.$metadata?.httpStatusCode === 403 || candidate.name === "AccessDenied";
+  return [401, 403].includes(candidate.$metadata?.httpStatusCode ?? 0) || candidate.name === "AccessDenied";
 }
 
 test("SeaweedFS S3 contract: private access, version pinning, replay, tagging and exact deletion", {
@@ -91,7 +91,7 @@ test("SeaweedFS S3 contract: private access, version pinning, replay, tagging an
     const firstVersionId = first.VersionId;
 
     const anonymousRead = await fetch(`${endpoint.replace(/\/$/, "")}/${bucket}/${replayKey}`);
-    assert.equal(anonymousRead.status, 403, "anonymous HTTP reads must be denied for a stored object");
+    assert.ok([401, 403].includes(anonymousRead.status), "anonymous HTTP reads must be denied for a stored object");
 
     await assert.rejects(
       wrongCredentials.send(new GetObjectCommand({ Bucket: bucket, Key: replayKey })),
