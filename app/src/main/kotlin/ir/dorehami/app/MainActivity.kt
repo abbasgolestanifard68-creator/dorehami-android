@@ -16,6 +16,8 @@ import androidx.fragment.app.FragmentActivity
 import ir.dorehami.app.chat.ApiChatRepository
 import ir.dorehami.app.chat.ChatRepository
 import ir.dorehami.app.chat.FakeChatRepository
+import ir.dorehami.app.chat.UnavailableChatRepository
+import ir.dorehami.app.chat.selectChatRepository
 import ir.dorehami.app.data.DeviceKeyManager
 import ir.dorehami.app.data.SessionStore
 import ir.dorehami.app.net.Api
@@ -47,9 +49,16 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         val store = SessionStore(applicationContext)
-        val demoRepo = FakeChatRepository()
-        val chatRepo: ChatRepository = if (Config.USE_FAKE_CHAT) demoRepo else ApiChatRepository(store)
         val isDebug = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val demoRepo = FakeChatRepository()
+        val chatRepo: ChatRepository = selectChatRepository(
+            isDebugBuild = isDebug,
+            useFakeChat = Config.USE_FAKE_CHAT,
+            useChatApi = Config.USE_CHAT_API,
+            fakeRepository = demoRepo,
+            apiRepository = ApiChatRepository(store),
+            unavailableRepository = UnavailableChatRepository(),
+        )
         referralCodeIntent.value = readReferralCode(intent)
         setContent {
             DorehamiTheme {
