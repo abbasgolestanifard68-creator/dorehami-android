@@ -140,14 +140,39 @@ final class SessionStore: ObservableObject {
 
     @discardableResult
     func save(access: String, refresh: String, name: String, username: String = "") -> Bool {
-        guard !access.isEmpty, !refresh.isEmpty,
-              Keychain.set(access, for: "access"),
-              Keychain.set(refresh, for: "refresh"),
-              Keychain.get("access") == access,
-              Keychain.get("refresh") == refresh else {
-            clear()
+        guard !access.isEmpty, !refresh.isEmpty else { return false }
+
+        let previousAccess = Keychain.get("access")
+        let previousRefresh = Keychain.get("refresh")
+
+        func rollbackPreviousPair() {
+            // A failed login/token write must not destroy a previously valid session.
+            let refreshRestored = Keychain.restore(previousRefresh, for: "refresh")
+            let accessRestored = Keychain.restore(previousAccess, for: "access")
+            let canKeep = SessionTokenPairRollbackPolicy.canKeepPreviousSession(
+                previousAccessToken: previousAccess,
+                previousRefreshToken: previousRefresh,
+                accessRestored: accessRestored,
+                refreshRestored: refreshRestored
+            )
+            if canKeep {
+                isLoggedIn = true
+            } else {
+                clear()
+            }
+        }
+
+        guard Keychain.set(access, for: "access") else {
+            rollbackPreviousPair()
             return false
         }
+        guard Keychain.set(refresh, for: "refresh"),
+              Keychain.get("access") == access,
+              Keychain.get("refresh") == refresh else {
+            rollbackPreviousPair()
+            return false
+        }
+
         Keychain.delete("refreshPending")
         UserDefaults.standard.set(name, forKey: "displayName")
         UserDefaults.standard.set(username, forKey: "username")
