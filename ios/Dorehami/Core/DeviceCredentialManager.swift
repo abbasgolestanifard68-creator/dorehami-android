@@ -174,9 +174,13 @@ final class DeviceCredentialManager {
                            publicKeyBase64: publicKey)
     }
 
-    func deleteKey() {
-        SecItemDelete(keyQuery as CFDictionary)
+    /// The server revocation is authoritative. Always hide the biometric-login option
+    /// after confirmed remote revocation, but report whether local Keychain cleanup succeeded.
+    @discardableResult
+    func deleteKey() -> Bool {
+        let status = SecItemDelete(keyQuery as CFDictionary)
         markEnrolled(false)
+        return status == errSecSuccess || status == errSecItemNotFound
     }
 
     private var keyQuery: [String: Any] {
