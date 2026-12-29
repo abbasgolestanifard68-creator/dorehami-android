@@ -1,3 +1,24 @@
+# CURRENT MAINLINE RECONCILIATION — 2026-12-26
+
+This section is authoritative for the current `main` branch and supersedes older status notes and owner-decision snapshots later in this historical document wherever they conflict.
+
+## Current approved account model (verified against main)
+
+- Registration and sign-in use a unique username and password. Phone number ownership verification and SMS/OTP are **not** required for the current account model; legacy OTP endpoints return HTTP 410.
+- Registration requires an ISO date of birth and the backend enforces the 18+ rule using the Asia/Tehran calendar date. The successful registration transaction sets `age_verified_at`; this field represents the current server-side age eligibility check, not phone verification.
+- Passwords are hashed server-side with Argon2id. Password login uses the persistent per-account failure counter and five-hour lockout.
+- The current routes include `POST /auth/register`, `POST /auth/username/login`, authenticated device-credential routes, refresh, and logout. The old phone-based `/auth/password/login`, `/auth/otp/request`, `/auth/otp/verify`, and `/auth/password/setup` paths are retired.
+- `SessionService.create` requires an active account with `age_verified_at`; it does not require `phone_verified_at`. It enforces one non-revoked session per account, 15-minute access-token expiry, 30-day refresh/session lifetime, hashed token persistence, and account-lock checks.
+- `AccessTokenGuard` authenticates protected requests against the stored access-token digest and active session.
+- Device-signature login uses a registered P-256 credential and server challenge; it remains optional and does not replace password login.
+- Current implementation is code in the repository, not evidence of a deployed or reachable Staging/Production service. Do not infer live operation from route presence or a configured API URL.
+
+## Reconciled interpretation
+
+Older notes below that say real onboarding must require verified phone ownership, that public username/password registration is prohibited, or that password-login/access-token/refresh/logout HTTP routes do not exist describe earlier project stages. They are retained as historical records only and are superseded by the current mainline account model above. Any new change to this model requires a fresh explicit owner decision.
+
+---
+
 # Password authentication and session lifecycle foundation
 
 Status (2026-12-02): Password hashing, transactional five-hour lockout, password login, one-active-session enforcement, refresh rotation and logout are implemented on isolated PR #30. Android Keystore P-256 key enrollment and the backend device-signature login challenge/verification/session path are now implemented as separate foundations. The new server path is not yet validated by a fresh CI run or connected to the Android login UI; do not describe biometric login as operational. The password-setup grant issuer and OTP delivery remain disabled until a trusted phone-verification flow is approved and integrated.
