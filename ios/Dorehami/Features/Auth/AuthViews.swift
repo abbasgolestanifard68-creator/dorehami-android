@@ -138,11 +138,14 @@ struct LoginView: View {
                         error = "پاسخ ورود سرور نامعتبر بود."
                         break
                     }
-                    if biometricAvailable && !DeviceCredentialManager(username: normalized).isMarkedEnrolled {
+                    // Persist the authenticated server session immediately. The optional
+                    // biometric prompt must never hold the only copy of the tokens in view state.
+                    error = AuthHelper.handleLogin(result, session: session)
+                    if error == nil,
+                       biometricAvailable,
+                       !DeviceCredentialManager(username: normalized).isMarkedEnrolled {
                         pendingPasswordLogin = PendingPasswordLogin(response: json, username: normalized)
                         showBiometricOffer = true
-                    } else {
-                        error = AuthHelper.handleLogin(result, session: session)
                     }
                 case .fail:
                     error = AuthHelper.handleLogin(result, session: session)
@@ -153,9 +156,9 @@ struct LoginView: View {
     }
 
     private func finishPasswordLogin() {
-        guard let pending = pendingPasswordLogin else { return }
+        // The password session was already persisted before the optional biometric
+        // enrollment prompt appeared. Dismissing this prompt only clears transient UI state.
         pendingPasswordLogin = nil
-        error = AuthHelper.handleLogin(.ok(pending.response), session: session)
     }
 
     private func enrollBiometrics() {
