@@ -27,11 +27,11 @@ final class RefreshGateTests: XCTestCase {
     func testConcurrentCallersShareSuccessfulRefreshResult() async {
         let gate = RefreshGate()
 
-        let leader = await gate.joinOrLead()
+        let leader = await gate.joinOrLead(for: "refresh-token-A")
         XCTAssertNil(leader)
 
         let follower = Task {
-            await gate.joinOrLead()
+            await gate.joinOrLead(for: "refresh-token-A")
         }
 
         var followerQueued = false
@@ -49,7 +49,7 @@ final class RefreshGateTests: XCTestCase {
         XCTAssertEqual(sharedResult, true)
 
         // A completed flight must release leadership for the next refresh cycle.
-        let nextLeader = await gate.joinOrLead()
+        let nextLeader = await gate.joinOrLead(for: "refresh-token-A")
         XCTAssertNil(nextLeader)
         await gate.finish(true)
     }
@@ -57,11 +57,11 @@ final class RefreshGateTests: XCTestCase {
     func testConcurrentCallersShareFailedRefreshResultAndGateResets() async {
         let gate = RefreshGate()
 
-        let leader = await gate.joinOrLead()
+        let leader = await gate.joinOrLead(for: "refresh-token-A")
         XCTAssertNil(leader)
 
         let follower = Task {
-            await gate.joinOrLead()
+            await gate.joinOrLead(for: "refresh-token-A")
         }
 
         var followerQueued = false
@@ -78,7 +78,7 @@ final class RefreshGateTests: XCTestCase {
         let sharedResult = await follower.value
         XCTAssertEqual(sharedResult, false)
 
-        let nextLeader = await gate.joinOrLead()
+        let nextLeader = await gate.joinOrLead(for: "refresh-token-A")
         XCTAssertNil(nextLeader)
         await gate.finish(false)
     }
@@ -87,12 +87,12 @@ final class RefreshGateTests: XCTestCase {
     func testMultipleConcurrentFollowersReceiveOneSharedResult() async {
         let gate = RefreshGate()
 
-        let leader = await gate.joinOrLead()
+        let leader = await gate.joinOrLead(for: "refresh-token-A")
         XCTAssertNil(leader)
 
         let followers = (0..<5).map { _ in
             Task {
-                await gate.joinOrLead()
+                await gate.joinOrLead(for: "refresh-token-A")
             }
         }
 
@@ -118,7 +118,7 @@ final class RefreshGateTests: XCTestCase {
         XCTAssertTrue(results.allSatisfy { $0 == true })
 
         // A new request after fan-out must become the next leader.
-        let nextLeader = await gate.joinOrLead()
+        let nextLeader = await gate.joinOrLead(for: "refresh-token-A")
         XCTAssertNil(nextLeader)
         await gate.finish(false)
     }
@@ -126,11 +126,11 @@ final class RefreshGateTests: XCTestCase {
     func testCancelledFollowerIsRemovedAndDoesNotWaitForRefreshCompletion() async {
         let gate = RefreshGate()
 
-        let leader = await gate.joinOrLead()
+        let leader = await gate.joinOrLead(for: "refresh-token-A")
         XCTAssertNil(leader)
 
         let follower = Task {
-            await gate.joinOrLead()
+            await gate.joinOrLead(for: "refresh-token-A")
         }
 
         var followerQueued = false
@@ -151,8 +151,38 @@ final class RefreshGateTests: XCTestCase {
 
         // Finishing the original refresh must not resume the cancelled caller twice.
         await gate.finish(true)
-        let nextLeader = await gate.joinOrLead()
+        let nextLeader = await gate.joinOrLead(for: "refresh-token-A")
         XCTAssertNil(nextLeader)
+        await gate.finish(true)
+    }
+
+
+    func testDifferentRefreshTokenDoesNotSharePreviousSessionsResult() async {
+        let gate = RefreshGate()
+
+        let oldSessionLeader = await gate.joinOrLead(for: "old-session-refresh-token")
+        XCTAssertNil(oldSessionLeader)
+
+        let newSessionCaller = Task {
+            await gate.joinOrLead(for: "new-session-refresh-token")
+        }
+
+        var newSessionQueued = false
+        for _ in 0..<100_000 {
+            if await gate.pendingWaiterCount == 1 {
+                newSessionQueued = true
+                break
+            }
+            await Task.yield()
+        }
+        XCTAssertTrue(newSessionQueued)
+
+        // The old session's result must not be presented as the new session's result.
+        await gate.finish(false)
+        let newSessionResult = await newSessionCaller.value
+        XCTAssertNil(newSessionResult)
+
+        // The different-token caller re-checks actor state and becomes the new leader.
         await gate.finish(true)
     }
 
@@ -161,7 +191,7 @@ final class RefreshGateTests: XCTestCase {
         let barrier = GateTestStartBarrier()
         let task = Task {
             await barrier.pause()
-            return await gate.joinOrLead()
+            return await gate.joinOrLead(for: "refresh-token-A")
         }
 
         var reachedBarrier = false
@@ -174,7 +204,7 @@ final class RefreshGateTests: XCTestCase {
         }
         XCTAssertTrue(reachedBarrier)
 
-        // Cancellation is guaranteed to happen before joinOrLead() is entered.
+        // Cancellation is guaranteed to happen before joinOrLead(for: "refresh-token-A") is entered.
         task.cancel()
         await barrier.open()
 
