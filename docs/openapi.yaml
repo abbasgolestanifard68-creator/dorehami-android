@@ -150,6 +150,7 @@ paths:
       responses: { '204': { description: Deletion scheduled } }
   /conversations:
     get:
+      x-status: proposed
       security: [{ bearer: [] }]
       summary: List conversations
       responses:
@@ -160,6 +161,7 @@ paths:
               schema: { type: object, properties: { conversations: { type: array, items: { $ref: '#/components/schemas/Conversation' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /conversations/{id}/messages:
+    x-status: proposed
     parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
     get:
       security: [{ bearer: [] }]
