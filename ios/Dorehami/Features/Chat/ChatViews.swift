@@ -75,9 +75,11 @@ struct ChatView: View {
     @State private var text = ""
     @State private var error: String?
     @State private var sending = false
+    @State private var loaded = false
+    @State private var loading = false
 
     private var canSend: Bool {
-        !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        loaded && !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -99,8 +101,16 @@ struct ChatView: View {
             }
             Divider()
             if let message = error {
-                Text(message).font(.footnote).foregroundColor(.red).padding(.horizontal, 12).padding(.top, 4)
+                HStack {
+                    Text(message).font(.footnote).foregroundColor(.red)
+                    if !loaded {
+                        Spacer()
+                        Button("تلاش دوباره") { Task { await load() } }
+                    }
+                }
+                .padding(.horizontal, 12).padding(.top, 4)
             }
+            if loading { ProgressView().padding(4) }
             HStack(spacing: 8) {
                 TextField("پیام…", text: $text, axis: .vertical)
                     .lineLimit(1...4)
@@ -118,8 +128,13 @@ struct ChatView: View {
 
     @MainActor
     private func load() async {
+        guard !loading, !loaded else { return }
+        loading = true
+        error = nil
+        defer { loading = false }
         do {
             messages = try await repo.messages(conversationId: conversation.id)
+            loaded = true
         } catch {
             self.error = error.localizedDescription
         }
@@ -127,7 +142,7 @@ struct ChatView: View {
 
     private func send() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !sending, !t.isEmpty else { return }
+        guard loaded, !sending, !t.isEmpty else { return }
         sending = true
         error = nil
         Task { @MainActor in
