@@ -66,9 +66,10 @@ struct ChatView: View {
     @State private var messages: [Message] = []
     @State private var text = ""
     @State private var error: String?
+    @State private var sending = false
 
     private var canSend: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !sending && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -118,13 +119,16 @@ struct ChatView: View {
 
     private func send() {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sending, !t.isEmpty else { return }
+        sending = true
         error = nil
-        Task {
+        Task { @MainActor in
+            defer { sending = false }
             do {
                 let m = try await repo.send(conversationId: conversation.id, text: t)
                 await MainActor.run {
                     messages.append(m)
-                    text = ""
+                    if text.trimmingCharacters(in: .whitespacesAndNewlines) == t { text = "" }
                 }
             } catch {
                 // متن در کادر می‌ماند تا دوباره تلاش شود
