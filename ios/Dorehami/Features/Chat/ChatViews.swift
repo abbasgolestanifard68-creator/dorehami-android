@@ -7,7 +7,15 @@ struct ChatListView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            VStack(spacing: 0) {
+                if let message = failure, items != nil {
+                    HStack {
+                        Text(message).font(.footnote).foregroundColor(.red)
+                        Spacer()
+                        Button("تلاش دوباره") { Task { await load() } }
+                    }
+                    .padding()
+                }
                 if let list = items {
                     if list.isEmpty {
                         Text("هنوز گفتگویی ندارید")
