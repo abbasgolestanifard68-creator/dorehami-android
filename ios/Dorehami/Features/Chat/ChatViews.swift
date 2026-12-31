@@ -4,6 +4,7 @@ struct ChatListView: View {
     let repo: any ChatRepository
     @State private var items: [Conversation]?
     @State private var failure: String?
+    @State private var loading = false
 
     var body: some View {
         NavigationStack {
@@ -58,10 +59,16 @@ struct ChatListView: View {
 
     @MainActor
     private func load() async {
+        guard !loading else { return }
+        loading = true
         failure = nil
+        defer { loading = false }
         do {
-            items = try await repo.conversations()
+            let refreshed = try await repo.conversations()
+            guard !Task.isCancelled else { return }
+            items = refreshed
         } catch {
+            guard !Task.isCancelled else { return }
             failure = error.localizedDescription
         }
     }
