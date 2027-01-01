@@ -20,7 +20,10 @@ import ir.dorehami.app.chat.Conversation
 import ir.dorehami.app.chat.ConversationKind
 import ir.dorehami.app.chat.Message
 import ir.dorehami.app.chat.MessageStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import ir.dorehami.app.chat.ChatSendResult
+import ir.dorehami.app.chat.trySendChatMessage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -166,12 +169,29 @@ fun ChatListScreen(
 @Composable
 fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
     BackHandler(onBack=onBack)
-    var messages by remember { mutableStateOf<List<Message>>(emptyList()) }
+    var messages by remember(conversation.id) { mutableStateOf<List<Message>>(emptyList()) }
     var text by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var loading by remember(conversation.id) { mutableStateOf(true) }
+    var loadError by remember(conversation.id) { mutableStateOf<String?>(null) }
+    var sendError by remember { mutableStateOf<String?>(null) }
+    var retryLoad by remember(conversation.id) { mutableIntStateOf(0) }
     val scope=rememberCoroutineScope()
     val listState=rememberLazyListState()
 
-    LaunchedEffect(conversation.id) { messages=repo.messages(conversation.id) }
+    LaunchedEffect(repo,conversation.id,retryLoad) {
+        loading=true
+        loadError=null
+        try {
+            messages=repo.messages(conversation.id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            loadError=error.message ?: "دریافت پیام‌ها ناموفق بود."
+        } finally {
+            loading=false
+        }
+    }
     LaunchedEffect(messages.size) { if(messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
@@ -199,8 +219,21 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
             contentPadding=PaddingValues(horizontal=14.dp,vertical=16.dp),
             verticalArrangement=Arrangement.spacedBy(10.dp),
         ) {
-            if(messages.isEmpty()) {
-                item {
+            when {
+                loading -> item {
+                    Box(Modifier.fillParentMaxWidth().padding(28.dp),contentAlignment=Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                }
+                loadError != null -> item {
+                    Box(Modifier.fillParentMaxWidth().padding(24.dp),contentAlignment=Alignment.Center) {
+                        Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                            Text(loadError.orEmpty(),color=MaterialTheme.colorScheme.error)
+                            TextButton(onClick={retryLoad++}) { Text("تلاش دوباره") }
+                        }
+                    }
+                }
+                messages.isEmpty() -> item {
                     Box(Modifier.fillParentMaxSize(),contentAlignment=Alignment.Center) {
                         Column(horizontalAlignment=Alignment.CenterHorizontally) {
                             Text("💬",style=MaterialTheme.typography.displaySmall)
@@ -210,31 +243,58 @@ fun ChatScreen(repo:ChatRepository,conversation:Conversation,onBack:()->Unit) {
                         }
                     }
                 }
-            } else items(messages,key={it.id}) { MessageBubble(it) }
+                else -> items(messages,key={it.id}) { MessageBubble(it) }
+            }
         }
         Surface(color=MaterialTheme.colorScheme.surface,tonalElevation=3.dp) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp),
-                verticalAlignment=Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    text,{text=it},
-                    modifier=Modifier.weight(1f),
-                    placeholder={Text("پیام خود را بنویسید…")},
-                    maxLines=4,
-                    shape=RoundedCornerShape(20.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Button(
-                    enabled=text.isNotBlank(),
-                    onClick={
-                        val value=text.trim()
-                        text=""
-                        scope.launch { messages=messages+repo.send(conversation.id,value) }
-                    },
-                    shape=RoundedCornerShape(16.dp),
-                    contentPadding=PaddingValues(horizontal=16.dp,vertical=14.dp),
-                ) { Text("ارسال") }
+            Column {
+                sendError?.let {
+                    Text(
+                        it,
+                        color=MaterialTheme.colorScheme.error,
+                        style=MaterialTheme.typography.bodySmall,
+                        modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=4.dp),
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp),
+                    verticalAlignment=Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value=text,
+                        onValueChange={text=it;sendError=null},
+                        modifier=Modifier.weight(1f),
+                        placeholder={Text("پیام خود را بنویسید…")},
+                        enabled=!sending,
+                        maxLines=4,
+                        shape=RoundedCornerShape(20.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        enabled=text.isNotBlank() && !sending,
+                        onClick={
+                            val draft=text
+                            sending=true
+                            sendError=null
+                            scope.launch {
+                                when (val result=trySendChatMessage(repo,conversation.id,draft)) {
+                                    is ChatSendResult.Sent -> {
+                                        messages=messages+result.message
+                                        text=""
+                                    }
+                                    is ChatSendResult.Failed -> {
+                                        text=result.draft
+                                        sendError=result.reason
+                                    }
+                                    ChatSendResult.Empty -> Unit
+                                }
+                                sending=false
+                            }
+                        },
+                        shape=RoundedCornerShape(16.dp),
+                        contentPadding=PaddingValues(horizontal=16.dp,vertical=14.dp),
+                    ) { Text(if(sending) "…" else "ارسال") }
+                }
             }
         }
     }

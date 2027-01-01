@@ -81,6 +81,29 @@ object Api {
     }
 
 
+    /** Uploads bytes to a short-lived provider-signed URL. No app bearer token is sent. */
+    suspend fun putBytes(url: String, bytes: ByteArray, contentType: String, headers: Map<String, String>): ApiResult = withContext(Dispatchers.IO) {
+        try {
+            if (!url.startsWith("https://") || bytes.isEmpty()) return@withContext ApiResult.Fail("invalid_upload_target", "نشانی آپلود معتبر نیست.")
+            val body = bytes.toRequestBody(contentType.toMediaType())
+            val builder = Request.Builder().url(url).put(body).header("Accept", "application/json")
+            headers.forEach { (name, value) ->
+                if (name.isNotBlank() && value.isNotBlank() &&
+                    !name.equals("Authorization", ignoreCase = true) &&
+                    !name.contains("\r") && !name.contains("\n") &&
+                    !value.contains("\r") && !value.contains("\n")) {
+                    builder.header(name, value)
+                }
+            }
+            httpClient.newCall(builder.build()).execute().use { response ->
+                if (response.isSuccessful) ApiResult.Ok(JSONObject())
+                else ApiResult.Fail("storage_upload_failed", "بارگذاری تصویر ناموفق بود.", response.code)
+            }
+        } catch (_: Exception) {
+            ApiResult.Fail("storage_upload_failed", "بارگذاری تصویر ناموفق بود.")
+        }
+    }
+
     suspend fun put(path: String, body: JSONObject, token: String? = null): ApiResult = withContext(Dispatchers.IO) {
         try {
             val requestBody = body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
