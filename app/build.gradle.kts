@@ -1,14 +1,14 @@
 import java.net.URI
 import java.util.Base64
 
-val stagingApiBase = providers.gradleProperty("DORAHAMI_STAGING_API_BASE").orElse("").get().trimEnd('/')
-val stagingApiBaseLiteral = "\"" + stagingApiBase + "\""
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val stagingApiBase = providers.gradleProperty("DORAHAMI_STAGING_API_BASE").orElse("").get().trimEnd('/')
+val stagingApiBaseLiteral = "\"" + stagingApiBase + "\""
 
 // کلید debug ثابت (محرمانه نیست و فقط برای debug/staging است): هرگز برای release استفاده نشود.
 val debugKeystoreB64 = file("debug-keystore.b64")
