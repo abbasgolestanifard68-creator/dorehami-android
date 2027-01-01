@@ -55,7 +55,8 @@ private fun distanceBandLabel(value: String): String = when (value) {
     "3_10km" -> "۳ تا ۱۰ کیلومتر"
     "10_25km" -> "۱۰ تا ۲۵ کیلومتر"
     "25_50km" -> "۲۵ تا ۵۰ کیلومتر"
-    else -> "در شعاع ۵۰ کیلومتری"
+    "over_50km" -> "بیش از ۵۰ کیلومتر"
+    else -> "در محدوده نقشه"
 }
 
 @Composable
