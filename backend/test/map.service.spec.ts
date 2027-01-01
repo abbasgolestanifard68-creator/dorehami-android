@@ -21,7 +21,7 @@ test("map status purges expired locations and returns no coordinates", async () 
   assert.equal(result.locationSharingEnabled, false);
   assert.equal(result.locationFresh, false);
   assert.equal(result.onlineUsersCount, 17);
-  assert.equal(result.radiusMeters, 25_000);
+  assert.equal(result.radiusMeters, 50_000);
   const statusSql = calls.find((sql) => sql.includes("online_users_count")) ?? "";
   assert.match(statusSql, /COUNT\(\*\)/);
   assert.match(statusSql, /user_map_location_consents/);
@@ -121,7 +121,7 @@ test("nearby response uses snapped coordinates and hides blocked users", async (
   const subscriptions = { getAvailability: async () => ({ purchaseAvailable: false, hasActiveSubscription: false }) };
   const service = new MapService(database as any, subscriptions as any);
   const result = await service.getNearby(userId);
-  assert.equal(result.radiusMeters, 25_000);
+  assert.equal(result.radiusMeters, 50_000);
   assert.equal(result.locationPrecisionMeters, 250);
   assert.equal(result.users[0].distanceBand, "1_3km");
   assert.equal(result.users[0].isOnline, true);
