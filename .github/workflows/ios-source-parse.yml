@@ -8,20 +8,13 @@ on:
       - "ios/**/*.swift"
       - "ios/project.yml"
       - ".github/workflows/ios-source-parse.yml"
-  push:
-    branches:
-      - "feat/ios-*"
-    paths:
-      - "ios/**/*.swift"
-      - "ios/project.yml"
-      - ".github/workflows/ios-source-parse.yml"
 
 permissions:
   contents: read
 
 concurrency:
   group: ios-source-parse-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   parse:
