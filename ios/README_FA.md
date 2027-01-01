@@ -16,7 +16,7 @@
 - ورود زیستی فقط پس از ثبت موفق credential در سرور فعال می‌شود؛ تغییر مجموعهٔ بیومتریک دستگاه کلید دارای biometryCurrentSet را نامعتبر می‌کند و ورود با رمز عبور مسیر جایگزین است. هیچ داده یا template بیومتریک ذخیره یا ارسال نمی‌شود.
 - اجرای Xcode روی شبیه‌ساز iPhone 16 در GitHub Actions، در Run #27، موفق بوده و هر ۵۶ تست XCTest بدون شکست اجرا شده‌اند. این نتیجه، تست روی آیفون فیزیکی یا تأیید Secure Enclave روی سخت‌افزار واقعی محسوب نمی‌شود.
 - چت واقعی عمداً غیرفعال است (useFakeChat = true) تا HTTPS Staging و آزمون E2E آماده شود.
-- Build/Test واقعی Xcode در macOS تأیید شده است: Run #27 با `TEST SUCCEEDED` و ۵۶ تست موفق. Run #31 روی جدیدترین تغییرات در حال اجرای Simulator و سپس Build بدون امضا برای `generic/platform=iOS` است؛ تا پایان آن، این دو مرحله برای آخرین Commit تأییدشده نیستند.
+- Build/Test واقعی Xcode در macOS تأیید شده است: Run #27 و Run #31 با `TEST SUCCEEDED` و ۵۶ تست موفق. Run #31 همچنین ساخت بدون امضا برای `generic/platform=iOS` را با `BUILD SUCCEEDED` تکمیل کرد. این نتایج Simulator و Device SDK را پوشش می‌دهند، نه نصب/اجرای فیزیکی روی آیفون. اصلاح جدید هم‌زمانی/بوت Simulator و هشدار Actor در CoreLocation روی head تازه در حال تأیید CI است.
 
 ## ساخت روی Mac
 
@@ -69,7 +69,7 @@ Workflow در `.github/workflows/ios.yml` با `workflow_dispatch` و Pull Reque
 
 - `SessionOperationGate` اکنون انتظارکننده‌های لغوشده را با شناسهٔ مستقل از صف حذف می‌کند و نتیجهٔ `false` می‌دهد؛ handoff قفل به انتظارکنندهٔ بعدی همچنان FIFO است.
 - مسیرهای Refresh و Logout نتیجهٔ `acquire()` را بررسی می‌کنند تا Task لغوشده عملیات شبکه را آغاز نکند و RefreshGate نیز در صورت لغو رهبر آزاد شود.
-- دو XCTest برای حذف waiter لغوشده و رد caller از قبل لغوشده اضافه شده‌اند. harness مستقل Swift 6.2.1/Linux با strict concurrency برای این رفتار PASS شده است؛ XCTest/Xcode واقعی هنوز اجرا نشده است.
+- دو XCTest برای حذف waiter لغوشده و رد caller از قبل لغوشده اضافه شده‌اند. harness مستقل Swift 6.2.1/Linux با strict concurrency PASS شده و کل مجموعه XCTest نیز در Xcode روی macOS با ۵۶ تست و صفر شکست اجرا شده است.
 
 ## قطعی‌سازی آزمون‌های لغو صف نشست — ۹ دسامبر ۲۰۲۶
 
