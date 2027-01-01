@@ -47,7 +47,7 @@ jobs:
               raise SystemExit("No available iOS Simulator runtime is installed on this runner.")
           def version_key(item):
               value = item.get("version") or item.get("name", "")
-              return tuple(int(part) for part in re.findall(r"\\d+", value))
+              return tuple(int(part) for part in re.findall(r"[0-9]+", value))
           print(max(candidates, key=version_key)["identifier"])
           ')"
 
