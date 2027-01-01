@@ -10,7 +10,6 @@ import { DatabaseService } from "../database/database.service";
 import { SubscriptionService } from "../subscriptions/subscription.service";
 import type { UpdateMapConsentDto } from "./dto/update-map-consent.dto";
 import type { UpdateMapLocationDto } from "./dto/update-map-location.dto";
-import type { UpdateMapRadiusDto } from "./dto/update-map-radius.dto";
 
 const LOCATION_TTL_SECONDS = 120;
 const LOCATION_FRESHNESS_MS = 60_000;
@@ -31,7 +30,6 @@ export class MapService {
   }
 
   private async getConfiguredRadius(): Promise<number> {
-    const radiusMeters = await this.getConfiguredRadius();
     const result = await this.database.transaction((client) =>
       client.query<{ radius_meters: number }>(
         "SELECT radius_meters FROM map_runtime_settings WHERE id = 1",
@@ -272,6 +270,7 @@ export class MapService {
       });
     }
 
+    const radiusMeters = await this.getConfiguredRadius();
     const result = await this.database.transaction((client) =>
       client.query<{
         user_id: string;
