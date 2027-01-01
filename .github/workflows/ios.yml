@@ -8,9 +8,6 @@ on:
     paths:
       - "ios/**"
       - ".github/workflows/ios.yml"
-  push:
-    branches:
-      - feat/ios-foundation-mainline-refresh-2026-12-27
 
 permissions:
   contents: read
