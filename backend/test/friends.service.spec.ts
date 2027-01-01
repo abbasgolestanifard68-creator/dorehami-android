@@ -88,13 +88,18 @@ test("acceptance rechecks blocks while holding the pair lock", async () => {
       return { rows: [{ id: "request-3", requester_user_id: "sender", addressee_user_id: "recipient", status: "pending" }], rowCount: 1 };
     }
     if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("WHERE id = ANY($1::uuid[])")) return { rows: [{ id: "sender" }, { id: "recipient" }], rowCount: 2 };
     if (sql.includes("FROM user_blocks")) return { rows: [], rowCount: 0 };
     if (sql.includes("UPDATE friendship_requests")) return { rows: [], rowCount: 1 };
     throw new Error("Unexpected query: " + sql);
   });
 
   assert.deepEqual(await service.acceptRequest("recipient", "request-3"), { status: "friends" });
-  assert.ok(seen.findIndex((sql) => sql.includes("pg_advisory_xact_lock")) < seen.findIndex((sql) => sql.includes("FOR UPDATE")));
+  const pairLockIndex = seen.findIndex((sql) => sql.includes("pg_advisory_xact_lock"));
+  const userLockIndex = seen.findIndex((sql) => sql.includes("WHERE id = ANY($1::uuid[])"));
+  const requestLockIndex = seen.findIndex((sql) => sql.includes("friendship_requests WHERE id = $1 FOR UPDATE"));
+  assert.ok(pairLockIndex < userLockIndex);
+  assert.ok(userLockIndex < requestLockIndex);
   assert.ok(seen.some((sql) => sql.includes("FROM user_blocks")));
 });
 
@@ -247,3 +252,26 @@ test("friends-of-friends requires the mutual friend account to be active and age
   assert.equal(mutualFriendGateChecked, true);
 });
 
+
+
+test("acceptance rejects a pending request when either account is inactive or not age-verified", async () => {
+  let requestUpdated = false;
+  const service = serviceWithQuery(async (sql) => {
+    if (sql.includes("SELECT id, requester_user_id, addressee_user_id, status FROM friendship_requests WHERE id = $1")) {
+      return { rows: [{ id: "request-inactive", requester_user_id: "sender", addressee_user_id: "recipient", status: "pending" }], rowCount: 1 };
+    }
+    if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 };
+    if (sql.includes("WHERE id = ANY($1::uuid[])")) return { rows: [{ id: "sender" }], rowCount: 1 };
+    if (sql.includes("UPDATE friendship_requests")) {
+      requestUpdated = true;
+      return { rows: [], rowCount: 1 };
+    }
+    throw new Error("Unexpected query: " + sql);
+  });
+
+  await assert.rejects(
+    () => service.acceptRequest("recipient", "request-inactive"),
+    (error: unknown) => typeof error === "object" && error !== null && "status" in error && error.status === 404,
+  );
+  assert.equal(requestUpdated, false);
+});

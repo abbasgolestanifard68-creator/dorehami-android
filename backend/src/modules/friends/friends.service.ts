@@ -279,6 +279,26 @@ export class FriendsService {
       if (expectedActor !== userId) throw new NotFoundException({ code: "REQUEST_NOT_FOUND" });
 
       await this.lockPair(client, initial.requester_user_id, initial.addressee_user_id);
+
+      // Accept must revalidate both accounts while holding the same user-row
+      // locks used by account lifecycle changes. Keep the global order:
+      // friendship pair -> users ordered by id -> request row.
+      if (action === "accept") {
+        const eligible = await client.query<{ id: string }>(
+          `SELECT id FROM users
+           WHERE id = ANY($1::uuid[])
+             AND status = 'active'
+             AND age_verified_at IS NOT NULL
+           ORDER BY id
+           FOR UPDATE`,
+          [[initial.requester_user_id, initial.addressee_user_id]],
+        );
+        const eligibleIds = new Set(eligible.rows.map((participant) => participant.id));
+        if (!eligibleIds.has(initial.requester_user_id) || !eligibleIds.has(initial.addressee_user_id)) {
+          throw new NotFoundException({ code: "REQUEST_NOT_FOUND" });
+        }
+      }
+
       const locked = await client.query<FriendshipRow>(
         "SELECT id, requester_user_id, addressee_user_id, status FROM friendship_requests WHERE id = $1 FOR UPDATE",
         [requestId],

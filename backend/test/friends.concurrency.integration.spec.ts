@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { ConfigService } from "@nestjs/config";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { DatabaseService } from "../src/modules/database/database.service";
 import { FriendsService } from "../src/modules/friends/friends.service";
 
@@ -207,6 +207,72 @@ test("friendship pair mutations remain consistent under PostgreSQL concurrency",
       }
     }
   } finally {
+    await database?.onModuleDestroy();
+    await pool.end();
+  }
+});
+
+test("acceptance waits for account lifecycle lock and rejects after account suspension commits", {
+  skip: !databaseUrl,
+}, async () => {
+  if (!databaseUrl) return;
+  const pool = new Pool({ connectionString: databaseUrl, max: 8 });
+  let database: DatabaseService | undefined;
+  let lockClient: PoolClient | null = null;
+  let userIds: string[] = [];
+  try {
+    const suffix = randomUUID().replace(/-/g, "").slice(0, 18);
+    const usernames = [`ar_a_${suffix}`, `ar_b_${suffix}`];
+    const inserted = await pool.query(
+      `INSERT INTO users (username, age_verified_at, age_policy_version)
+       SELECT username, now(), 'test' FROM unnest($1::varchar[]) AS names(username)
+       RETURNING id, username`,
+      [usernames],
+    );
+    userIds = inserted.rows.map((row) => row.id);
+    const [requester, addressee] = inserted.rows;
+    const config = { get: (key: string) => key === "DATABASE_URL" ? databaseUrl : undefined } as unknown as ConfigService;
+    database = new DatabaseService(config);
+    const friends = new FriendsService(database);
+    const created = await friends.sendRequest(requester.id, addressee.username);
+    assert.equal(created.status, "request_sent");
+    if (created.status !== "request_sent") throw new Error("Expected a pending request");
+
+    const acquiredLockClient = await pool.connect();
+    lockClient = acquiredLockClient;
+    await acquiredLockClient.query("BEGIN");
+    await acquiredLockClient.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [requester.id]);
+
+    const accepting = friends.acceptRequest(addressee.id, created.requestId);
+    let waiting = false;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const activity = await pool.query(
+        `SELECT 1 FROM pg_stat_activity
+         WHERE wait_event_type = 'Lock'
+           AND query ILIKE '%SELECT id FROM users%'
+           AND query ILIKE '%FOR UPDATE%'
+         LIMIT 1`,
+      );
+      if (activity.rowCount) { waiting = true; break; }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(waiting, true, "acceptance should be waiting for the locked account row");
+    await acquiredLockClient.query("UPDATE users SET status = 'suspended' WHERE id = $1", [requester.id]);
+    await acquiredLockClient.query("COMMIT");
+    await assert.rejects(() => accepting, (error: unknown) => httpStatus(error) === 404);
+
+    const row = await pool.query("SELECT status FROM friendship_requests WHERE id = $1", [created.requestId]);
+    assert.equal(row.rows[0]?.status, "pending");
+  } finally {
+    const clientToRelease = lockClient as PoolClient | null;
+    if (clientToRelease) {
+      await clientToRelease.query("ROLLBACK").catch(() => undefined);
+      clientToRelease.release();
+    }
+    if (userIds.length) {
+      await pool.query("DELETE FROM friendship_requests WHERE requester_user_id = ANY($1::uuid[]) OR addressee_user_id = ANY($1::uuid[])", [userIds]);
+      await pool.query("DELETE FROM users WHERE id = ANY($1::uuid[])", [userIds]);
+    }
     await database?.onModuleDestroy();
     await pool.end();
   }
