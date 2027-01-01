@@ -13,7 +13,7 @@ import type { UpdateMapLocationDto } from "./dto/update-map-location.dto";
 const LOCATION_TTL_SECONDS = 120;
 const LOCATION_FRESHNESS_MS = 60_000;
 const FUTURE_CLOCK_TOLERANCE_MS = 30_000;
-const MAX_NEARBY_RADIUS_METERS = 25_000;
+const MAX_NEARBY_RADIUS_METERS = 50_000;
 const MAX_NEARBY_RESULTS = 100;
 
 @Injectable()
@@ -233,7 +233,7 @@ export class MapService {
         last_name: string | null;
         approximate_latitude: number;
         approximate_longitude: number;
-        distance_band: "under_1km" | "1_3km" | "3_10km" | "10_25km";
+        distance_band: "under_1km" | "1_3km" | "3_10km" | "10_25km" | "25_50km";
         is_online: boolean;
       }>(
         `WITH me AS (
@@ -255,7 +255,8 @@ export class MapService {
              WHEN ST_Distance(other_location.location, me.location) < 1000 THEN 'under_1km'
              WHEN ST_Distance(other_location.location, me.location) < 3000 THEN '1_3km'
              WHEN ST_Distance(other_location.location, me.location) < 10000 THEN '3_10km'
-             ELSE '10_25km'
+             WHEN ST_Distance(other_location.location, me.location) < 25000 THEN '10_25km'
+             ELSE '25_50km'
            END AS distance_band
          FROM user_locations other_location
          JOIN user_map_location_consents other_consent
