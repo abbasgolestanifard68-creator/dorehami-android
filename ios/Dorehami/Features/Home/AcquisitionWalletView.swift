@@ -91,8 +91,11 @@ struct AcquisitionWalletView: View {
     // Persist an in-flight withdrawal key per account so an app restart or
     // lost network response cannot accidentally create a second request.
     private var pendingWithdrawal: PendingWalletWithdrawal? {
-        get { WalletIdempotencyKeyStore.load(username: session.username) }
-        set { WalletIdempotencyKeyStore.save(newValue, username: session.username) }
+        WalletIdempotencyKeyStore.load(username: session.username)
+    }
+
+    private func storePendingWithdrawal(_ value: PendingWalletWithdrawal?) {
+        WalletIdempotencyKeyStore.save(value, username: session.username)
     }
 
     var body: some View {
@@ -404,7 +407,7 @@ struct AcquisitionWalletView: View {
             amountIrr: toman * 10,
             destinationID: destinationID
         )
-        pendingWithdrawal = pending
+        storePendingWithdrawal(pending)
         Task {
             let result = await Api.postAuthed(
                 "/acquisition-wallet/withdrawals",
@@ -415,13 +418,13 @@ struct AcquisitionWalletView: View {
             await MainActor.run {
                 switch result {
                 case .ok:
-                    pendingWithdrawal = nil
+                    storePendingWithdrawal(nil)
                     amountToman = ""
                     error = nil
                     Task { await load() }
                 case .fail(_, let message, let status):
                     error = message
-                    if (400...499).contains(status) { pendingWithdrawal = nil }
+                    if (400...499).contains(status) { storePendingWithdrawal(nil) }
                 }
                 busy = false
             }
