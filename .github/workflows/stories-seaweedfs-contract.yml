@@ -1,0 +1,130 @@
+name: Stories SeaweedFS S3 Contract
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'docs/STORIES_OBJECT_STORAGE_COMPATIBILITY_FA.md'
+      - '.github/workflows/stories-seaweedfs-contract.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/**'
+      - 'docs/STORIES_OBJECT_STORAGE_COMPATIBILITY_FA.md'
+      - '.github/workflows/stories-seaweedfs-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stories-seaweedfs-contract-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+      STORIES_S3_CONTRACT_TEST: '1'
+      STORIES_S3_ENDPOINT: http://127.0.0.1:8333
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Download pinned SeaweedFS release
+        run: |
+          mkdir -p /tmp/seaweedfs
+          curl --fail --location --silent --show-error \
+            https://github.com/seaweedfs/seaweedfs/releases/download/4.59/linux_amd64.tar.gz \
+            --output /tmp/seaweedfs/seaweedfs.tar.gz
+          echo "6d4d63ecde9772b34aea4a23d159179dab050ad5d0163d2718d619c88728d8ab  /tmp/seaweedfs/seaweedfs.tar.gz" | sha256sum --check
+          tar -xzf /tmp/seaweedfs/seaweedfs.tar.gz -C /tmp/seaweedfs
+          test -x /tmp/seaweedfs/weed
+      - name: Configure private S3 identities (no anonymous identity)
+        run: |
+          cat > /tmp/seaweedfs/s3.json <<'JSON'
+          {
+            "identities": [
+              {
+                "name": "dorehami-ci-admin",
+                "credentials": [{"accessKey": "dorehami-ci-admin", "secretKey": "dorehami-ci-admin-secret"}],
+                "actions": ["Admin", "Read", "List", "Tagging", "Write"]
+              },
+              {
+                "name": "dorehami-ci-app",
+                "credentials": [{"accessKey": "dorehami-ci-app", "secretKey": "dorehami-ci-app-secret"}],
+                "actions": ["Read", "List", "Tagging", "Write"]
+              }
+            ]
+          }
+          JSON
+      - name: Start disposable SeaweedFS S3 gateway
+        run: |
+          mkdir -p /tmp/seaweedfs-data
+          /tmp/seaweedfs/weed server -s3 -s3.config=/tmp/seaweedfs/s3.json -dir=/tmp/seaweedfs-data -ip=127.0.0.1 \
+            > /tmp/seaweedfs/seaweedfs.log 2>&1 &
+          echo $! > /tmp/seaweedfs/seaweedfs.pid
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --max-time 2 http://127.0.0.1:8333/ >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/seaweedfs/seaweedfs.log
+          exit 1
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: npm ci --no-audit --no-fund
+      - name: Run Stories storage contract
+        working-directory: backend
+        run: npx tsx --test test/stories.seaweedfs.contract.spec.ts
+      - name: Stop disposable SeaweedFS
+        if: always()
+        run: |
+          if [ -f /tmp/seaweedfs/seaweedfs.pid ]; then
+            kill "$(cat /tmp/seaweedfs/seaweedfs.pid)" || true
+          fi
+
+  arm64-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: Download and verify official SeaweedFS ARM64 release
+        run: |
+          mkdir -p /tmp/weed-arm64
+          curl --fail --location --silent --show-error \
+            https://github.com/seaweedfs/seaweedfs/releases/download/4.59/linux_arm64.tar.gz \
+            --output /tmp/weed-arm64/seaweedfs.tar.gz
+          echo "671fec214cf7ffcd92be414524790d726f77676e874d12f7d0f58d504456bf08  /tmp/weed-arm64/seaweedfs.tar.gz" | sha256sum --check
+          tar -xzf /tmp/weed-arm64/seaweedfs.tar.gz -C /tmp/weed-arm64
+          test -x /tmp/weed-arm64/weed
+      - name: Start ARM64 SeaweedFS under QEMU and smoke-test S3
+        run: |
+          mkdir -p /tmp/weed-arm64-data
+          docker run --detach --name dorehami-seaweedfs-arm64 \
+            --platform linux/arm64 \
+            --publish 127.0.0.1:8334:8333 \
+            --volume /tmp/weed-arm64:/opt/weed:ro \
+            --volume /tmp/weed-arm64-data:/data \
+            alpine:3.20 /opt/weed/weed server -s3 -dir=/data -ip=0.0.0.0
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --max-time 2 http://127.0.0.1:8334/ >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs dorehami-seaweedfs-arm64
+          exit 1
+      - name: Stop ARM64 SeaweedFS
+        if: always()
+        run: docker rm --force dorehami-seaweedfs-arm64 || true

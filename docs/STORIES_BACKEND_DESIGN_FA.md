@@ -12,9 +12,9 @@
 
 ## Existing dependencies and blockers
 
-1. The repository has authenticated NestJS APIs, PostgreSQL migrations, and a private S3-compatible object-storage signer used by report evidence.
-2. That signer requires private storage configuration and exact object version IDs. No production bucket, credentials, or ClamAV service are provisioned.
-3. The current backend tree does not yet contain a production friendship/contacts graph. The Stories feed must not ship until a server-authoritative mutual-relationship query exists.
+1. The repository has authenticated NestJS APIs and PostgreSQL migrations. The current backend source inspection did not locate a production-ready S3-compatible object-storage signer or Stories storage adapter.
+2. Support evidence schema includes file scan metadata, but that is not proof of an operational malware scanner or private object-storage pipeline. No production bucket, credentials, or ClamAV service are provisioned.
+3. The backend now has a server-authoritative FriendsModule and additive friendship/block schema (`017_friendships_privacy.sql`). The feed must use accepted edges and re-check either-direction blocks on every read; pending requests and one-way relationships never qualify.
 4. Existing malware scanning/signature validation is scoped to report evidence (JPEG, PNG, WebP, PDF). It must not be assumed to safely scan video.
 5. The current mobile Stories surface is a navigation placeholder; no story service is active.
 
@@ -47,7 +47,7 @@
 
 ## API contract
 
-All routes require AccessTokenGuard and DTO validation.
+All routes require a valid authenticated session and DTO validation. The current Stories feed uses the scoped StoriesAccessTokenGuard so account eligibility can be reported as 403 ACCOUNT_NOT_ELIGIBLE; other modules retain AccessTokenGuard.
 
 - GET /stories/feed
   - Returns only published, unexpired stories for which the caller has a current mutual relationship with the owner.
@@ -108,3 +108,31 @@ All routes require AccessTokenGuard and DTO validation.
 - Expired stories cannot be read even when cleanup worker is stopped.
 - Upload replay, object substitution, wrong MIME/size, scanner outage and storage outage all fail closed.
 - No Production deployment or live database migration without explicit owner approval.
+
+
+## Implementation checkpoint — 2026-12-28
+
+A draft implementation slice is under review in PR #162. It adds migration `028_stories_core.sql`, an authenticated `GET /v1/stories/feed`, safe metadata grouping, HMAC-signed opaque cursor pagination, and SQL predicates for active/age-eligible participants, accepted mutual friendship, expiry, and either-direction blocks. The schema is image-only and records upload-intent, unique-view, and exact-version cleanup state.
+
+This is not a launch-ready Stories implementation. No upload-intent HTTP flow, S3-compatible provider adapter, private bucket/versioning verification, quarantine scanner, media authorization URL issuance, owner-only viewer endpoint, deletion worker, or staging end-to-end tests are included in this slice. The feed route returns metadata only and cannot publish stories. Android remains unconnected and must remain a placeholder until the remaining server/storage/security gates pass.
+
+Correction to the earlier dependency note: the current main branch contains a FriendsModule and friendship/block migrations; the remaining work is to reuse those live relationship records correctly in every Stories access path, not to invent a separate friend graph. Repository inspection did not locate a production-ready Stories storage/signing implementation; no bucket or scanner is provisioned.
+
+
+### Feed behavior implemented in draft PR #162
+
+The current draft API accepts `GET /v1/stories/feed?limit=20&cursor=<opaque>`. The limit is validated from 1 to 100 owner groups. Pagination is owner-group based and never splits one owner's active stories between pages. The signed cursor binds the authenticated viewer, feed snapshot, unread state, latest publication timestamp, and owner UUID. Groups are ordered unread-first, then newest latest-story timestamp, then owner UUID; stories inside a group are ordered by publication time ascending and story UUID. New stories published after the first page snapshot do not shift later pages. View records are also evaluated only when viewed_at <= snapshotAt, so views created between pages do not reorder the same cursor snapshot. Expired stories remain excluded using current server time.
+
+The feed SQL re-checks active and age-eligible viewer/owner accounts, accepted friendship, either-direction blocks, publication status, and server-time expiry on every request. The response contains no object key, version identifier, signed media URL, or viewer identity. The database migration and this feed slice remain in an unmerged draft PR pending CI and review.
+
+
+### Security review closure — cursor binding and eligibility response
+
+The feed cursor payload now includes the authenticated `viewerId`; HMAC verification also checks exact viewer equality, so a valid cursor copied from account A is rejected for account B before any feed query. A regression test covers cross-viewer replay.
+
+The Stories route uses a scoped session guard that validates the access-token/session without globally changing other endpoints. `StoriesService` then locks and checks the viewer row (`status='active'` and `age_verified_at IS NOT NULL`) inside the feed transaction and returns `403 ACCOUNT_NOT_ELIGIBLE` when the account is not eligible. The SQL feed query repeats eligibility predicates as defense in depth. An integration test covers a suspended viewer. Other endpoints retain the existing `AccessTokenGuard` behavior.
+
+
+### Pagination consistency correction
+
+The first-page snapshot now freezes both story publication and unread-state evaluation. The `story_views` join only considers `viewed_at <= snapshotAt`; a view created between page requests therefore cannot move an already-paged owner from the unread partition to the read partition and duplicate/skip that owner on the next page. Expiry remains evaluated against current server time on every page, so expired stories are still excluded immediately. A PostgreSQL integration regression test inserts a view after page one and verifies that the already-paged owner is not repeated while the next owner remains reachable.

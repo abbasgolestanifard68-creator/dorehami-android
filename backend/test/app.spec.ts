@@ -109,3 +109,9 @@ test("password setup rejects malformed or mismatched credentials at the HTTP bou
     .expect(400);
   assert.equal(response.body.error.code, "VALIDATION_ERROR");
 });
+
+
+test("Stories feed requires an authenticated account", async () => {
+  const response = await request(app.getHttpServer()).get("/v1/stories/feed").expect(401);
+  assert.equal(response.body.error.code, "UNAUTHENTICATED");
+});

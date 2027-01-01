@@ -307,6 +307,24 @@ export class SessionService {
     });
   }
 
+  /**
+   * Stories-specific session authentication. Account eligibility is intentionally
+   * enforced by StoriesService so the endpoint can return 403 ACCOUNT_NOT_ELIGIBLE
+   * instead of collapsing an ineligible account into an unauthenticated response.
+   */
+  async authenticateForStories(accessToken: string): Promise<{ userId: string; sessionId: string } | null> {
+    if (!accessToken) return null;
+    const accessHash = tokenHash(accessToken);
+    return this.database.transaction(async (client) => {
+      const result = await client.query<{ user_id: string; session_id: string }>(
+        "SELECT s.user_id, s.id AS session_id FROM sessions s WHERE s.access_token_hash = $1 AND s.access_expires_at > now() AND s.expires_at > now() AND s.revoked_at IS NULL",
+        [accessHash],
+      );
+      const row = result.rows[0];
+      return row ? { userId: row.user_id, sessionId: row.session_id } : null;
+    });
+  }
+
   async logout(userId: string, sessionId: string): Promise<{ revoked: boolean }> {
     return this.database.transaction(async (client) => {
       const user = await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' AND age_verified_at IS NOT NULL FOR UPDATE", [userId]);

@@ -1,0 +1,77 @@
+name: Stories Real ClamAV Integration
+
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/stories-clamav-integration.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'backend/**'
+      - '.github/workflows/stories-clamav-integration.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stories-clamav-integration-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scanner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      AWS_EC2_METADATA_DISABLED: 'true'
+      STORIES_CLAMAV_INTEGRATION_TEST: '1'
+      STORIES_SCANNER_HOST: 127.0.0.1
+      STORIES_SCANNER_PORT: '3310'
+      STORIES_SCANNER_TIMEOUT_MS: '15000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Start official ClamAV container with bundled signatures
+        run: |
+          docker run --detach --name dorehami-clamav \
+            --publish 127.0.0.1:3310:3310 \
+            --memory=4g \
+            clamav/clamav-debian:1.5.5@sha256:cae7b04f62d66416f2355847b4b300df1d6c18244a15cc6ec1733665eafac9a4
+      - name: Wait for ClamAV daemon readiness
+        run: |
+          python3 - <<'PY'
+          import socket
+          import sys
+          import time
+          for attempt in range(180):
+              try:
+                  with socket.create_connection(("127.0.0.1", 3310), timeout=2) as sock:
+                      sock.sendall(b"zPING\0")
+                      response = sock.recv(32)
+                      if b"PONG" in response:
+                          print("ClamAV daemon is ready")
+                          sys.exit(0)
+              except OSError:
+                  pass
+              time.sleep(2)
+          print("ClamAV did not become ready")
+          sys.exit(1)
+          PY
+      - name: Install locked backend dependencies
+        working-directory: backend
+        run: npm ci --no-audit --no-fund
+      - name: Run real scanner integration
+        working-directory: backend
+        run: npx tsx --test test/stories.clamav.integration.spec.ts
+      - name: Show ClamAV logs on failure
+        if: failure()
+        run: docker logs dorehami-clamav || true
+      - name: Stop disposable ClamAV
+        if: always()
+        run: docker rm --force dorehami-clamav || true
