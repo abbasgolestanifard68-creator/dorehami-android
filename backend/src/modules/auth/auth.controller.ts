@@ -27,7 +27,7 @@ export class AuthController {
   constructor(@Inject(AuthService) private readonly authService: AuthService) {}
 
   @Post("register")
-  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @Throttle({ default: { limit: 3, ttl: 60_000 }, identity: { limit: 3, ttl: 15 * 60_000 }, installation: { limit: 3, ttl: 15 * 60_000 } })
   @ApiOperation({ summary: "Register an 18+ account with a unique username and password; no phone verification" })
   async registerWithUsername(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: UsernameRegistrationDto })) body: UsernameRegistrationDto,
@@ -77,7 +77,7 @@ export class AuthController {
   }
 
   @Post("username/login")
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 5, ttl: 60_000 }, identity: { limit: 5, ttl: 15 * 60_000 }, installation: { limit: 5, ttl: 15 * 60_000 } })
   @ApiOperation({ summary: "Sign in with username and password without phone verification" })
   async usernameLogin(
     @Body(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, expectedType: UsernameLoginDto })) body: UsernameLoginDto,
