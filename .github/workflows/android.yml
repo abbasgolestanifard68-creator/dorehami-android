@@ -8,10 +8,12 @@ on:
       - "codex/**"
       - "fix/**"
       - "docs/**"
+      - "feature/**"
   pull_request:
     branches:
       - main
       - development
+      - "feature/**"
   workflow_dispatch:
 
 permissions:
