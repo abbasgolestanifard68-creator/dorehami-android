@@ -45,15 +45,30 @@ test("plans remain hidden before the immutable purchase opening time", async () 
   assert.equal(queries, 1, "plan catalog must not be queried before purchase opens");
 });
 
-test("threshold cannot be recorded below 200,000 eligible accounts", async () => {
+test("availability requires an administrator-enabled priced plan after the grace period", async () => {
+  const database = fakeDatabase(async (sql) => {
+    assert.match(sql, /subscription_plans plan/);
+    assert.match(sql, /plan\.is_active = true AND plan\.price_irr IS NOT NULL/);
+    return { rows: [availabilityRow(false)] };
+  });
+  const service = new SubscriptionService(database, {} as PaymentProviderRegistry);
+  assert.deepEqual(
+    await service.getAvailability("00000000-0000-4000-8000-000000000001"),
+    { purchaseAvailable: false, hasActiveSubscription: false },
+  );
+});
+
+test("threshold cannot be recorded at or below 200,000 qualified accounts", async () => {
   const database = fakeDatabase(async () => {
     throw new Error("database must not be queried");
   });
   const service = new SubscriptionService(database, {} as PaymentProviderRegistry);
-  await assert.rejects(
-    () => service.recordThresholdReached(199_999, "eligibility-v1"),
-    (error: unknown) => error instanceof BadRequestException,
-  );
+  for (const count of [199_999, 200_000]) {
+    await assert.rejects(
+      () => service.recordThresholdReached(count, "eligibility-v1"),
+      (error: unknown) => error instanceof BadRequestException,
+    );
+  }
 });
 
 test("threshold event is recorded once and audited", async () => {
@@ -67,7 +82,7 @@ test("threshold event is recorded once and audited", async () => {
     return { rows: [] };
   });
   const service = new SubscriptionService(database, {} as PaymentProviderRegistry);
-  const result = await service.recordThresholdReached(200_000, "eligible-accounts-v1");
+  const result = await service.recordThresholdReached(200_001, "eligible-accounts-v1");
   assert.deepEqual(result, { recorded: true, thresholdReachedAt: timestamp.toISOString() });
   assert.equal(statements.length, 2);
   assert.match(statements[1], /map\.access\.threshold\.reached/);

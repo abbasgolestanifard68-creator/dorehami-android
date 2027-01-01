@@ -7,6 +7,7 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
+import { MAP_QUALIFIED_USER_THRESHOLD } from "../../map-monetization/eligibility";
 import { PaymentProviderRegistry } from "../payments/payment-provider.registry";
 import type { VerifiedPaymentCallback } from "../payments/payment-provider.types";
 import type { UpsertSubscriptionPlanDto, UpdateSubscriptionPlanDto } from "./dto/upsert-subscription-plan.dto";
@@ -39,6 +40,10 @@ export class SubscriptionService {
            (
              threshold_event.threshold_reached_at IS NOT NULL
              AND now() >= threshold_event.threshold_reached_at + make_interval(days => policy.grace_period_days::int)
+             AND EXISTS (
+               SELECT 1 FROM subscription_plans plan
+               WHERE plan.is_active = true AND plan.price_irr IS NOT NULL
+             )
            ) AS purchase_available,
            EXISTS (
              SELECT 1
@@ -140,10 +145,10 @@ export class SubscriptionService {
     eligibleAccountCount: number,
     eligibilityPolicyVersion: string,
   ): Promise<{ recorded: boolean; thresholdReachedAt: string | null }> {
-    if (!Number.isSafeInteger(eligibleAccountCount) || eligibleAccountCount < 200_000) {
+    if (!Number.isSafeInteger(eligibleAccountCount) || eligibleAccountCount <= MAP_QUALIFIED_USER_THRESHOLD) {
       throw new BadRequestException({
         code: "MAP_THRESHOLD_NOT_REACHED",
-        message: "The eligible-account count has not reached the configured threshold.",
+        message: "The eligible-account count has not exceeded the free-account limit.",
       });
     }
     if (!eligibilityPolicyVersion.trim() || eligibilityPolicyVersion.length > 64) {

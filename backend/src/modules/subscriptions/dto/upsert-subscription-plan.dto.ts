@@ -8,7 +8,7 @@ export class UpsertSubscriptionPlanDto {
 
   @Type(() => Number)
   @IsInt()
-  @IsIn([3, 6])
+  @IsIn([1, 3, 12])
   durationMonths!: number;
 
   @IsOptional()
