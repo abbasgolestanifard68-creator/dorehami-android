@@ -4,7 +4,7 @@ import CoreLocation
 import UIKit
 
 @MainActor
-private final class ForegroundLocationProvider: NSObject, ObservableObject, CLLocationManagerDelegate {
+private final class ForegroundLocationProvider: NSObject, ObservableObject {
     private let manager = CLLocationManager()
 
     @Published private(set) var authorizationStatus: CLAuthorizationStatus
@@ -52,6 +52,8 @@ private final class ForegroundLocationProvider: NSObject, ObservableObject, CLLo
         errorMessage = "مکان فعلی دریافت نشد؛ خدمات مکان‌یابی دستگاه را بررسی کنید."
     }
 }
+
+extension ForegroundLocationProvider: @preconcurrency CLLocationManagerDelegate {}
 
 private struct NearbyMapUser: Identifiable {
     let id: String
