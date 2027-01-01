@@ -2,17 +2,23 @@ name: iOS build and test
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ios-manual-${{ github.ref }}
+  group: ios-stable-v2-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build-and-test:
-    runs-on: macos-14
+    runs-on: macos-26
     timeout-minutes: 35
     steps:
       - name: Checkout
@@ -25,15 +31,97 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
-      - name: Build and test without code signing
+      - name: Select and boot an available iPhone Simulator
+        id: simulator
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+
+          RUNTIME_ID="$(xcrun simctl list runtimes -j | python3 -c '
+          import json, re, sys
+          runtimes = json.load(sys.stdin).get("runtimes", [])
+          ios = [r for r in runtimes if r.get("isAvailable") and (r.get("platform") == "iOS" or r.get("name", "").startswith("iOS "))]
+          preferred = [r for r in ios if r.get("name") == "iOS 18.5"]
+          candidates = preferred or ios
+          if not candidates:
+              raise SystemExit("No available iOS Simulator runtime is installed on this runner.")
+          def version_key(item):
+              value = item.get("version") or item.get("name", "")
+              return tuple(int(part) for part in re.findall(r"[0-9]+", value))
+          print(max(candidates, key=version_key)["identifier"])
+          ')"
+
+          # Reuse an image-provided iPhone simulator first; creating a new device
+          # can trigger a slow first-boot data migration on hosted macOS runners.
+          SIMULATOR_ID="$(xcrun simctl list devices -j | python3 -c '
+          import json, sys
+          runtime_id = sys.argv[1]
+          devices = json.load(sys.stdin).get("devices", {}).get(runtime_id, [])
+          phones = [d for d in devices if d.get("isAvailable") and d.get("name", "").startswith("iPhone")]
+          if phones:
+              booted = next((d for d in phones if d.get("state") == "Booted"), None)
+              preferred = next((d for d in phones if d.get("name") == "iPhone 16"), None)
+              print((booted or preferred or phones[0])["udid"])
+          ' "$RUNTIME_ID")"
+
+          if [[ -z "$SIMULATOR_ID" ]]; then
+            DEVICE_TYPE_ID="$(xcrun simctl list devicetypes -j | python3 -c '
+            import json, sys
+            device_types = json.load(sys.stdin).get("devicetypes", [])
+            match = next((d for d in device_types if d.get("name") == "iPhone 16"), None)
+            if match is None:
+                raise SystemExit("iPhone 16 simulator device type is not installed.")
+            print(match["identifier"])
+            ')"
+            SIMULATOR_ID="$(xcrun simctl create "Dorehami CI iPhone 16" "$DEVICE_TYPE_ID" "$RUNTIME_ID")"
+          fi
+
+          echo "DOREHAMI_SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
+
+          if ! xcrun simctl list devices | grep -F "$SIMULATOR_ID" | grep -q "(Booted)"; then
+            xcrun simctl boot "$SIMULATOR_ID"
+          fi
+
+          python3 - "$SIMULATOR_ID" <<'PY'
+          import subprocess
+          import sys
+          subprocess.run(
+              ["xcrun", "simctl", "bootstatus", sys.argv[1], "-b"],
+              check=True,
+              timeout=420,
+          )
+          PY
+
+          xcrun simctl list devices | grep "$SIMULATOR_ID"
+
+      - name: Build and test with simulator code signing
         working-directory: ios
         run: |
+          set -euo pipefail
           xcodebuild test \
             -project Dorehami.xcodeproj \
             -scheme Dorehami \
-            -destination 'platform=iOS Simulator,name=iPhone 15' \
-            -resultBundlePath TestResults.xcresult \
+            -destination "platform=iOS Simulator,id=$DOREHAMI_SIMULATOR_ID" \
+            -resultBundlePath TestResults.xcresult
+
+      - name: Build for generic iOS device (unsigned validation)
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project Dorehami.xcodeproj \
+            -scheme Dorehami \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData-Device \
             CODE_SIGNING_ALLOWED=NO
+
+      - name: Shut down CI Simulator
+        if: always()
+        run: |
+          if [[ -n "${DOREHAMI_SIMULATOR_ID:-}" ]]; then
+            xcrun simctl shutdown "$DOREHAMI_SIMULATOR_ID" || true
+            xcrun simctl delete "$DOREHAMI_SIMULATOR_ID" || true
+          fi
 
       - name: Upload test results
         if: always()

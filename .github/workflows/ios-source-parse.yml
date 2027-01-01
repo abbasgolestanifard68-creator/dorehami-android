@@ -1,0 +1,40 @@
+name: iOS Swift Source Parse
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "ios/**/*.swift"
+      - "ios/project.yml"
+      - ".github/workflows/ios-source-parse.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-source-parse-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  parse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Enforce iOS rollout and location safety gates
+        run: bash ios/scripts/check-rollout-safety.sh
+
+      - name: Parse all Swift source and test files
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/ios:/src" -w /src swift:6.2 bash -euc '
+            mapfile -d "" files < <(find . -type f -name "*.swift" -print0)
+            test "${#files[@]}" -gt 0
+            swiftc -frontend -parse "${files[@]}"
+            printf "Parsed %s Swift files successfully.\n" "${#files[@]}"
+          '
