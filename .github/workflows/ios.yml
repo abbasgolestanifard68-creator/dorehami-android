@@ -62,7 +62,7 @@ jobs:
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
           xcrun simctl list devices | grep "$SIMULATOR_ID"
 
-      - name: Build and test without code signing
+      - name: Build and test with simulator code signing
         working-directory: ios
         run: |
           xcodebuild test \
@@ -70,7 +70,6 @@ jobs:
             -scheme Dorehami \
             -destination "platform=iOS Simulator,id=$DOREHAMI_SIMULATOR_ID" \
             -resultBundlePath TestResults.xcresult \
-            CODE_SIGNING_ALLOWED=NO
 
       - name: Shut down CI Simulator
         if: always()
