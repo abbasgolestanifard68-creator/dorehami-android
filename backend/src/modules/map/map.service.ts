@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from "@nestjs/common";
 import { DatabaseService } from "../database/database.service";
 import { SubscriptionService } from "../subscriptions/subscription.service";
@@ -13,7 +14,6 @@ import type { UpdateMapLocationDto } from "./dto/update-map-location.dto";
 const LOCATION_TTL_SECONDS = 120;
 const LOCATION_FRESHNESS_MS = 60_000;
 const FUTURE_CLOCK_TOLERANCE_MS = 30_000;
-const MAX_NEARBY_RADIUS_METERS = 25_000;
 const MAX_NEARBY_RESULTS = 100;
 
 @Injectable()
@@ -29,8 +29,53 @@ export class MapService {
     );
   }
 
+  private async getConfiguredRadius(): Promise<number> {
+    const result = await this.database.transaction((client) =>
+      client.query<{ radius_meters: number }>(
+        "SELECT radius_meters FROM map_runtime_settings WHERE id = 1",
+      ),
+    );
+    const radiusMeters = Number(result.rows[0]?.radius_meters);
+    if (!Number.isSafeInteger(radiusMeters) || radiusMeters < 50_000 || radiusMeters > 2_000_000) {
+      throw new ServiceUnavailableException({
+        code: "MAP_SETTINGS_UNAVAILABLE",
+        message: "Map settings are not available. Retry later.",
+      });
+    }
+    return radiusMeters;
+  }
+
+  async getRadiusSettings() {
+    return { radiusMeters: await this.getConfiguredRadius() };
+  }
+
+  async updateRadius(radiusMeters: number, actorUserId: string) {
+    const result = await this.database.transaction(async (client) => {
+      const updated = await client.query<{ radius_meters: number; updated_at: Date }>(
+        `INSERT INTO map_runtime_settings(id, radius_meters, updated_by_user_id)
+         VALUES (1, $1, $2)
+         ON CONFLICT (id) DO UPDATE
+         SET radius_meters = EXCLUDED.radius_meters,
+             updated_by_user_id = EXCLUDED.updated_by_user_id,
+             updated_at = now()
+         RETURNING radius_meters, updated_at`,
+        [radiusMeters, actorUserId],
+      );
+      await client.query(
+        "INSERT INTO audit_logs(actor_user_id, action, target_type, target_id, metadata) VALUES ($1, 'map.radius.updated', 'map_runtime_settings', '1', $2::jsonb)",
+        [actorUserId, JSON.stringify({ radiusMeters })],
+      );
+      return updated.rows[0];
+    });
+    return {
+      radiusMeters: Number(result.radius_meters),
+      updatedAt: result.updated_at.toISOString(),
+    };
+  }
+
   async getStatus(userId: string) {
     const availability = await this.subscriptions.getAvailability(userId);
+    const radiusMeters = await this.getConfiguredRadius();
     await this.purgeExpiredLocations();
     const result = await this.database.transaction((client) =>
       client.query<{ sharing_enabled: boolean; location_fresh: boolean; online_users_count: number }>(
@@ -67,7 +112,7 @@ export class MapService {
       locationSharingEnabled: result.rows[0]?.sharing_enabled === true,
       locationFresh: result.rows[0]?.location_fresh === true,
       onlineUsersCount: Number(result.rows[0]?.online_users_count ?? 0),
-      radiusMeters: MAX_NEARBY_RADIUS_METERS,
+      radiusMeters,
       locationPrecisionMeters: 250,
     };
   }
@@ -225,6 +270,7 @@ export class MapService {
       });
     }
 
+    const radiusMeters = await this.getConfiguredRadius();
     const result = await this.database.transaction((client) =>
       client.query<{
         user_id: string;
@@ -233,7 +279,7 @@ export class MapService {
         last_name: string | null;
         approximate_latitude: number;
         approximate_longitude: number;
-        distance_band: "under_1km" | "1_3km" | "3_10km" | "10_25km";
+        distance_band: "under_1km" | "1_3km" | "3_10km" | "10_25km" | "25_50km" | "over_50km";
         is_online: boolean;
       }>(
         `WITH me AS (
@@ -255,7 +301,9 @@ export class MapService {
              WHEN ST_Distance(other_location.location, me.location) < 1000 THEN 'under_1km'
              WHEN ST_Distance(other_location.location, me.location) < 3000 THEN '1_3km'
              WHEN ST_Distance(other_location.location, me.location) < 10000 THEN '3_10km'
-             ELSE '10_25km'
+             WHEN ST_Distance(other_location.location, me.location) < 25000 THEN '10_25km'
+             WHEN ST_Distance(other_location.location, me.location) < 50000 THEN '25_50km'
+             ELSE 'over_50km'
            END AS distance_band
          FROM user_locations other_location
          JOIN user_map_location_consents other_consent
@@ -275,12 +323,12 @@ export class MapService {
            )
          ORDER BY ST_Distance(other_location.location, me.location) ASC
          LIMIT $3`,
-        [userId, MAX_NEARBY_RADIUS_METERS, MAX_NEARBY_RESULTS],
+        [userId, radiusMeters, MAX_NEARBY_RESULTS],
       ),
     );
 
     return {
-      radiusMeters: MAX_NEARBY_RADIUS_METERS,
+      radiusMeters,
       locationPrecisionMeters: 250,
       users: result.rows.map((row) => ({
         userId: row.user_id,

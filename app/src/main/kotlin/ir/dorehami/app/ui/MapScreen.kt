@@ -54,7 +54,9 @@ private fun distanceBandLabel(value: String): String = when (value) {
     "1_3km" -> "۱ تا ۳ کیلومتر"
     "3_10km" -> "۳ تا ۱۰ کیلومتر"
     "10_25km" -> "۱۰ تا ۲۵ کیلومتر"
-    else -> "در شعاع ۲۵ کیلومتری"
+    "25_50km" -> "۲۵ تا ۵۰ کیلومتر"
+    "over_50km" -> "بیش از ۵۰ کیلومتر"
+    else -> "در محدوده نقشه"
 }
 
 @Composable
@@ -243,7 +245,7 @@ fun MapScreen(store: SessionStore, onPurchaseAvailabilityChanged: (Boolean) -> U
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("نقشهٔ دورهمی", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-                Text("افراد نزدیک در شعاع ۲۵ کیلومتر", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("افراد نزدیک در شعاع ۵۰ کیلومتر", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(50)) {
@@ -371,7 +373,7 @@ fun MapScreen(store: SessionStore, onPurchaseAvailabilityChanged: (Boolean) -> U
         Spacer(Modifier.height(6.dp))
         if (!locationFresh || users.isEmpty()) {
             Text(
-                if (locationFresh) "فعلاً کاربر فعالی در شعاع ۲۵ کیلومتر پیدا نشد." else "پس از فعال‌سازی و دریافت مکان تازه، افراد نزدیک نمایش داده می‌شوند.",
+                if (locationFresh) "فعلاً کاربر فعالی در شعاع ۵۰ کیلومتر پیدا نشد." else "پس از فعال‌سازی و دریافت مکان تازه، افراد نزدیک نمایش داده می‌شوند.",
                 modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
