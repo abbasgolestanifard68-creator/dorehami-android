@@ -11,6 +11,7 @@ test("map status purges expired locations and returns no coordinates", async () 
     transaction: async (work: (client: { query: (sql: string, values?: unknown[]) => Promise<any> }) => Promise<unknown>) =>
       work({ query: async (sql: string) => {
         calls.push(sql);
+        if (sql.includes("SELECT radius_meters")) return { rows: [{ radius_meters: 50_000 }], rowCount: 1 };
         return { rows: [{ sharing_enabled: false, location_fresh: false, online_users_count: 17 }], rowCount: 1 };
       } }),
   };
@@ -103,6 +104,7 @@ test("nearby response uses snapped coordinates and hides blocked users", async (
     transaction: async (work: (client: { query: (sql: string, values?: unknown[]) => Promise<any> }) => Promise<unknown>) =>
       work({ query: async (sql: string) => {
         statements.push(sql);
+        if (sql.includes("SELECT radius_meters")) return { rows: [{ radius_meters: 50_000 }], rowCount: 1 };
         if (sql.includes("WITH me AS")) {
           return { rows: [{
             user_id: "8a1b8c2f-4f0c-4a2d-a4b3-2b9db7d0f0b4",
@@ -143,4 +145,26 @@ test("map updates are denied after purchase opens when no entitlement exists", a
     service.setConsent(userId, { enabled: true, consentVersion: "1.0" }),
     (error: unknown) => error instanceof ForbiddenException,
   );
+});
+
+
+test("owner radius update persists the setting and writes an audit event", async () => {
+  const calls: Array<{ sql: string; values?: unknown[] }> = [];
+  const updatedAt = new Date("2027-01-01T12:00:00.000Z");
+  const database = {
+    transaction: async (work: (client: { query: (sql: string, values?: unknown[]) => Promise<any> }) => Promise<unknown>) =>
+      work({ query: async (sql: string, values?: unknown[]) => {
+        calls.push({ sql, values });
+        if (sql.includes("RETURNING radius_meters")) {
+          return { rows: [{ radius_meters: 75_000, updated_at: updatedAt }], rowCount: 1 };
+        }
+        return { rows: [], rowCount: 1 };
+      } }),
+  };
+  const service = new MapService(database as any, {} as any);
+  const result = await service.updateRadius(75_000, userId);
+  assert.equal(result.radiusMeters, 75_000);
+  assert.equal(result.updatedAt, updatedAt.toISOString());
+  assert.match(calls[0].sql, /ON CONFLICT/);
+  assert.match(calls[1].sql, /map\.radius\.updated/);
 });
