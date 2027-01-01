@@ -31,8 +31,9 @@ jobs:
         working-directory: ios
         run: xcodegen generate
 
-      - name: Create and boot an iPhone Simulator
+      - name: Select and boot an available iPhone Simulator
         id: simulator
+        timeout-minutes: 10
         run: |
           set -euo pipefail
 
@@ -46,23 +47,51 @@ jobs:
               raise SystemExit("No available iOS Simulator runtime is installed on this runner.")
           def version_key(item):
               value = item.get("version") or item.get("name", "")
-              return tuple(int(part) for part in re.findall(r"\d+", value))
+              return tuple(int(part) for part in re.findall(r"\\d+", value))
           print(max(candidates, key=version_key)["identifier"])
           ')"
 
-          DEVICE_TYPE_ID="$(xcrun simctl list devicetypes -j | python3 -c '
+          # Reuse an image-provided iPhone simulator first; creating a new device
+          # can trigger a slow first-boot data migration on hosted macOS runners.
+          SIMULATOR_ID="$(xcrun simctl list devices -j | python3 -c '
           import json, sys
-          device_types = json.load(sys.stdin).get("devicetypes", [])
-          match = next((d for d in device_types if d.get("name") == "iPhone 16"), None)
-          if match is None:
-              raise SystemExit("iPhone 16 simulator device type is not installed.")
-          print(match["identifier"])
-          ')"
+          runtime_id = sys.argv[1]
+          devices = json.load(sys.stdin).get("devices", {}).get(runtime_id, [])
+          phones = [d for d in devices if d.get("isAvailable") and d.get("name", "").startswith("iPhone")]
+          if phones:
+              booted = next((d for d in phones if d.get("state") == "Booted"), None)
+              preferred = next((d for d in phones if d.get("name") == "iPhone 16"), None)
+              print((booted or preferred or phones[0])["udid"])
+          ' "$RUNTIME_ID")"
 
-          SIMULATOR_ID="$(xcrun simctl create "Dorehami CI iPhone 16" "$DEVICE_TYPE_ID" "$RUNTIME_ID")"
+          if [[ -z "$SIMULATOR_ID" ]]; then
+            DEVICE_TYPE_ID="$(xcrun simctl list devicetypes -j | python3 -c '
+            import json, sys
+            device_types = json.load(sys.stdin).get("devicetypes", [])
+            match = next((d for d in device_types if d.get("name") == "iPhone 16"), None)
+            if match is None:
+                raise SystemExit("iPhone 16 simulator device type is not installed.")
+            print(match["identifier"])
+            ')"
+            SIMULATOR_ID="$(xcrun simctl create "Dorehami CI iPhone 16" "$DEVICE_TYPE_ID" "$RUNTIME_ID")"
+          fi
+
           echo "DOREHAMI_SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
-          xcrun simctl boot "$SIMULATOR_ID"
-          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+
+          if ! xcrun simctl list devices | grep -F "$SIMULATOR_ID" | grep -q "(Booted)"; then
+            xcrun simctl boot "$SIMULATOR_ID"
+          fi
+
+          python3 - "$SIMULATOR_ID" <<'PY'
+          import subprocess
+          import sys
+          subprocess.run(
+              ["xcrun", "simctl", "bootstatus", sys.argv[1], "-b"],
+              check=True,
+              timeout=420,
+          )
+          PY
+
           xcrun simctl list devices | grep "$SIMULATOR_ID"
 
       - name: Build and test with simulator code signing
