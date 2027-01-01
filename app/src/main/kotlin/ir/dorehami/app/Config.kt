@@ -2,7 +2,7 @@ package ir.dorehami.app
 
 object Config {
     /** آدرس سرور. تا خرید سرور و تنظیم دامنه، ورود و ثبت‌نام خطای اتصال می‌دهد. */
-    const val API_BASE = "https://api.dorehami405.ir"
+    const val API_BASE = ""
 
     /** فقط در build نوع Debug اجازه استفاده از داده نمونه چت را می‌دهد. */
     const val USE_FAKE_CHAT = true
