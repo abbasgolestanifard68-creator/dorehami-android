@@ -61,7 +61,8 @@ final class DeviceCredentialManager {
         var existingItem: CFTypeRef?
         let lookupStatus = SecItemCopyMatching(lookup as CFDictionary, &existingItem)
         if lookupStatus == errSecSuccess {
-            guard existingItem is SecKey,
+            guard let existingItem,
+                  CFGetTypeID(existingItem) == SecKeyGetTypeID(),
                   DeviceCredentialEnrollmentPolicy.shouldReuseExistingKey(hasExistingKey: true) else {
                 throw DeviceCredentialError.keyLookupFailed
             }
@@ -129,14 +130,17 @@ final class DeviceCredentialManager {
         var query = keyQuery
         query[kSecReturnRef as String] = true
         query[kSecUseAuthenticationContext as String] = context
-        query[kSecUseOperationPrompt as String] = context.localizedReason
         var item: CFTypeRef?
         let keyStatus = SecItemCopyMatching(query as CFDictionary, &item)
-        guard keyStatus == errSecSuccess, let privateKey = item as? SecKey else {
+        guard keyStatus == errSecSuccess,
+              let item,
+              CFGetTypeID(item) == SecKeyGetTypeID() else {
             throw keyStatus == errSecItemNotFound
                 ? DeviceCredentialError.keyMissing
                 : DeviceCredentialError.keyLookupFailed
         }
+        // The CF type ID check above verifies this is a Security.framework SecKey.
+        let privateKey = unsafeBitCast(item, to: SecKey.self)
 
         let algorithm: SecKeyAlgorithm = .ecdsaSignatureMessageX962SHA256
         guard SecKeyIsAlgorithmSupported(privateKey, .sign, algorithm) else {
