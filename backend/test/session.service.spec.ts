@@ -320,3 +320,28 @@ test("corrupt replay ciphertext fails closed without revoking the live session",
     assert.equal(activeTokens.rows[0].count, 1);
   });
 });
+
+
+test("session remains bound to its login IP until logout", { skip: !sessions }, async () => {
+  await withUser(async (userId) => {
+    const originalIp = "203.0.113.10";
+    const changedIp = "203.0.113.11";
+    const created = await sessions!.create(userId, "installation-ip-bound", originalIp);
+    assert.equal(created.status, "created");
+    if (created.status !== "created") return;
+
+    assert.equal(await sessions!.authenticate(created.accessToken, originalIp) !== null, true);
+    assert.equal(await sessions!.authenticate(created.accessToken, changedIp), null);
+
+    const rejectedRefresh = await sessions!.refresh(created.refreshToken, changedIp);
+    assert.equal(rejectedRefresh.status, "invalid_refresh_token");
+
+    const stored = await pool!.query("SELECT ip_address, revoked_at FROM sessions WHERE id = $1", [created.sessionId]);
+    assert.equal(stored.rows[0].ip_address, originalIp);
+    assert.equal(stored.rows[0].revoked_at, null);
+
+    assert.deepEqual(await sessions!.logout(userId, created.sessionId), { revoked: true });
+    const newSession = await sessions!.create(userId, "installation-ip-rebound", changedIp);
+    assert.equal(newSession.status, "created");
+  });
+});
