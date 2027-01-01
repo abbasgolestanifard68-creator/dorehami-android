@@ -43,7 +43,7 @@ jobs:
               raise SystemExit("No available iOS Simulator runtime is installed on this runner.")
           def version_key(item):
               value = item.get("version") or item.get("name", "")
-              return tuple(int(part) for part in re.findall(r"\d+", value))
+              return tuple(int(part) for part in re.findall(r"\\d+", value))
           print(max(candidates, key=version_key)["identifier"])
           ')"
 
@@ -65,11 +65,23 @@ jobs:
       - name: Build and test with simulator code signing
         working-directory: ios
         run: |
+          set -euo pipefail
           xcodebuild test \
             -project Dorehami.xcodeproj \
             -scheme Dorehami \
             -destination "platform=iOS Simulator,id=$DOREHAMI_SIMULATOR_ID" \
-            -resultBundlePath TestResults.xcresult \
+            -resultBundlePath TestResults.xcresult
+
+      - name: Build for generic iOS device (unsigned validation)
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project Dorehami.xcodeproj \
+            -scheme Dorehami \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData-Device \
+            CODE_SIGNING_ALLOWED=NO
 
       - name: Shut down CI Simulator
         if: always()
