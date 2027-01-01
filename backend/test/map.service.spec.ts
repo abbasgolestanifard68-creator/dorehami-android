@@ -18,7 +18,8 @@ test("map status purges expired locations and returns no coordinates", async () 
   const subscriptions = { getAvailability: async () => ({ purchaseAvailable: false, hasActiveSubscription: false }) };
   const service = new MapService(database as any, subscriptions as any);
   const result = await service.getStatus(userId);
-  assert.ok(calls[0].includes("DELETE FROM user_locations WHERE expires_at <= now()"));
+  assert.ok(calls.some((sql) => sql.includes("DELETE FROM user_locations WHERE expires_at <= now()")));
+  assert.ok(calls.some((sql) => sql.includes("SELECT radius_meters FROM map_runtime_settings")));
   assert.equal(result.locationSharingEnabled, false);
   assert.equal(result.locationFresh, false);
   assert.equal(result.onlineUsersCount, 17);
@@ -100,10 +101,12 @@ test("location updates require consent and expire after two minutes", async () =
 
 test("nearby response uses snapped coordinates and hides blocked users", async () => {
   const statements: string[] = [];
+  let nearbyRadiusArgument: unknown;
   const database = {
     transaction: async (work: (client: { query: (sql: string, values?: unknown[]) => Promise<any> }) => Promise<unknown>) =>
-      work({ query: async (sql: string) => {
+      work({ query: async (sql: string, values?: unknown[]) => {
         statements.push(sql);
+        if (sql.includes("WITH me AS")) nearbyRadiusArgument = values?.[1];
         if (sql.includes("SELECT radius_meters")) return { rows: [{ radius_meters: 50_000 }], rowCount: 1 };
         if (sql.includes("WITH me AS")) {
           return { rows: [{
@@ -124,6 +127,7 @@ test("nearby response uses snapped coordinates and hides blocked users", async (
   const service = new MapService(database as any, subscriptions as any);
   const result = await service.getNearby(userId);
   assert.equal(result.radiusMeters, 50_000);
+  assert.equal(nearbyRadiusArgument, 50_000);
   assert.equal(result.locationPrecisionMeters, 250);
   assert.equal(result.users[0].distanceBand, "1_3km");
   assert.equal(result.users[0].isOnline, true);
