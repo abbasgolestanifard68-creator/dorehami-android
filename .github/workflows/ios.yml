@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-manual-${{ github.ref }}
+  group: ios-stable-v2-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
